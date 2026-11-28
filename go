@@ -34,4 +34,6 @@ exec python3 -m mkdocs serve \
 --watch "personas" \
 --watch "bmad" \
 --watch "tools" \
---watch "notebooklm"
+--watch "notebooklm" \
+--watch "decks" \
+--watch "archives"
