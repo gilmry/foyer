@@ -1,0 +1,59 @@
+# Atelier de prototypage Foyer — exemple, à réinstancier hors de ce dépôt.
+# Lancement : sops exec-env secrets.enc.env 'docker compose up'
+# Tous les ports sont liés à 127.0.0.1 : un accès distant passe par un reverse proxy HTTPS
+# avec une vraie authentification, jamais par une ouverture directe.
+
+x-durci: &durci
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  frontend:
+    <<: *durci
+    image: node:22
+    user: "1000:1000"
+    working_dir: /workspace/frontend
+    command: sh -c "npm install && npx vite --host 0.0.0.0 --port 5173"
+    volumes:
+      - ./workspace:/workspace
+    environment:
+      - CHOKIDAR_USEPOLLING=true      # détection des changements sur un volume partagé
+    ports:
+      - "127.0.0.1:5173:5173"
+    # vite.config : proxy '/api' -> http://backend:8000 (même origine, pas de CORS)
+
+  backend:
+    <<: *durci
+    image: python:3.12
+    user: "1000:1000"
+    working_dir: /workspace/backend
+    command: sh -c "pip install --user -r requirements.txt && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - ./workspace:/workspace
+    environment:
+      - WATCHFILES_FORCE_POLLING=true
+      - HOME=/tmp
+
+  agent:
+    <<: *durci
+    build:
+      context: .
+      dockerfile: agent.Dockerfile
+    volumes:
+      - ./workspace:/workspace          # le workspace seulement : ni socket Docker, ni clés, ni $HOME
+    environment:
+      - CLAUDE_CODE_OAUTH_TOKEN         # injecté par 'sops exec-env', jamais écrit sur disque
+      - TTYD_USER
+      - TTYD_PASS
+    ports:
+      - "127.0.0.1:7681:7681"
+    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres.
+
+  ui:
+    image: nginx:alpine
+    volumes:
+      - ./ui:/usr/share/nginx/html:ro
+    ports:
+      - "127.0.0.1:3000:80"

@@ -8,6 +8,25 @@
 - [Support engineer](support-engineer.md) — usage & doléances (RACE/RICE)
 - [Estimateur de capacité & coût](estimateur-capacite-cout.md) — anticipation TCO+ROI+empreinte (FinOps)
 
+## Gardiens de tags (relisent chacun leur classe de tests, `../skills/cycle-dev.md`)
+- [Architecte sécurité](architecte-securite.md) — modèle de menaces, exigences `SEC-xxx` (`@security`, conception)
+- [AppSec](appsec.md) — revue de code sécurisée (`@security`, bleu)
+- [Testing engineer](testing-engineer.md) — pertinence des tests (`@negative`, `@edge`)
+- [Pentester](pentester.md) — réfutation avant release *(conditionnel : produit exposé)*
+- [Testeur exploratoire](testeur-exploratoire.md) — l'imprévu et l'UX *(conditionnel : full-stack)*
+
+## Cadrage et conformité (phase A, et revus en exploitation)
+- [Stratège produit-marché](stratege-produit-marche.md) — test de vérité du besoin, marché calculé par le bas
+- [Chercheur UX](chercheur-ux.md) — l'expérience nourrit le domaine *(conditionnel : full-stack)*
+- [DPO](dpo.md) — registre, analyse d'impact, sous-traitants
+- [Veilleur réglementaire](veilleur-reglementaire.md) — textes applicables, fiche de conformité
+- [Juriste contrats](juriste-contrats.md) — conditions, SLA dérivé du SLO, réversibilité *(conditionnel : produit vendu)*
+
+## Exploitation (après la première mise en production)
+- [Mainteneur sécurité](mainteneur-securite.md) — triage et correctif de sécurité en production
+
+*Où chacun agit, phase TOGAF par phase : `../Gouvernance-emboitee.md`.*
+
 ## Conditionnels au barreau (activés selon l'échelle, décidée au Gantt)
 - **Scrum** : [Scrum Master](scrum-master.md) · [Lead developer](lead-developer.md)
 - **Runtime/ITIL** : [Platform engineer](platform-engineer.md)

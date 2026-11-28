@@ -63,6 +63,11 @@ choix **technique réversible** est **tranché par l'agent** avec le défaut de
 | **Instance dégradée après retour arrière** | platform engineer, rôle `roles/deployeur-heberge.md` (étape B7) | les deux smokes rouges (étape, code de sortie), la version livrée et la version restaurée, le journal du site | Répare-t-on en avant ou restaure-t-on une sauvegarde ? qui prévient les utilisateurs ? |
 | **Dépréciation d'une capacité adoptée** | support engineer | signaux d'adoption, utilisateurs touchés, alternative | Préavis ? migration des utilisateurs ? |
 | **Choix de tier / destination de stockage** | estimateur capacité-coût | impact mémoire et € sur 2-3 jalons (abaque) | Quel tier ? à quel seuil reconsidérer ? |
+| **Recommandation no-go du pentester** | pentester, arbitre de promotion | findings reproductibles, sévérité retenue, périmètre testé et ses limites | Quoi corriger ou mitiger avant promotion ? (un finding d'altérité ou de réversibilité ne s'accepte pas) |
+| **Correctif de sécurité avec montée majeure** | mainteneur sécurité (`../skills/correctif-securite.md`) | gates verts, régression visuelle, passage du testeur exploratoire, ruptures annoncées par la dépendance | Livrer maintenant, ou mitiger d'abord ? |
+| **Risque accepté au-delà du délai du plan** | mainteneur sécurité | sévérité retenue, absence de correctif, mitigation posée | Jusqu'à quelle date ? qui réexamine ? (ADR daté) |
+| **Notification à une autorité** (CRA, NIS2) | mainteneur sécurité, platform engineer | faits, produits et versions touchés, mesures prises, délais applicables vérifiés | Notifier qui, et quand ? |
+| **Déploiement d'une variante, test de prix** | growth engineer (`../skills/experimentation.md`) | fiche d'expérience complète, ratio d'échantillon, garde-fous | Déployer ou retirer ? pour un prix : avis juridique obtenu ? |
 
 ### Livraison de routine : ce qui arrête, ce qui n'arrête pas
 
@@ -77,6 +82,9 @@ bloquants sont verts.
   DNS ni à la nature des données. Ils appartiennent au premier déploiement ou à la reprise
   (séquence A). *Recommandation de gilmry/foyer#43, retenue par défaut le 2026-11-18 : à
   confirmer par le superviseur ; l'infirmer se trace en ADR.*
+- **Un correctif de sécurité mineur est une livraison de routine** : branche tirée du tag en
+  production, gates verts, séquence B. Seule la montée **majeure** s'arrête (ligne « Correctif de
+  sécurité avec montée majeure »).
 - **Livrer n'est pas promouvoir** : on livre le head d'une branche dont la promotion est déjà
   jugée (ligne « Promotion d'une branche »). La livraison ne rouvre pas cette question.
 - **Le retour arrière automatique n'est pas un arbitrage** : remettre la version précédente après

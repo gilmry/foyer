@@ -46,8 +46,14 @@ gates. See `pilote/README.md`.
 3. **Fabrication** - Lead developer and scrum master execute cycle-dev with gates
 4. **Production** - Platform engineer manages convergence-iac (a server you administer) or
    deploiement-heberge-infogere (managed hosting you do not administer)
-5. **Pilotage continu** - CSI engineer refines estimates; Support engineer evaluates adoption;
-   in commerce mode, Growth engineer runs the RACE funnel and A/B experiments (experimentation)
+5. **Pilotage continu** - CSI engineer refines estimates; Support engineer evaluates adoption
+   and runs three-line support (support-trois-lignes); in commerce mode, Growth engineer runs
+   the RACE funnel and A/B experiments (experimentation); Security maintainer patches
+   production (correctif-securite); Platform engineer holds the error budget (fiabilite-sre)
+
+Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
+engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
+(`@happy`); pentester and exploratory tester feed the shared backlog.
 
 ## Agent Instructions
 
@@ -81,9 +87,13 @@ This is a methodology repository for the Foyer framework. Key directories:
   par propriétaire (`docs/adr/ADR-001-authentification.md`). Voir `KITS.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere)
-- `tools/` - Executable counterpart to the skills. Currently `tools/gates/`:
-  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack.
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,
+  support-trois-lignes, prototypage-atelier)
+- `Gouvernance-emboitee.md` - TOGAF, Essential SAFe, Scrum/Nexus and ITIL nested; every persona
+  placed in its TOGAF phase
+- `tools/` - Executable counterpart to the skills. `tools/gates/`:
+  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack;
+  `tools/atelier/`: the hardened prototyping workshop (agent + hot reload front/back).
   **Templates carry a `.example` suffix and never run on this repository** —
   they are examples to draw from, reinstantiated per consuming project.
 - `personas/` - Roles that hold the feedback loop

@@ -17,6 +17,13 @@
 ## 5. Proposition de valeur
 [Ce que le projet apporte que l'existant n'apporte pas.]
 
+## 5bis. Marché et besoin · *produit vendu : avec le stratège produit-marché (`../../personas/stratege-produit-marche.md`)*
+- **Premier client réel** : [qui, avec quel besoin vécu]
+- **Test de vérité** : [a-t-il payé ? combien d'inconnus dans la même situation l'ont confirmé ?] — tant qu'il n'est pas passé, le besoin reste `[hypothèse à valider]`.
+- **Qui d'autre est dans la même situation ?** [segment]
+- **Marché calculé par le bas** : TAM [ ] · SAM [ ] · SOM = [clients atteignables] × [prix] = [ ] — avec le niveau de certitude de chaque chiffre.
+- **Mode de diffusion** : communauté ou commerce (`../../skills/adoption.md`).
+
 ## 6. Personas
 [Par persona : rôle · objectifs · frustrations actuelles.]
 

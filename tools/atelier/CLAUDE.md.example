@@ -1,0 +1,34 @@
+# Règles permanentes du prototype
+
+Ce workspace est un **prototype, pas un produit**. Données fictives uniquement : aucune donnée
+réelle d'utilisateur, aucun secret dans le code.
+
+## Back-end : architecture hexagonale stricte
+
+Le back-end FastAPI dans `/backend` suit l'architecture hexagonale.
+
+```
+backend/
+  domain/          entités, value objects, règles métier (Python pur)
+  application/
+    ports/         interfaces (Protocol) : repositories, services externes
+    use_cases/     un fichier par cas d'usage
+  adapters/
+    inbound/http/  routes FastAPI, schémas Pydantic
+    outbound/      implémentations des ports (SQL, API externes, mémoire)
+  main.py          composition : instancie les adaptateurs et les injecte
+```
+
+- `domain` n'importe rien de FastAPI, Pydantic, SQLAlchemy ni d'aucun framework.
+- `application` dépend seulement de `domain` et de ses propres ports.
+- `adapters` dépendent de `application`, jamais l'inverse.
+- Les routes appellent un cas d'usage, jamais un repository directement.
+- L'injection se fait dans `main.py` via `Depends`.
+- Chaque cas d'usage a un test avec un adaptateur en mémoire.
+- `import-linter` vérifie ces dépendances ; ne le désactive jamais.
+
+## Journal des intentions
+
+Chaque fois que l'utilisateur demande une règle métier, ajoute une ligne à `docs/intentions.md` :
+la date, sa phrase telle qu'il l'a dite, et la règle que tu en as tirée dans `domain/`.
+Ce journal sert au rétrofit à distinguer une règle voulue d'un comportement accidentel.
