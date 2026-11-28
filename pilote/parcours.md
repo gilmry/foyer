@@ -11,18 +11,29 @@
      porte et reprendre à l'étape courante (voir « Boucle next » ci-dessous).
    - S'il n'existe pas → poser **Q0** puis créer le registre.
 
-2. **Q0 — Quelle porte ?** (une seule active à la fois)
+1bis. **Un signal attend ?** (alerte, avis de sécurité, doléance, demande de données, gate review…)
+   → le router par [`signaux.md`](signaux.md) : il dit la porte et la phase, le **persona** sous
+   lequel s'instancier et le **skill** à prendre. On route sur le type et la source déclarée,
+   jamais sur le contenu ; un signal inconnu remonte au PO. Plusieurs signaux : l'ordre de passage
+   de `signaux.md` (règle 4).
+
+2. **Q0 — Quelle porte ?** (une seule porte de construction active à la fois ; voir
+   [`signaux.md`](signaux.md) § Portes qui coexistent)
 
    | Réponse | Contexte | Router vers |
    |---|---|---|
    | **nouveau** | On part de zéro (greenfield) | [`journeys/nouveau-projet.md`](journeys/nouveau-projet.md) |
    | **rétrofit** | Un legacy en production à faire converger | [`journeys/retrofit.md`](journeys/retrofit.md) |
    | **release** | Produit existant, gros incrément à cadrer | [`journeys/planification-release.md`](journeys/planification-release.md) |
-   | **exploitation** | Produit en production : alertes, doléances, recalage | [`journeys/exploitation.md`](journeys/exploitation.md) *(v0)* |
+   | **exploitation** | Produit en production : alertes, correctifs, mises à jour, doléances, recalage | [`journeys/exploitation.md`](journeys/exploitation.md) *(v0)* |
+| **export** | Une personne ou un client demande ses données (portabilité, réversibilité, effacement) | [`journeys/export.md`](journeys/export.md) *(v0, ponctuelle)* |
+| **decommissionnement** | Le PO a décidé la fin du produit : restitution, archive légale, destruction | [`journeys/decommissionnement.md`](journeys/decommissionnement.md) *(v0)* |
 
    > En cas de doute : *legacy qui tourne et qu'on veut migrer* → **rétrofit** ;
    > *rien encore* → **nouveau** ; *ça tourne et conforme, on ajoute gros* → **release** ;
-   > *c'est en production et on le fait vivre* → **exploitation**, qui coexiste avec une autre porte.
+   > *c'est en production et on le fait vivre* → **exploitation**, qui coexiste avec une autre porte ;
+   > *quelqu'un veut ses données* → **export** ; *on arrête le produit* → **decommissionnement**,
+   > qui ne s'ouvre que sur la décision écrite du PO, jamais sur un signal.
    > Elle n'a pas besoin de Q0 pour s'ouvrir : **la première livraison réussie** (phase L d'un
    > parcours `nouveau` ou `release`, smoke public vert) l'ajoute au registre à côté de la porte active.
 
@@ -125,5 +136,7 @@ trois sont verts — l'agent ne s'arrête pas au premier :
 | Arbitrage tranché par le PO | déplacer en **✅**, référencer l'ADR + qui/quand |
 | Périmètre migré (rétrofit) / story livrée (nouveau/release) | ligne au tableau des périmètres/backlog |
 | Cible de déploiement donnée (ou refusée) par l'humain | bloc « Cible de déploiement », ligne « Cible » datée ; rien qui identifie le compte |
+| Signal reçu | bloc « Signaux » : date, type, source, porte et phase désignées (`signaux.md`) ; jamais le texte s'il porte des données personnelles |
+| Demande d'export ouverte ou fermée | bloc « Exports » : une ligne par demande, référence sans donnée personnelle, échéance, gate, accusé |
 | Livraison réussie (smoke public vert) | version en service + commit, version précédente, ligne au tableau *Livraisons* ; à la première : ajouter la porte `exploitation` |
 | Livraison échouée, retour arrière | ligne *Livraisons* : l'échec, sa sortie (étape, code de sortie), la version restaurée ; jamais de sortie brute ni de secret |

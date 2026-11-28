@@ -13,6 +13,7 @@ que le cœur du pilote soit chargé.
     "./pilote/BOOTSTRAP.md",
     "./pilote/parcours.md",
     "./pilote/arbitrage.md",
+    "./pilote/signaux.md",
     "./pilote/gates/README.md"
   ]
 }
@@ -24,6 +25,10 @@ n'en installe pas** : le format d'agents d'OpenCode n'a pas été vérifié ici,
 essayé. L'équivalent est le cœur lui-même : à chaque étape, l'agent OpenCode **lit
 `pilote/roles/<rôle>.md`** désigné par le parcours et le joue. Les dix rôles sont donc
 disponibles, sans délégation à un sous-agent isolé.
+
+## Personas sans rôle
+Pour un signal routé vers un persona sans rôle exécutable (`pilote/signaux.md`), l'agent lit le
+persona et le skill désignés et les joue, de la même façon. **Non prouvé** sous OpenCode.
 
 ## Livrer (phase L)
 Un agent OpenCode qui a un shell, l'accès SSH et le `.env` du projet peut jouer
