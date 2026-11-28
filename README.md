@@ -31,7 +31,7 @@ Notes utiles :
 - Port et hôte personnalisables via `FOYER_PORT` et `FOYER_HOST` dans les fichiers starter './go'.
 - Sous Linux/MacOS ('./go'), si besoin : `chmod +x go`.
 - Sous Windows ('./go.ps1'), si les scripts sont bloqués : `Set-ExecutionPolicy -Scope Process Bypass`.
-- Hot reload actif: Toute modification dans `README.md`, `Manifeste-Foyer.md`, `Methode-Foyer.md`, `Boucle-de-retroaction.md`, `Simulateur-Synthese.md`, `skills/`, `personas/`, `bmad/`, `tools/` ou `notebooklm/` déclenche une reconstruction automatique du site.
+- Hot reload actif: Toute modification dans `README.md`, `Manifeste-Foyer.md`, `Methode-Foyer.md`, `Boucle-de-retroaction.md`, `Simulateur-Synthese.md`, `skills/`, `personas/`, `bmad/`, `tools/`, `decks/`, `notebooklm/` ou `archives/` déclenche une reconstruction automatique du site.
 
 ### 👉 Et encore + simple et sans rien installer : Codespace
 
@@ -44,9 +44,9 @@ Opérationnel : *Hot Reload*, et bien-sûr, *commits* & *push* 👍
 
 ## 📖 Documentation en ligne
 
-**➡️ [gilmry.github.io/foyer](https://gilmry.github.io/foyer/)** — site MkDocs Material qui rassemble le Manifeste, la méthode, les skills, les personas et la **[galerie de supports pédagogiques](https://gilmry.github.io/foyer/supports.html)** : vidéos, podcasts, infographies et pitchs.
+**➡️ [gilmry.github.io/foyer](https://gilmry.github.io/foyer/)** — site MkDocs Material qui rassemble le Manifeste, la méthode, les skills, les personas et la **[galerie de supports pédagogiques](https://gilmry.github.io/foyer/supports.html)** : les decks qui expliquent tout le cadre, le simulateur et les pitchs. Les anciens supports (vidéos, podcasts, infographies) restent consultables sur la page [archives](https://gilmry.github.io/foyer/archives.html), sans être produits davantage.
 
-Le site est reconstruit et redéployé automatiquement à chaque push sur `main` (GitHub Actions → Pages). La galerie de supports se régénère seule depuis `notebooklm/` — voir `scripts/gen_supports.py` et `.github/workflows/docs.yml`.
+Le site est reconstruit et redéployé automatiquement à chaque push sur `main` (GitHub Actions → Pages). La galerie de supports se régénère seule depuis `decks/`, `notebooklm/` et `archives/` — voir `scripts/gen_supports.py` et `.github/workflows/docs.yml`.
 
 ## Pour le vibe codeur : décris ton app, l'agent la construit
 
@@ -139,6 +139,9 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   adoption.md                usage réel (RACE communauté ou commerce, RICE/WSJF)
   experimentation.md         test A/B : groupe témoin, échantillon calculé avant, règle du petit trafic
   fiabilite-sre.md           objectif de service, budget d'erreur, incident et post-mortem sans coupable
+  deploiement-progressif.md  mise à jour sans coupure : élargir puis resserrer, retour arrière automatique (gate rolling)
+  export-donnees.md          accès, portabilité, réversibilité, effacement par crypto-shredding (gate export)
+  decommissionnement.md      fin de vie : restituer, archiver sous clé distincte, prouver, détruire
   correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
   support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
   prototypage-atelier.md     agent + hot reload front/back, hexagonale imposée dès le premier fichier

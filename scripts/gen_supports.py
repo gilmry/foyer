@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Génère docs/supports.md à partir des médias présents dans notebooklm/.
+"""Génère docs/supports.md (decks, simulateurs, pitchs) et docs/archives.md.
+
+Les supports pédagogiques se font désormais en decks. Les médias générés
+auparavant (vidéos, podcasts, infographies) sont rangés dans archives/ :
+toujours publiés, sur une page Archives à part, mais plus produits.
+
+Les decks viennent en tête : un index ordonné, puis chaque deck en iframe
+(le HTML est produit par gen_decks.py, lancé avant ce script par le hook).
 
 Idempotent : relancé à chaque build, la page reflète exactement l'état du
 dossier — ajouter un média dans notebooklm/<catégorie>/ suffit à le publier,
@@ -12,20 +19,44 @@ Débat étant rejeté à la fin.
 Les URL sont percent-encodées (UTF-8) pour servir correctement les noms
 accentués sur GitHub Pages. Comme mkdocs.yml fixe use_directory_urls: false,
 supports.html et notebooklm/ sont voisins à la racine du site : les liens
-relatifs « notebooklm/... » résolvent correctement (y compris sous /foyer/).
+relatifs « notebooklm/... » résolvent correctement (y compris sous /foyer/) ;
+de même pour archives.html et archives/.
 """
 
 from pathlib import Path
 import os
+import sys
 from urllib.parse import quote
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_decks import all_decks  # noqa: E402  (en-têtes des decks/*.md)
+
 SRC = Path("notebooklm")
-OUT = Path(os.environ.get("FOYER_DOCS_DIR", "docs")) / "supports.md"
+ARCHIVES = Path("archives")
+DOCS_DIR = Path(os.environ.get("FOYER_DOCS_DIR", "docs"))
+OUT = DOCS_DIR / "supports.md"
+OUT_ARCHIVES = DOCS_DIR / "archives.md"
 
 # Chaque entrée décrit une section. `split` éclate la section par sous-dossier ;
 # `sub_labels` renomme l'affichage d'un sous-dossier ; `sub_last` force certains
 # sous-dossiers en fin de section (ici, le Débat passe après le Deep Dive).
+# Sections de la page Supports (dossier notebooklm/).
 SECTIONS = [
+    {
+        "dir": "Simulateurs",
+        "label": "🧮 Simulateurs interactifs",
+        "desc": "Artefacts manipulables — se règlent directement dans la page, "
+        "ou s'ouvrent en plein écran.",
+    },
+    {
+        "dir": "Pitchs",
+        "label": "📑 Pitchs (PDF)",
+        "desc": "Supports de présentation, téléchargeables.",
+    },
+]
+
+# Sections de la page Archives (dossier archives/).
+ARCHIVE_SECTIONS = [
     {
         "dir": "Vidéos",
         "label": "🎬 Vidéos",
@@ -43,17 +74,6 @@ SECTIONS = [
         "dir": "Infographies",
         "label": "🖼️ Infographies",
         "desc": "Visuels de synthèse — cliquer pour agrandir.",
-    },
-    {
-        "dir": "Simulateurs",
-        "label": "🧮 Simulateurs interactifs",
-        "desc": "Artefacts manipulables — se règlent directement dans la page, "
-        "ou s'ouvrent en plein écran.",
-    },
-    {
-        "dir": "Pitchs",
-        "label": "📑 Pitchs (PDF)",
-        "desc": "Supports de présentation, téléchargeables.",
     },
 ]
 
@@ -129,15 +149,52 @@ def ordered_subdirs(folder: Path, sub_last):
     return rest + last
 
 
-def main() -> None:
-    lines = [
-        "# Supports pédagogiques",
-        "",
-        "Ressources générées pour présenter et transmettre la Méthode Foyer. "
-        "Vidéos, podcasts et simulateurs se manipulent directement dans la "
-        "page ; les pitchs sont téléchargeables.",
-    ]
+DECK_IFRAME_STYLE = (
+    'style="width:100%;max-width:1100px;aspect-ratio:16/10;'
+    'border:1px solid rgba(128,128,128,.25);border-radius:10px"'
+)
 
+
+def decks_section() -> list[str]:
+    """Les decks (decks/*.md, rendus par gen_decks.py dans decks/*.html)."""
+    decks = all_decks()
+    if not decks:
+        return []
+    lines = [
+        "",
+        "## 📽️ Decks — la méthode expliquée, diapo par diapo",
+        "",
+        "Chaque deck explique une partie du cadre, depuis ses fichiers sources "
+        "(cités sur sa dernière diapo). Ils se lisent dans l'ordre, du "
+        "principe au cycle de vie complet ; flèches du clavier ou boutons ◀ ▶ "
+        "pour avancer, « plein écran » pour présenter, impression pour un PDF.",
+        "",
+        "| # | Deck | En une phrase |",
+        "|---|---|---|",
+    ]
+    for k, d in enumerate(decks, 1):
+        url = quote(f"decks/{d['slug']}.html")
+        lines.append(
+            f"| {k} | [{d['titre']}]({url}){{ target=_blank rel=noopener }} "
+            f"| {d['resume']} |"
+        )
+    for d in decks:
+        url = quote(f"decks/{d['slug']}.html")
+        lines += [
+            "",
+            f"### {d['titre']}",
+            "",
+            f"{d['resume']} — [Ouvrir en plein écran ↗]({url})"
+            "{ target=_blank rel=noopener }",
+            "",
+            f'<iframe src="{url}" title="{d["titre"]}" loading="lazy" '
+            f"{DECK_IFRAME_STYLE}></iframe>",
+        ]
+    return lines
+
+
+def emit_media(lines: list[str], src: Path, sections) -> bool:
+    """Ajoute à `lines` les sections de médias trouvées sous `src`."""
     rendered_any = False
     seen = set()
 
@@ -148,7 +205,7 @@ def main() -> None:
 
     def emit_section(section):
         nonlocal rendered_any
-        folder = SRC / section["dir"]
+        folder = src / section["dir"]
         if not folder.exists():
             return
         split = section.get("split", False)
@@ -189,20 +246,50 @@ def main() -> None:
             lines.append(f"### {sub_labels.get(d.name, d.name)}")
             emit_items(media_in(d), level=4)
 
-    if SRC.exists():
-        for section in SECTIONS:
+    if src.exists():
+        for section in sections:
             emit_section(section)
         # Catégories non prévues : robustesse si un nouveau dossier apparaît.
-        for folder in sorted(p for p in SRC.iterdir() if p.is_dir()):
+        for folder in sorted(p for p in src.iterdir() if p.is_dir()):
             if folder.name not in seen:
                 emit_section({"dir": folder.name, "label": folder.name, "desc": ""})
+    return rendered_any
 
-    if not rendered_any:
-        lines += ["", "*Aucun support média trouvé dans `notebooklm/`.*"]
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Généré {OUT}")
+def write(out: Path, lines: list[str]) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Généré {out}")
+
+
+def main() -> None:
+    lines = [
+        "# Supports pédagogiques",
+        "",
+        "Ressources pour présenter et transmettre la Méthode Foyer. Les decks "
+        "expliquent tout le cadre, diapo par diapo ; le simulateur se manipule "
+        "directement dans la page ; les pitchs sont téléchargeables.",
+        "",
+        "Les anciens supports (vidéos, podcasts, infographies) sont rangés dans "
+        "les [archives](archives.md) : ils restent consultables, mais on ne les "
+        "produit plus.",
+    ]
+    deck_lines = decks_section()
+    lines += deck_lines
+    if not emit_media(lines, SRC, SECTIONS) and not deck_lines:
+        lines += ["", "*Aucun support trouvé dans `decks/` ni dans `notebooklm/`.*"]
+    write(OUT, lines)
+
+    arch = [
+        "# Archives des supports",
+        "",
+        "Supports générés avant le passage aux decks : vidéos, podcasts et "
+        "infographies. Ils sont conservés tels quels et ne sont plus tenus à "
+        "jour ; le cadre à jour se lit dans les [decks](supports.md).",
+    ]
+    if not emit_media(arch, ARCHIVES, ARCHIVE_SECTIONS):
+        arch += ["", "*Aucun support archivé dans `archives/`.*"]
+    write(OUT_ARCHIVES, arch)
 
 
 if __name__ == "__main__":

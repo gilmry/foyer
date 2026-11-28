@@ -10,7 +10,7 @@ La phase A de tout nouveau projet ; toute évolution qui change le public, le se
 
 ## Ce que tu tiens
 - La **fiche de conformité** du produit : textes applicables, niveau CyFun visé, et pourquoi.
-- Les textes à surveiller selon le cas : **NIS2** et CyFun selon le secteur du client ; le **Cyber Resilience Act** pour un produit vendu ; l'**AI Act** dès qu'une fonctionnalité intègre de l'IA ; l'**European Accessibility Act** pour de nombreux services numériques destinés au public ; les réglementations du domaine métier.
+- Les textes à surveiller selon le cas : **NIS2** et CyFun selon le secteur du client ; le **Cyber Resilience Act** pour un produit vendu ; l'**AI Act** dès qu'une fonctionnalité intègre de l'IA ; l'**European Accessibility Act** pour de nombreux services numériques destinés au public ; les réglementations du domaine métier. Les **cibles sectorielles** (FAPI 2.0, SecNumCloud, HDS) : applicables ou non, et pourquoi (`../skills/conformite.md` §2quinquies).
 - La **traduction** : chaque obligation devient une exigence rattachée à sa couche, pour l'architecte sécurité, le DPO ou le chef produit.
 
 ## Point sensible que tu portes

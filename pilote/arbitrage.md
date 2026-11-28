@@ -67,6 +67,10 @@ choix **technique réversible** est **tranché par l'agent** avec le défaut de
 | **Correctif de sécurité avec montée majeure** | mainteneur sécurité (`../skills/correctif-securite.md`) | gates verts, régression visuelle, passage du testeur exploratoire, ruptures annoncées par la dépendance | Livrer maintenant, ou mitiger d'abord ? |
 | **Risque accepté au-delà du délai du plan** | mainteneur sécurité | sévérité retenue, absence de correctif, mitigation posée | Jusqu'à quelle date ? qui réexamine ? (ADR daté) |
 | **Notification à une autorité** (CRA, NIS2) | mainteneur sécurité, platform engineer | faits, produits et versions touchés, mesures prises, délais applicables vérifiés | Notifier qui, et quand ? |
+| **Migration qui ne se découpe pas** pendant une mise à jour progressive (E1ter) | platform engineer (`../skills/deploiement-progressif.md`) | pourquoi élargir puis resserrer ne s'applique pas, sauvegarde restaurée, critère de retour arrière | Arrête-t-on le service le temps de la migration ? quand ? |
+| **Refus, restriction ou effacement malgré une obligation** (porte `export`) | DPO, juriste contrats (`../skills/export-donnees.md`) | la demande, l'identité vérifiée, la base légale qui s'y oppose | Refuse-t-on, restreint-on, ou efface-t-on ? (avis qualifié) |
+| **Date de fin d'un produit** (décommissionnement D0) | PO, juriste contrats (`../skills/decommissionnement.md`) | usage réel, coût, contrats et préavis dus, texte d'annonce | À quelle date ? quel préavis ? |
+| **Destruction** (décommissionnement D4) | platform engineer, DPO | D1 à D3 fermées : sauvegarde restaurée, exports accusés, gate `restauration-archive` vert | Détruit-on maintenant ? (jamais automatisé, même gates verts) |
 | **Déploiement d'une variante, test de prix** | growth engineer (`../skills/experimentation.md`) | fiche d'expérience complète, ratio d'échantillon, garde-fous | Déployer ou retirer ? pour un prix : avis juridique obtenu ? |
 
 ### Livraison de routine : ce qui arrête, ce qui n'arrête pas

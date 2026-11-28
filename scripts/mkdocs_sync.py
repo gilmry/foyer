@@ -33,6 +33,7 @@ DIRS_TO_SYNC = [
     "bmad",
     "tools",
     "notebooklm",
+    "archives",
 ]
 
 
@@ -84,6 +85,10 @@ def generate_docs_pages() -> None:
     env = os.environ.copy()
     env["FOYER_DOCS_DIR"] = str(DOCS)
 
+    # Les decks d'abord : gen_supports.py les liste en tête de la page Supports.
+    subprocess.run(
+        [sys.executable, "scripts/gen_decks.py"], cwd=ROOT, env=env, check=True
+    )
     subprocess.run(
         [sys.executable, "scripts/gen_supports.py"], cwd=ROOT, env=env, check=True
     )

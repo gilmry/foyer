@@ -12,7 +12,8 @@ section renvoie au fichier qui fait autorité. Vue d'ensemble : [`README.md`](RE
 | **PO, sur ChatGPT ou Qwen** | Coller [`adapters/generic/PROMPT-PO.md`](adapters/generic/PROMPT-PO.md), joindre `parcours.md` et le registre du projet s'il existe. |
 | **Sur un autre outil** (OpenCode, Codex, Aider) | Donner [`BOOTSTRAP.md`](BOOTSTRAP.md) à l'agent. |
 
-Le pilote pose alors **une** question (nouveau projet, rétrofit, release ou exploitation), puis
+Le pilote pose alors **une** question (nouveau projet, rétrofit, release, exploitation, export ou
+décommissionnement), puis
 crée le **registre d'état** du projet. Le projet vit **à côté** du dépôt Foyer (`../<nom-du-projet>`),
 jamais dedans. Relancer `/foyer` plus tard propose de reprendre ce projet là où il en était.
 

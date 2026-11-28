@@ -15,11 +15,14 @@ on:
     paths:
       - "**/*.md"
       - "notebooklm/**"
+      - "archives/**"
       # Les templates de gates sont des .yml.example : le filtre **/*.md
       # ci-dessus ne les attrape pas, d'où cette entrée dédiée.
       - "tools/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
+      - "decks/**"
+      - "scripts/gen_decks.py"
       - "scripts/gen_supports.py"
       - "scripts/gen_gates.py"
       - ".github/workflows/docs.yml"
