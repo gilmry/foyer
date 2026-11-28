@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Atelier</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; }
+    iframe { border: 0; height: 100%; }
+    #term { width: 45%; border-right: 1px solid #ccc; }
+    #preview { flex: 1; }
+  </style>
+</head>
+<body>
+  <!-- Terminal de l'agent à gauche, aperçu du front en hot reload à droite. -->
+  <iframe id="term" src="http://127.0.0.1:7681" title="Terminal de l'agent"></iframe>
+  <iframe id="preview" src="http://127.0.0.1:5173" title="Aperçu"></iframe>
+</body>
+</html>

@@ -72,6 +72,10 @@ Le cercle se spécialise selon **deux axes orthogonaux** — à ne pas mélanger
 - **Convergence IaC** (`skills/convergence-iac.md`) — outil : l'état observé (apply → re-apply stable) ; idempotence salt-ssh.
 - **Adoption / usage** (`skills/adoption.md`) — outil : doléances des issues + signaux **RACE** (*Convert → Adoption* en mode communauté, conversion réelle en mode commerce) ; priorisation par **RICE / WSJF** (*Confidence* ← force de la preuve, *Effort* ← estimation en tours recalée par le CSI).
 - **Expérimentation** (`skills/experimentation.md`) — outil : un groupe témoin tiré au hasard (test A/B), si le trafic le permet ; sinon il dit quel autre outil employer.
+- **Fiabilité** (`skills/fiabilite-sre.md`) — outil : le budget d'erreur mesuré contre un objectif de service écrit à l'avance.
+- **Correctif de sécurité** (`skills/correctif-securite.md`) — outil : le plan de gestion des vulnérabilités tranche l'urgence, les gates et le smoke prouvent le correctif.
+- **Support à trois lignes** (`skills/support-trois-lignes.md`) — outil : la ligne de résolution ; une demande résolue trop haut est un trou de documentation ou de test.
+- **Atelier de prototypage** (`skills/prototypage-atelier.md`) — outil : l'utilisateur réel devant un prototype, dont la forme hexagonale est imposée dès le premier fichier.
 
 ### Personas — un grain par échelle *(à écrire)*
 

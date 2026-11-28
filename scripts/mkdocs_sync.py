@@ -18,6 +18,7 @@ ROOT_FILES = [
     "Manifeste-Foyer.md",
     "Methode-Foyer.md",
     "Boucle-de-retroaction.md",
+    "Gouvernance-emboitee.md",
     "Simulateur-Synthese.md",
 ]
 

@@ -123,6 +123,7 @@ flowchart LR
 Manifeste-Foyer.md          Identité positive de l'agent (+ annexe sagesses↔invariants)
 Methode-Foyer.md            Vue d'ensemble opérationnelle
 Boucle-de-retroaction.md   LA PRIMITIVE — le cercle dont tout hérite
+Gouvernance-emboitee.md    TOGAF · SAFe · Scrum/Nexus · ITIL, et chaque persona dans sa phase
 
 bmad/                      PHASE 1 · Conception (vision → backlog)
   BMAD-Conception.md         orchestrateur (pipeline TOGAF A-F)
@@ -137,6 +138,10 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   depot-cible-sluis.md       générer un dépôt cible et le faire juger par sluis_verifier_depot
   adoption.md                usage réel (RACE communauté ou commerce, RICE/WSJF)
   experimentation.md         test A/B : groupe témoin, échantillon calculé avant, règle du petit trafic
+  fiabilite-sre.md           objectif de service, budget d'erreur, incident et post-mortem sans coupable
+  correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
+  support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
+  prototypage-atelier.md     agent + hot reload front/back, hexagonale imposée dès le premier fichier
   deploiement-heberge-infogere.md  serveur que l'on n'administre pas : sonde jetable, login sans privilège, reprise prouvée
   abaque-cout-capacite.md    estimation prospective TCO + ROI + empreinte mémoire
   arbitrage-hybride.md       grille de souveraineté pour tout choix hybride (cloud/on-prem, proprio/OSS, support, IA)
@@ -154,10 +159,16 @@ tools/gates/               Le COMMENT exécutable, en regard du pourquoi de skil
   github/ gitlab/            templates CI par stack (8 stacks) — des exemples, pas un livrable
   workstation/               gates de poste (pre-commit) : seuls les secrets bloquent
 
+tools/atelier/             Le COMMENT de skills/prototypage-atelier.md (exemples .example)
+                             Compose durci, image d'agent, règles hexagonales, secrets SOPS
+
 personas/                  PHASES 2-4 · qui tient le cercle
   chef-de-projet · csi-engineer · support-engineer · estimateur-capacite-cout   (invariants)
   scrum-master · lead-developer · platform-engineer     (conditionnels barreau)
   growth-engineer                                        (conditionnel au mode commerce)
+  architecte-securite · appsec · testing-engineer · pentester · testeur-exploratoire   (gardiens de tags)
+  stratege-produit-marche · chercheur-ux · dpo · veilleur-reglementaire · juriste-contrats   (cadrage, conformité)
+  mainteneur-securite                                    (exploitation, correctif d'urgence)
   nexus-integration-team · rte                          (conditionnels échelle)
 ```
 

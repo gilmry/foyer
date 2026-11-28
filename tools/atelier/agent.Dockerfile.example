@@ -1,0 +1,17 @@
+# Image de l'agent de l'atelier — exemple, à réinstancier hors de ce dépôt.
+FROM node:22
+
+# ttyd : terminal dans le navigateur. Si l'option -W manque (paquet ancien),
+# installer le binaire publié par le projet ttyd à la place.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ttyd git python3 \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g @anthropic-ai/claude-code
+
+# Utilisateur non root ; aucun volume pour ~/.claude : le jeton vient de l'environnement.
+USER node
+WORKDIR /workspace
+
+# -W autorise la saisie ; -c impose un identifiant (en plus du reverse proxy si exposé).
+CMD ["sh", "-c", "ttyd -W -p 7681 -c ${TTYD_USER}:${TTYD_PASS} bash"]
