@@ -135,7 +135,8 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   gates.md                   analyseurs (quality + security) — transversal
   convergence-iac.md         état observé (salt-ssh, GitOps, distroless, rollback)
   depot-cible-sluis.md       générer un dépôt cible et le faire juger par sluis_verifier_depot
-  adoption.md                usage réel (RACE → Adoption, RICE/WSJF)
+  adoption.md                usage réel (RACE communauté ou commerce, RICE/WSJF)
+  experimentation.md         test A/B : groupe témoin, échantillon calculé avant, règle du petit trafic
   deploiement-heberge-infogere.md  serveur que l'on n'administre pas : sonde jetable, login sans privilège, reprise prouvée
   abaque-cout-capacite.md    estimation prospective TCO + ROI + empreinte mémoire
   arbitrage-hybride.md       grille de souveraineté pour tout choix hybride (cloud/on-prem, proprio/OSS, support, IA)
@@ -156,6 +157,7 @@ tools/gates/               Le COMMENT exécutable, en regard du pourquoi de skil
 personas/                  PHASES 2-4 · qui tient le cercle
   chef-de-projet · csi-engineer · support-engineer · estimateur-capacite-cout   (invariants)
   scrum-master · lead-developer · platform-engineer     (conditionnels barreau)
+  growth-engineer                                        (conditionnel au mode commerce)
   nexus-integration-team · rte                          (conditionnels échelle)
 ```
 
@@ -165,7 +167,7 @@ personas/                  PHASES 2-4 · qui tient le cercle
 2. **Pilotage** — le chef de projet : WBS → Gantt (axe = passes d'agent) → coût (tokens + superviseur vs target) → choix du barreau (Scrum/Nexus/SAFe).
 3. **Fabrication** — lead developer + scrum master font tourner `cycle-dev` (+ `gates`) story par story.
 4. **Production** — platform engineer tient `convergence-iac` (trigger : AlertManager).
-5. **Pilotage continu** — CSI engineer resserre l'estimation (dogfooding) ; support engineer objective l'adoption (`adoption`) et **rouvre une capacité** via RICE.
+5. **Pilotage continu** — CSI engineer resserre l'estimation (dogfooding) ; support engineer objective l'adoption (`adoption`) et **rouvre une capacité** via RICE ; en mode commerce, growth engineer suit l'entonnoir et prouve les changements par l'expérience (`experimentation`).
 
 La **méta-boucle ADR/ADM** (tenue par l'architecte solution = l'agent du Manifeste) est nourrie par toutes ces boucles et cadencée par le barreau déployé.
 
