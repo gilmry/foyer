@@ -81,7 +81,7 @@ Ce qui ne cohabite **jamais**, même pour économiser : la supervision et le clu
 
 ## Alignement du poste et de la production : k3d sur WSL, K3s chez OVHcloud
 
-> **Proposé, à tracer en ADR** (côté Foyer et côté Sluis) avant d'être tenu pour acquis. Ni Sluis ni Foyer ne le décident encore.
+> **Décidé** : [ADR-alignement-k3d-k3s](ADR-alignement-k3d-k3s.md), accepté par le PO le 2026-11-29 ; la même décision est proposée côté Sluis.
 
 **L'idée : une seule pile, deux substrats.** k3d fait tourner **K3s lui-même** dans des conteneurs Docker. Sur le poste (WSL), il donne donc la **même distribution** que la production K3s chez OVHcloud, et non une imitation. C'est la règle des gates (`gates.md` : mêmes commandes en local et en CI), étendue à la plateforme : ce qui passe sur le poste passe en production pour les mêmes raisons.
 

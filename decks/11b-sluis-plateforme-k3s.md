@@ -1,7 +1,7 @@
 ---
 titre: Sluis, la plateforme K3s, OpenBao, CloudNativePG et Keycloak
 resume: Un noyau MCP qui juge et demande, une plateforme commune atteinte par paliers, un seul cluster au démarrage et plusieurs à l'éclatement.
-sources: skills/depot-cible-sluis.md, skills/convergence-iac.md, skills/conformite.md
+sources: skills/depot-cible-sluis.md, skills/ADR-alignement-k3d-k3s.md, skills/convergence-iac.md, skills/conformite.md
 ---
 # Sluis
 
@@ -154,7 +154,7 @@ Chaque palier **tient seul** : si le suivant n'arrive jamais, celui-ci reste dé
 ---
 ## Alignement : k3d sur WSL, K3s chez OVHcloud
 
-> **Proposé, à tracer en ADR.** Ni Sluis ni Foyer ne le décident encore.
+> **Décidé le 2026-11-29** (ADR d'alignement, accepté par le PO).
 
 k3d fait tourner **K3s lui-même** dans Docker : sur le poste, c'est la **même distribution** que la production, pas une imitation.
 
