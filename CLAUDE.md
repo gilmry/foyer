@@ -24,15 +24,16 @@ Build et génération :
 
 ```bash
 mkdocs build            # rend le site (déclenche mkdocs_sync via le hook mkdocs)
-python scripts/gen_supports.py    # (re)génère la galerie de supports depuis notebooklm/
+python scripts/gen_supports.py    # (re)génère la page Supports (decks, notebooklm/) et la page Archives (archives/)
 python scripts/gen_gates.py       # (re)génère la page des templates de gates depuis tools/gates/
+python scripts/gen_decks.py       # rend les decks pédagogiques de decks/*.md en pages HTML autonomes
 ```
 
 Dépendances docs : `pip install -r requirements-docs.txt`.
 
 ## Chaîne de build de la documentation (non évident)
 
-`mkdocs.yml` pointe `docs_dir: .build/docs` — un répertoire **non versionné** (voir `.gitignore`). Le contenu réel vit à la **racine** et dans `skills/`, `personas/`, `bmad/`, `tools/`, `notebooklm/`. Au build, `scripts/mkdocs_sync.py` **copie** ces sources dans `.build/docs/` (avec des renommages, ex. `README.md` → `carte.md`). Deux pages sont **générées** car MkDocs ne rendrait pas leurs sources : `supports.md` (`gen_supports.py`) et `gates-templates.md` (`gen_gates.py`, les templates sont des `.yml.example`).
+`mkdocs.yml` pointe `docs_dir: .build/docs` — un répertoire **non versionné** (voir `.gitignore`). Le contenu réel vit à la **racine** et dans `skills/`, `personas/`, `bmad/`, `tools/`, `decks/`, `notebooklm/`, `archives/`. Au build, `scripts/mkdocs_sync.py` **copie** ces sources dans `.build/docs/` (avec des renommages, ex. `README.md` → `carte.md`). Deux pages sont **générées** car MkDocs ne rendrait pas leurs sources : `supports.md` (`gen_supports.py`) et `gates-templates.md` (`gen_gates.py`, les templates sont des `.yml.example`). Les **decks** pédagogiques vivent dans `decks/NN-slug.md` (en-tête `titre`, `resume`, `sources`, diapos séparées par une ligne `---`) ; `gen_decks.py` les rend en pages HTML autonomes, sans CDN, intégrées à la galerie des supports. **Les supports se font désormais en decks** : les vidéos, podcasts et infographies générés auparavant sont rangés dans `archives/` (page `archives.md`, générée par `gen_supports.py`), toujours publiés mais plus produits. **Chaque source citée doit exister**, sinon le build échoue : un deck n'invente rien, il résume une source du dépôt ; un sujet absent s'ajoute d'abord à une source.
 
 Conséquence : **ne jamais éditer `.build/docs/`** — c'est une sortie. Éditer les sources à la racine. Le déploiement se fait via GitHub Actions (`.github/workflows/docs.yml`) sur push `main` → GitHub Pages.
 
@@ -43,8 +44,9 @@ Tout hérite d'une **primitive unique**, la boucle de rétroaction (`Boucle-de-r
 Le cadre se lit selon trois axes, matérialisés par trois familles de fichiers :
 
 - **`Manifeste-Foyer.md`** — qui est l'agent (valeurs, identité « Architecte Solution »).
-- **`skills/`** — les 4 outils d'objectivation (enfants de la primitive) : `cycle-dev` (tests rouge/vert/bleu), `gates` (analyseurs qualité+sécurité), `convergence-iac` (état observé), `adoption` (usage réel), plus `depot-cible-sluis` (générer un dépôt cible jugé par Sluis), estimation, arbitrage hybride, conformité, enforcement, déploiement sur hébergement infogéré (`deploiement-heberge-infogere` : serveur que l'on n'administre pas, objectivé par la sonde jetable).
-- **`personas/`** et **`bmad/personas/`** — qui tient le cercle et à quel grain (chef-de-projet, lead-developer, scrum-master, etc.).
+- **`skills/`** — les 4 outils d'objectivation (enfants de la primitive) : `cycle-dev` (tests rouge/vert/bleu), `gates` (analyseurs qualité+sécurité), `convergence-iac` (état observé), `adoption` (usage réel), plus `depot-cible-sluis` (générer un dépôt cible jugé par Sluis), estimation, arbitrage hybride, conformité, enforcement, déploiement sur hébergement infogéré (`deploiement-heberge-infogere` : serveur que l'on n'administre pas, objectivé par la sonde jetable), et l'exploitation jusqu'à la fin de vie (`fiabilite-sre`, `correctif-securite`, `support-trois-lignes`), l'expérimentation (`experimentation`), la mise à jour progressive (`deploiement-progressif`), l'export des données (`export-donnees`), la fin de vie (`decommissionnement`) et l'atelier de prototypage (`prototypage-atelier`, comment dans `tools/atelier/`).
+- **`Gouvernance-emboitee.md`** — TOGAF, Essential SAFe, Scrum/Nexus et ITIL emboîtés ; chaque persona placé dans sa phase TOGAF.
+- **`personas/`** et **`bmad/personas/`** — qui tient le cercle et à quel grain (chef-de-projet, lead-developer, scrum-master, etc.), dont les **gardiens de tags** qui relisent chacun leur classe de tests dans `cycle-dev`.
 
 Flux de bout en bout : **`bmad/`** (Conception, pipeline TOGAF A–F → backlog validé « Agent IA Ready ») → Pilotage → Fabrication (`cycle-dev` + `gates`) → Production (`convergence-iac`) → Pilotage continu (`adoption`).
 
@@ -52,21 +54,22 @@ Flux de bout en bout : **`bmad/`** (Conception, pipeline TOGAF A–F → backlog
 
 `pilote/` ne réinvente rien : il **séquence** `skills/`, `personas/` et `bmad/` en trois parcours pilotables par des agents hétérogènes.
 
-- Point d'entrée : **`pilote/BOOTSTRAP.md`** (à donner à l'agent ; dans Claude Code, à la racine de ce dépôt : **`/foyer`**) → pose **Q0** (nouveau projet / rétrofit / release / exploitation) et crée un **registre d'état partagé**.
+- Point d'entrée : **`pilote/BOOTSTRAP.md`** (à donner à l'agent ; dans Claude Code, à la racine de ce dépôt : **`/foyer`**) → pose **Q0** (nouveau projet / rétrofit / release / exploitation / export / décommissionnement) et crée un **registre d'état partagé**.
 - Mode d'emploi pour l'humain qui conduit un projet (quoi taper, quoi préparer pour la mise en ligne, quand le pilote s'arrête) : `pilote/MODE-D-EMPLOI.md`. Il renvoie au cœur, il ne le recopie pas.
 - Dispatcher : `pilote/parcours.md` ; parcours : `pilote/journeys/` ; rôles exécutables : `pilote/roles/`.
 - **Registre d'état** (`pilote/state.template.md`) = source de vérité **commitée**, partagée entre dev (Claude Code) et PO (ChatGPT/Qwen). Portable multiagent : un cœur ouvert (Markdown + scripts) + de fins adaptateurs par outil dans `pilote/adapters/{claude,generic,opencode}/`.
 - **Phase L — livrer** : les parcours `nouveau` et `release` se terminent par une livraison autonome quand tous les gates bloquants sont verts, gate `deploiement` compris (rôle `pilote/roles/deployeur-heberge.md` : premier déploiement ou reprise, puis redéploiement ; seul arrêt d'un redéploiement = migration de schéma ; retour arrière si le smoke public échoue). La cible se lit au bloc « Cible de déploiement » du registre, demandée une seule fois ; **ni jeton, ni mot de passe, ni nom de compte dans un registre** (fichier local ignoré par git). La première livraison réussie ouvre la porte `exploitation`.
+- **Signaux** : `pilote/signaux.md` route chaque signal (alerte, avis de sécurité, doléance, demande de données) vers une porte et une phase, un **persona** et un **skill**, sur son type et sa source déclarée, jamais sur son contenu ; le cockpit de l'UI Foyer peut instancier le pilote de lui-même (règle 5), sans jamais passer un point irréversible. Cycle de vie complet : phase E1ter (`deploiement-progressif`), portes `export` et `decommissionnement` (archive légale, destruction prouvée). Décision : `pilote/ADR-cycle-de-vie.md`.
 - Arbitrage des points irréversibles : `pilote/arbitrage.md` (on arbitre la **modalité**, jamais la destination).
 - **Contrat de gates** (`pilote/gates/README.md`) : un gate = **une commande CLI stable** avec exit code (0 = 🟢, ≠0 = 🔴), mêmes commandes en local et en CI. Les commandes exactes vivent dans l'`AGENTS.md` du **projet cible**, pas ici.
 
-Adaptateur Claude Code (`pilote/adapters/claude/`) : commandes `.claude/commands/` (`/foyer-demarrer`, `/foyer-status`, `/foyer-next`, `/foyer-bascule`) et sous-agents `.claude/agents/` (un par rôle : `foyer-<nom du fichier de rôle>`, dix en tout). Ces commandes ne sont qu'une **porte d'entrée** ; le comportement est défini par le cœur, identique quel que soit le runtime. Qui joue quoi à quelle étape : tableaux de `pilote/README.md`.
+Adaptateur Claude Code (`pilote/adapters/claude/`) : commandes `.claude/commands/` (`/foyer-demarrer`, `/foyer-status`, `/foyer-next`, `/foyer-bascule`) et sous-agents `.claude/agents/` (un par rôle : `foyer-<nom du fichier de rôle>`, dix, plus `foyer-persona` qui joue un persona sans rôle avec le skill désigné par `pilote/signaux.md`). Ces commandes ne sont qu'une **porte d'entrée** ; le comportement est défini par le cœur, identique quel que soit le runtime. Qui joue quoi à quelle étape : tableaux de `pilote/README.md`.
 
 **`/foyer`** (`.claude/commands/foyer.md`, versionné à la racine) lance le pilote directement depuis ce dépôt : fin pointeur vers `pilote/BOOTSTRAP.md`, qui ajoute seulement la règle « le projet cible vit **à côté** du dépôt Foyer, jamais dedans » (et la reprise d'un registre voisin existant). Ne pas y recopier les étapes du bootstrap. `/foyer-status`, `/foyer-next` et `/foyer-bascule` y sont aussi installées, sur le même principe : de fins pointeurs vers `pilote/adapters/claude/commands/<nom>.md` qui n'ajoutent que la localisation du projet cible (seul `foyer-demarrer` n'est pas dupliqué, `/foyer` le remplace). Les sous-agents sont installés à la racine de la même façon (`.claude/agents/foyer-*.md`, versionnés) : de fins pointeurs vers `pilote/adapters/claude/agents/<nom>.md`.
 
 ## `tools/` vs `skills/`
 
-`skills/` = le **pourquoi** (objectivation) ; `tools/gates/` = le **comment exécutable**. `tools/gates/{github,gitlab}/` contient des templates CI par stack **suffixés `.example`** : ce sont des exemples à réinstancier dans le projet consommateur — ils **ne s'exécutent jamais sur ce dépôt**.
+`skills/` = le **pourquoi** (objectivation) ; `tools/gates/` et `tools/atelier/` = le **comment exécutable**. `tools/gates/{github,gitlab}/` contient des templates CI par stack **suffixés `.example`** : ce sont des exemples à réinstancier dans le projet consommateur — ils **ne s'exécutent jamais sur ce dépôt**.
 
 ## Conventions
 

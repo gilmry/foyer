@@ -14,7 +14,7 @@ This is a framework for AI agents in software development, derived from Gilles M
 ## Pilote — driving the method with agents (start here)
 
 To run a project with agents: **clone this repo, then hand `pilote/BOOTSTRAP.md` to an AI agent.**
-It bootstraps, asks what you want to do — **Q0: new project / retrofit / release / operations** — creates a
+It bootstraps, asks what you want to do — **Q0: new project / retrofit / release / operations / data export / decommissioning** — creates a
 shared **state register**, and drives the journey. Portable *multiagent*: one open core (Markdown +
 scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwen, both on the
 **same committed state register**.
@@ -25,7 +25,7 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
 - Irreversible-point arbitration (modality, never destination): `pilote/arbitrage.md`
 - Gate CLI contract (stable names, exit codes): `pilote/gates/README.md`
 - Adapters: `pilote/adapters/{claude,generic,opencode}/` — Claude Code gets one sub-agent per role
-  of `pilote/roles/` (`pilote/adapters/claude/agents/`, installed at this repo's root in
+  of `pilote/roles/` plus `foyer-persona` for personas without a role (`pilote/adapters/claude/agents/`, installed at this repo's root in
   `.claude/agents/`); OpenCode and generic chats read the role files directly (announced gap).
 - Delivery (**phase L**, end of the new-project and release journeys): when every blocking gate is
   green on the head, `deploiement` gate included, the pilote ships without being asked (role
@@ -33,10 +33,18 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
   itself if that proof fails. Only stop of a routine redeploy: a schema migration. The deployment
   target lives in the state register (asked once); no token, password or account name is ever
   committed. The first successful delivery opens the `exploitation` door.
+- Incoming signals (alert, security advisory, user issue, data request, gate review) are routed by
+  `pilote/signaux.md`: door and phase, **persona** to take on, **skill** to load. Routing uses the
+  signal's type and declared source, never its content; an unknown signal goes to the PO. The Foyer
+  UI cockpit can instantiate a pilote by itself on a signal; no automatic instance passes an
+  irreversible point. Decision: `pilote/ADR-cycle-de-vie.md`.
+- Full lifecycle: rolling release (`skills/deploiement-progressif.md`, phase E1ter), data export
+  (`pilote/journeys/export.md`), decommissioning with legal archive and proven destruction
+  (`pilote/journeys/decommissionnement.md`).
 - Who plays what at which step (persona / skill → journey step → role): tables in `pilote/README.md`.
 
 The pilote does not reinvent anything: it **sequences** the existing `skills/`, `personas/` and
-`bmad/` into three journeys (plus the `exploitation` door) with a state register and arbitration
+`bmad/` into three journeys (plus the `exploitation`, `export` and `decommissionnement` doors) with a state register and arbitration
 gates. See `pilote/README.md`.
 
 ## Workflow
@@ -46,8 +54,14 @@ gates. See `pilote/README.md`.
 3. **Fabrication** - Lead developer and scrum master execute cycle-dev with gates
 4. **Production** - Platform engineer manages convergence-iac (a server you administer) or
    deploiement-heberge-infogere (managed hosting you do not administer)
-5. **Pilotage continu** - CSI engineer refines estimates; Support engineer evaluates adoption;
-   in commerce mode, Growth engineer runs the RACE funnel and A/B experiments (experimentation)
+5. **Pilotage continu** - CSI engineer refines estimates; Support engineer evaluates adoption
+   and runs three-line support (support-trois-lignes); in commerce mode, Growth engineer runs
+   the RACE funnel and A/B experiments (experimentation); Security maintainer patches
+   production (correctif-securite); Platform engineer holds the error budget (fiabilite-sre)
+
+Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
+engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
+(`@happy`); pentester and exploratory tester feed the shared backlog.
 
 ## Agent Instructions
 
@@ -81,14 +95,20 @@ This is a methodology repository for the Foyer framework. Key directories:
   par propriétaire (`docs/adr/ADR-001-authentification.md`). Voir `KITS.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere)
-- `tools/` - Executable counterpart to the skills. Currently `tools/gates/`:
-  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack.
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,
+  support-trois-lignes, prototypage-atelier)
+- `Gouvernance-emboitee.md` - TOGAF, Essential SAFe, Scrum/Nexus and ITIL nested; every persona
+  placed in its TOGAF phase
+- `tools/` - Executable counterpart to the skills. `tools/gates/`:
+  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack;
+  `tools/atelier/`: the hardened prototyping workshop (agent + hot reload front/back).
   **Templates carry a `.example` suffix and never run on this repository** —
   they are examples to draw from, reinstantiated per consuming project.
 - `personas/` - Roles that hold the feedback loop
 - `docs/` - Generated documentation site
-- `notebooklm/` - Media assets for educational materials
+- `decks/` - Teaching decks (the current format for educational materials)
+- `notebooklm/` - Simulator and pitch PDFs
+- `archives/` - Archived media (videos, podcasts, infographics), still published on the Archives page but no longer produced
 - `scripts/` - Generation scripts for documentation
 
 ## Commands
@@ -97,6 +117,7 @@ This is a methodology repository for the Foyer framework. Key directories:
 - Serve documentation locally: `mkdocs serve`
 - Generate supports page: `python scripts/gen_supports.py`
 - Generate gates templates page: `python scripts/gen_gates.py`
+- Render teaching decks: `python scripts/gen_decks.py` (from `decks/NN-slug.md`; header `titre`/`resume`/`sources`, slides split by a `---` line; every cited source must exist or the build fails, a deck summarises repository sources and invents nothing)
 
 ## Special Notes
 

@@ -29,7 +29,7 @@ Tu écris le **minimum de code** pour faire passer toute la suite au vert. Rien 
 ### 🔵 BLEU — *Amélioration + Évaluation lourde, puis sortie*
 
 1. **Refactor** sous la protection de la suite verte (lisibilité, SOLID, DRY).
-2. **Quality gate** (code) → voir `gates.md` *(à écrire)*.
+2. **Quality gate** (code) → voir `gates.md`.
 3. **Compléter** avec **E2E + tests d'intégration**. Pour le full-stack : le
    **parcours de référence** (`journeys/`) est posé **ici, au fil de l'eau** —
    le **gate E2E** (rapide, bloquant) et la **preuve de valeur** (même
@@ -37,6 +37,23 @@ Tu écris le **minimum de code** pour faire passer toute la suite au vert. Rien 
    bloquant) → `documentation-vivante.md`.
 4. **Security gate** (code + e2e) → voir `gates.md`.
 5. **Commit.** Hooks locaux (DRY avec la CI) ; **au plus tard en pre-push : CI complète**.
+
+## Les gardiens de tags — deux revues, un backlog commun
+
+L'agent qui écrit les tests puis le code ne juge pas seul ses propres tests : sinon le cercle s'auto-valide, et une suite verte ne prouve plus rien. Chaque classe a un **gardien**, qui la relit à deux moments.
+
+| Classe | Gardien | Ce qu'il vérifie |
+|---|---|---|
+| `@happy` | le chef produit (PO) | le scénario décrit le besoin réel, dans la langue du domaine |
+| `@negative` · `@edge` | [testing engineer](../personas/testing-engineer.md) | chaque règle du domaine a son cas invalide et sa borne ; en *API-first*, les contract tests |
+| `@security` | [architecte sécurité](../personas/architecte-securite.md) à la conception, [AppSec](../personas/appsec.md) au bleu | les scénarios couvrent les menaces du modèle ; les tests prouvent chaque exigence `SEC-xxx` |
+
+1. **Fin du rouge, avant le vert** — chaque gardien relit les scénarios de sa classe. Une classe faible (règle sans négatif, menace sans scénario) renvoie au rouge : **on ne passe pas au vert** sur un critère incomplet.
+2. **Au bleu** — chaque gardien vérifie que les tests de sa classe **prouvent** quelque chose : pas d'assertion vide, pas de test qui passe à tous les coups. Un test qui reste vert quand on casse volontairement le code n'objective rien (*mutation testing*, si outillé).
+
+**Le backlog commun.** Toute trouvaille, d'où qu'elle vienne, devient une story portant sa classe : gardien, [pentester](../personas/pentester.md) avant une release, [testeur exploratoire](../personas/testeur-exploratoire.md), support, [mainteneur sécurité](../personas/mainteneur-securite.md) en production. Elle rouvre un rouge. C'est la boucle vertueuse : **une faille ou un bug trouvé une fois devient un test, et ne peut plus revenir.**
+
+*Coût.* Les deux revues ajoutent du wall-clock. Seul, un gardien est un agent distinct, à contexte frais, qui n'a pas écrit les tests qu'il relit ; l'humain garde `@happy` et tranche sur `@security`.
 
 ## Conditionnement par archétype
 

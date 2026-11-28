@@ -13,7 +13,8 @@ edit_uri: ""
 
 # Le contenu est assemblé au build dans .build/docs/ via scripts/mkdocs_sync.py :
 # les .md de la racine, skills/, personas/, bmad/, tools/ et les médias
-# notebooklm/ y sont copiés. Deux pages sont générées :
+# notebooklm/ et archives/ y sont copiés. Les decks de decks/*.md sont rendus en HTML
+# autonome dans decks/ par scripts/gen_decks.py. Deux pages sont générées :
 # supports.md par scripts/gen_supports.py, gates-templates.md par
 # scripts/gen_gates.py (les templates sont des .yml.example, que MkDocs ne
 # rendrait pas comme des pages).

@@ -30,6 +30,8 @@ Chaque finding reçoit une **sévérité retenue**, qui n'est pas forcément cel
 2. **Exposé ?** Depuis Internet, depuis un utilisateur authentifié, ou seulement en local ?
 3. **Exploité ?** Un exploit public ou une exploitation active connue relève la sévérité d'un cran.
 
+Les indicateurs de l'industrie nourrissent ces trois questions sans les remplacer : le **CVSS** donne la sévérité de départ, l'**EPSS** la probabilité d'exploitation, le **catalogue KEV** de la CISA une exploitation avérée, l'analyse d'**atteignabilité** la question 1. Une faille qui expose les données de tiers monte d'un cran (veto d'altérité). En production, le tri et le correctif sont tenus par le mainteneur sécurité (`../../skills/correctif-securite.md`).
+
 La décision est **tracée** là où l'équipe la retrouve : issue pour une correction, ADR pour une acceptation. Un finding sans décision écrite n'est pas trié.
 
 ## 4. Atténuer — délais cibles

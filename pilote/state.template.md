@@ -6,7 +6,7 @@
 -->
 # État Foyer — <NOM DU PROJET>
 
-- **Porte active** : `nouveau` | `rétrofit` | `release` | `exploitation`  <!-- une seule, sauf `exploitation` qui coexiste avec une autre tant que le produit tourne ; elle s'ajoute d'elle-même à la première livraison réussie (phase L) -->
+- **Porte active** : `nouveau` | `rétrofit` | `release` | `exploitation` | `decommissionnement`  <!-- une porte de construction à la fois ; `exploitation` coexiste avec elle tant que le produit tourne (elle s'ajoute d'elle-même à la première livraison réussie, phase L) ; les demandes `export` vont au bloc « Exports » ; `decommissionnement` ferme les autres (pilote/signaux.md) -->
 - **Parcours** : `pilote/journeys/<porte>.md`
 - **Archétype** : stateless | stateful | api-first | full-stack  <!-- défaut inféré, cf. defaults.md -->
 - **Niveau CyFun® visé** : Basic | Important | Essential  <!-- défaut inféré, cf. defaults.md ; abaissement sous Essential = ADR -->
@@ -93,6 +93,33 @@
 <!-- Jamais la sortie brute d'un script ou d'un smoke : elle peut porter un secret. L'étape en cause,
      le code de sortie et la ligne d'échec, relue et sans valeur de variable, suffisent ; le détail
      reste sur le poste. -->
+
+## Signaux
+
+<!-- Sources déclarées en E0 : seules elles sont routées (pilote/signaux.md, règle 1). Un signal
+     d'une autre source remonte au PO. Jamais le texte du signal s'il porte des données
+     personnelles : une référence (numéro d'issue, identifiant d'avis) suffit. -->
+
+- **Sources déclarées** : alertes <…> · avis de sécurité <…> · issues <…> · demandes de droits <…> · gate review <cadence>
+- **Instances automatiques** (cockpit, `pilote/signaux.md` règle 5) : non | oui, plafond 1  <!-- plus de 1 seulement si chaque instance travaille sur sa branche -->
+- **Personne de garde par persona** : voir le tableau des astreintes du cockpit  <!-- jamais un nom de compte ici -->
+
+| Le | Type | Source | Référence | Porte · phase | Persona · skill | État |
+|---|---|---|---|---|---|---|
+| AAAA-MM-JJ | <ex. avis de sécurité> | <source déclarée> | <id> | exploitation · E1bis | mainteneur sécurité · correctif-securite | en cours / en attente (rang) / traité |
+
+## Exports
+
+| Ouverte le | Demande | Référence (sans donnée personnelle) | Échéance | Gate `export` | Remis et accusé le |
+|---|---|---|---|---|---|
+| AAAA-MM-JJ | accès / portabilité / réversibilité / effacement | <id> | AAAA-MM-JJ | 🟢/🔴 | AAAA-MM-JJ |
+
+## Cycle de vie
+
+- **Portes passées** : <ex. nouveau (AAAA-MM-JJ → AAAA-MM-JJ), exploitation depuis AAAA-MM-JJ>
+- **Date de fin** : — | AAAA-MM-JJ (arbitrage ✅ ADR <n>)
+- **Archive légale** : — | empreinte `<sha256>` · échéance de destruction AAAA-MM-JJ · rappel tenu par <rôle>  <!-- jamais la clé d'archive, jamais le nom de ses détenteurs -->
+- **Registre clos le** : —
 
 ## Promotions
 

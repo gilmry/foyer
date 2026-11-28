@@ -18,7 +18,7 @@ modèles savent lire, c'est **`AGENTS.md` + du Markdown + des scripts**. Donc :
 - **Les adaptateurs** (`adapters/claude/`, `adapters/opencode/`, `adapters/generic/`) sont
   **fins** : ils *pointent* vers le cœur, ils n'y logent aucune logique.
 
-## Quatre portes d'entrée
+## Six portes d'entrée
 
 Le point d'entrée unique est **`parcours.md`** (le dispatcher). Il pose une seule question :
 quel est le contexte ? Puis il route :
@@ -28,7 +28,14 @@ quel est le contexte ? Puis il route :
 | **Nouveau projet** | greenfield, on part de 0 | [`journeys/nouveau-projet.md`](journeys/nouveau-projet.md) | conception BMAD → bootstrap kit |
 | **Rétrofit** | legacy en production à faire converger | [`journeys/retrofit.md`](journeys/retrofit.md) | diagnostic → harnais → extraction |
 | **Planification de release** | produit existant, gros incrément à cadrer | [`journeys/planification-release.md`](journeys/planification-release.md) | conception BMAD → cycle-dev |
-| **Exploitation** *(v0)* | produit en production | [`journeys/exploitation.md`](journeys/exploitation.md) | convergence → usage → recalage, rouvre une release |
+| **Exploitation** *(v0)* | produit en production | [`journeys/exploitation.md`](journeys/exploitation.md) | convergence → correctif → mise à jour progressive → usage → recalage, rouvre une release |
+| **Export** *(v0, ponctuelle)* | une personne ou un client demande ses données | [`journeys/export.md`](journeys/export.md) | qualifier → extraire → prouver → remettre |
+| **Décommissionnement** *(v0)* | le PO a décidé la fin du produit | [`journeys/decommissionnement.md`](journeys/decommissionnement.md) | gel → restitution → archive légale → destruction → clôture |
+
+Un **signal** (alerte, avis de sécurité, doléance, demande de données) se route par
+[`signaux.md`](signaux.md) : porte et phase, **persona** sous lequel s'instancier, **skill** à
+prendre. Le cockpit de l'UI Foyer peut instancier le pilote de lui-même sur un signal (règle 5).
+Décision : [`ADR-cycle-de-vie.md`](ADR-cycle-de-vie.md).
 
 ## Deux portes d'usage (selon l'outil)
 
@@ -37,10 +44,10 @@ quel est le contexte ? Puis il route :
   demande « statut / prochaine étape », et **tranche les arbitrages** qu'on lui présente.
 - **Dev sur Claude Code** → les commandes [`adapters/claude/commands/`](adapters/claude/commands/)
   (`/foyer-demarrer`, `/foyer-status`, `/foyer-next`, `/foyer-bascule`) et les sous-agents
-  [`adapters/claude/agents/`](adapters/claude/agents/) (**un par rôle**, dix) exécutent les étapes.
+  [`adapters/claude/agents/`](adapters/claude/agents/) (**un par rôle**, dix, plus `foyer-persona` pour les personas sans rôle) exécutent les étapes.
   Ils opèrent sur **le même registre d'état** que le PO. Depuis la racine du dépôt Foyer,
   **`/foyer`** lance le bootstrap sans rien installer ; `/foyer-status`, `/foyer-next`,
-  `/foyer-bascule` et les dix sous-agents (`.claude/agents/`) y sont aussi disponibles.
+  `/foyer-bascule` et les onze sous-agents (`.claude/agents/`) y sont aussi disponibles.
 - **Runtime OpenCode** → voir [`adapters/opencode/README.md`](adapters/opencode/README.md)
   (extension du `opencode.json` existant ; pas de sous-agents installés, l'agent lit les rôles).
 
@@ -83,7 +90,11 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `bmad/personas/05-validateur.md` | `nouveau` et `release`, phase A (dernière étape) ; son PASS déclenche la phase A bis | `roles/conception-bmad.md` |
 | `personas/chef-de-projet.md` | `nouveau` et `release`, phase A bis | `roles/pilotage.md` |
 | `personas/platform-engineer.md` | `nouveau` et `release`, phase L ; `exploitation`, phase E1 | `roles/deployeur-heberge.md` (hébergement infogéré) ; aucun rôle pour E1 sur un serveur que l'on administre |
-| `personas/support-engineer.md` | `exploitation`, phase E2 | aucun rôle : le parcours cite la persona directement |
+| `personas/platform-engineer.md` (suite) | `exploitation`, phase E1ter ; `decommissionnement`, D3 et D4 | `roles/deployeur-heberge.md` (infogéré, séquence B) ; sinon `foyer-persona` |
+| `personas/mainteneur-securite.md` | `exploitation`, phase E1bis | aucun rôle : `foyer-persona` |
+| `personas/dpo.md` | `export`, X0 à X3 ; `decommissionnement`, D0 à D5 | aucun rôle : `foyer-persona` |
+| `personas/juriste-contrats.md` | `export`, X0 (réversibilité) ; `decommissionnement`, D0 et D2 | aucun rôle : `foyer-persona` |
+| `personas/support-engineer.md` | `exploitation`, phase E2 | aucun rôle : le parcours cite la persona directement (`foyer-persona`) |
 | `personas/csi-engineer.md` | `exploitation`, phase E3 | aucun rôle : idem |
 | `personas/estimateur-capacite-cout.md` | `exploitation`, phase E3 | aucun rôle : idem |
 | `personas/scrum-master.md` | **hors parcours** : conditionnel au barreau Scrum, activé par le Gantt de la phase A bis (`roles/pilotage.md`) ; aucune étape ne le nomme ensuite | — |
@@ -113,6 +124,9 @@ désignent des rôles (`diagnostic`, `harnais`, `extracteur-couche`, `frontend-i
 | `skills/convergence-iac.md` | `exploitation`, E1 (serveur que l'on administre) | aucun rôle |
 | `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C | `extracteur-couche` |
 | `skills/deploiement-heberge-infogere.md` | `nouveau` et `release`, phase L ; `exploitation`, E1 infogéré | `deployeur-heberge` |
+| `skills/deploiement-progressif.md` | `exploitation`, E1ter ; phase L sur Kubernetes | `deployeur-heberge` (infogéré), sinon aucun rôle |
+| `skills/export-donnees.md` | `export`, X0 à X3 | aucun rôle |
+| `skills/decommissionnement.md` | `decommissionnement`, D0 à D5 | aucun rôle |
 | `skills/depot-cible-sluis.md` | **hors parcours** (voir ci-dessous) | — |
 | `skills/documentation-vivante.md` | partout où un écran est touché : `rétrofit` 2.5, `nouveau` phase B (geste 5), phases C | `frontend-ilots` |
 | `skills/enforcement.md` | `rétrofit`, phase 3 ; `exploitation`, E1 (contenu externe) | `verrouillage-convergence` |

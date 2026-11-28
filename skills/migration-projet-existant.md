@@ -133,6 +133,15 @@ C'est la phase que le bootstrap n'a pas besoin de faire et que le rétrofit **do
 
 Le rétrofit est fini quand le diagnostic de la phase 0 est **re-mesuré et vert** sur toutes les dimensions. On ne dit pas « c'est migré » : on **montre** la grille de diagnostic passée de rouge à vert, et l'humain valide (c'est un point irréversible — l'architecture est désormais engagée).
 
+## Point d'entrée : un prototype
+
+Le rétrofit s'applique aussi à un **prototype** sorti de l'atelier (`prototypage-atelier.md`) ou d'un outil de génération d'interface. Deux différences avec un projet legacy :
+
+- **Le point d'arrivée est le kit de sa stack** (`../KITS.md`) : un prototype FastAPI rejoint le kit FastAPI, pas le kit PHP.
+- **On dispose de l'intention, pas seulement du code.** Le golden master copie tout ce que fait l'application, bugs compris. Le journal `docs/intentions.md` (ou, à défaut, les dialogues avec l'agent) dit ce que l'utilisateur voulait : chaque comportement capturé est rangé en **règle voulue** (à garder, avec son test) ou **comportement accidentel** (à corriger, consciemment, en le nommant).
+
+Si l'atelier a imposé l'hexagonale dès le départ, la phase 2 se réduit : le métier est déjà dans `domain/`, il reste à poser le harnais, le contrat et les gates. S'il ne l'a pas imposée, c'est un rétrofit complet.
+
 ## Les pièges connus (et leur antidote)
 
 | Piège | Adhésion tentante | L'antidote |

@@ -11,6 +11,7 @@ La Méthode Foyer est une production intellectuelle de Gilles Maury, dérivée d
 1. **[Manifeste](Manifeste-Foyer.md)** — qui est l'agent : valeurs, convictions, le *répondre-de* comme boussole.
 2. **[Méthode](Methode-Foyer.md)** — la vue d'ensemble opérationnelle (le *quoi* avant le *comment*).
 3. **[Boucle de rétroaction](Boucle-de-retroaction.md)** — la primitive dont tout hérite.
+4. **[Gouvernance emboîtée](Gouvernance-emboitee.md)** — TOGAF, SAFe, Scrum/Nexus et ITIL, chacun à son niveau ; chaque persona dans sa phase.
 
 ## Les outils d'objectivation (skills)
 
@@ -22,7 +23,9 @@ Les skills sont les outils qui **objectivent** chaque terrain — code, infra, c
 - **[Déploiement sur hébergement infogéré](skills/deploiement-heberge-infogere.md)** — sonde jetable, login sans privilège, reprise prouvée contre la source.
 - **[Conformité réglementaire](skills/conformite.md)** — mapping mondial → européen → national.
 - **[Enforcement](skills/enforcement.md)** — les trois anneaux : ce qui contraint vraiment.
-- **[Abaque coût-capacité](skills/abaque-cout-capacite.md)** · **[Arbitrage hybride](skills/arbitrage-hybride.md)** · **[Adoption](skills/adoption.md)** · **[Bootstrap délivrabilité](skills/bootstrap-delivrabilite.md)**.
+- **[Fiabilité (SRE)](skills/fiabilite-sre.md)** · **[Correctif de sécurité](skills/correctif-securite.md)** · **[Support à trois lignes](skills/support-trois-lignes.md)** — l'exploitation, jusqu'à la fin de vie.
+- **[Atelier de prototypage](skills/prototypage-atelier.md)** — la vitesse du vibe coding, sans sa fragilité.
+- **[Abaque coût-capacité](skills/abaque-cout-capacite.md)** · **[Arbitrage hybride](skills/arbitrage-hybride.md)** · **[Adoption](skills/adoption.md)** · **[Expérimentation](skills/experimentation.md)** · **[Bootstrap délivrabilité](skills/bootstrap-delivrabilite.md)**.
 
 ## Conception & rôles
 

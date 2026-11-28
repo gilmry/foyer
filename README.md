@@ -31,7 +31,7 @@ Notes utiles :
 - Port et hôte personnalisables via `FOYER_PORT` et `FOYER_HOST` dans les fichiers starter './go'.
 - Sous Linux/MacOS ('./go'), si besoin : `chmod +x go`.
 - Sous Windows ('./go.ps1'), si les scripts sont bloqués : `Set-ExecutionPolicy -Scope Process Bypass`.
-- Hot reload actif: Toute modification dans `README.md`, `Manifeste-Foyer.md`, `Methode-Foyer.md`, `Boucle-de-retroaction.md`, `Simulateur-Synthese.md`, `skills/`, `personas/`, `bmad/`, `tools/` ou `notebooklm/` déclenche une reconstruction automatique du site.
+- Hot reload actif: Toute modification dans `README.md`, `Manifeste-Foyer.md`, `Methode-Foyer.md`, `Boucle-de-retroaction.md`, `Simulateur-Synthese.md`, `skills/`, `personas/`, `bmad/`, `tools/`, `decks/`, `notebooklm/` ou `archives/` déclenche une reconstruction automatique du site.
 
 ### 👉 Et encore + simple et sans rien installer : Codespace
 
@@ -44,9 +44,9 @@ Opérationnel : *Hot Reload*, et bien-sûr, *commits* & *push* 👍
 
 ## 📖 Documentation en ligne
 
-**➡️ [gilmry.github.io/foyer](https://gilmry.github.io/foyer/)** — site MkDocs Material qui rassemble le Manifeste, la méthode, les skills, les personas et la **[galerie de supports pédagogiques](https://gilmry.github.io/foyer/supports.html)** : vidéos, podcasts, infographies et pitchs.
+**➡️ [gilmry.github.io/foyer](https://gilmry.github.io/foyer/)** — site MkDocs Material qui rassemble le Manifeste, la méthode, les skills, les personas et la **[galerie de supports pédagogiques](https://gilmry.github.io/foyer/supports.html)** : les decks qui expliquent tout le cadre, le simulateur et les pitchs. Les anciens supports (vidéos, podcasts, infographies) restent consultables sur la page [archives](https://gilmry.github.io/foyer/archives.html), sans être produits davantage.
 
-Le site est reconstruit et redéployé automatiquement à chaque push sur `main` (GitHub Actions → Pages). La galerie de supports se régénère seule depuis `notebooklm/` — voir `scripts/gen_supports.py` et `.github/workflows/docs.yml`.
+Le site est reconstruit et redéployé automatiquement à chaque push sur `main` (GitHub Actions → Pages). La galerie de supports se régénère seule depuis `decks/`, `notebooklm/` et `archives/` — voir `scripts/gen_supports.py` et `.github/workflows/docs.yml`.
 
 ## Pour le vibe codeur : décris ton app, l'agent la construit
 
@@ -123,6 +123,7 @@ flowchart LR
 Manifeste-Foyer.md          Identité positive de l'agent (+ annexe sagesses↔invariants)
 Methode-Foyer.md            Vue d'ensemble opérationnelle
 Boucle-de-retroaction.md   LA PRIMITIVE — le cercle dont tout hérite
+Gouvernance-emboitee.md    TOGAF · SAFe · Scrum/Nexus · ITIL, et chaque persona dans sa phase
 
 bmad/                      PHASE 1 · Conception (vision → backlog)
   BMAD-Conception.md         orchestrateur (pipeline TOGAF A-F)
@@ -137,6 +138,13 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   depot-cible-sluis.md       générer un dépôt cible et le faire juger par sluis_verifier_depot
   adoption.md                usage réel (RACE communauté ou commerce, RICE/WSJF)
   experimentation.md         test A/B : groupe témoin, échantillon calculé avant, règle du petit trafic
+  fiabilite-sre.md           objectif de service, budget d'erreur, incident et post-mortem sans coupable
+  deploiement-progressif.md  mise à jour sans coupure : élargir puis resserrer, retour arrière automatique (gate rolling)
+  export-donnees.md          accès, portabilité, réversibilité, effacement par crypto-shredding (gate export)
+  decommissionnement.md      fin de vie : restituer, archiver sous clé distincte, prouver, détruire
+  correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
+  support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
+  prototypage-atelier.md     agent + hot reload front/back, hexagonale imposée dès le premier fichier
   deploiement-heberge-infogere.md  serveur que l'on n'administre pas : sonde jetable, login sans privilège, reprise prouvée
   abaque-cout-capacite.md    estimation prospective TCO + ROI + empreinte mémoire
   arbitrage-hybride.md       grille de souveraineté pour tout choix hybride (cloud/on-prem, proprio/OSS, support, IA)
@@ -154,10 +162,16 @@ tools/gates/               Le COMMENT exécutable, en regard du pourquoi de skil
   github/ gitlab/            templates CI par stack (8 stacks) — des exemples, pas un livrable
   workstation/               gates de poste (pre-commit) : seuls les secrets bloquent
 
+tools/atelier/             Le COMMENT de skills/prototypage-atelier.md (exemples .example)
+                             Compose durci, image d'agent, règles hexagonales, secrets SOPS
+
 personas/                  PHASES 2-4 · qui tient le cercle
   chef-de-projet · csi-engineer · support-engineer · estimateur-capacite-cout   (invariants)
   scrum-master · lead-developer · platform-engineer     (conditionnels barreau)
   growth-engineer                                        (conditionnel au mode commerce)
+  architecte-securite · appsec · testing-engineer · pentester · testeur-exploratoire   (gardiens de tags)
+  stratege-produit-marche · chercheur-ux · dpo · veilleur-reglementaire · juriste-contrats   (cadrage, conformité)
+  mainteneur-securite                                    (exploitation, correctif d'urgence)
   nexus-integration-team · rte                          (conditionnels échelle)
 ```
 

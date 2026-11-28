@@ -76,6 +76,16 @@
 
 **Où la cartographie s'arrête.** Le produit cartographie ses propres flux. Les flux de la plateforme (journaux, sauvegardes, supervision) sont cartographiés par le déployeur (couche plateforme, `conformite.md` §2bis), puis référencés ici sans être recopiés.
 
+## Modèle de menaces · *avec l'architecte sécurité (`../../personas/architecte-securite.md`)*
+
+À partir des flux ci-dessus : les **frontières de confiance**, puis **STRIDE** appliqué à chaque élément qui les traverse.
+
+| Élément / flux | Menace (STRIDE) | Certitude (avérée, plausible, spéculative) | Exigence `SEC-xxx` | Vérifiée par |
+|---|---|---|---|---|
+| | | | | scénario `@security`, revue AppSec, ou pentest |
+
+**Scénarios d'abus** : [récits du point de vue de l'attaquant — le plan de test du pentester]. Une menace retenue sans exigence testable est un souhait ; un risque accepté passe par un ADR daté. Le modèle se relit à chaque changement d'architecture.
+
 ## API · Sécurité & RGPD
 
 ## ADR (Architecture Decision Records)

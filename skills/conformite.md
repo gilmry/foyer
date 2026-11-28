@@ -112,6 +112,67 @@ Le mapping (§2bis) et les preuves (§2ter) ne disent pas où l'on en est. C'est
 
 **Où vit le fichier rempli : jamais dans un dépôt public.** L'outil reprend le texte du CCB (TLP:GREEN), et une autoévaluation remplie est une carte des faiblesses du produit. Elle reste dans l'espace privé du porteur. Le dépôt public ne reçoit que le verdict et les stories, rédigées comme des capacités à construire et non comme des failles à exploiter. Une vulnérabilité exploitable suit le plan de gestion des vulnérabilités, pas le backlog public.
 
+## 2quinquies. Cibles sectorielles : FAPI 2.0, SecNumCloud, HDS
+
+CyFun fixe le **plancher commun**. Certains produits ont en plus une **cible sectorielle**, imposée par leurs données ou par leur client. Trois reviennent souvent. Elles ne pèsent pas sur la même couche (§2bis), et c'est la première chose à dire :
+
+| Cible | Ce que c'est | Couche qui la porte | Quand elle s'applique |
+|---|---|---|---|
+| **FAPI 2.0** (OpenID Foundation) | Un profil de sécurité d'OAuth 2.0 pour les API à haute valeur : finance ouverte, santé, données sensibles | **Application** : le serveur d'autorisation et l'API du produit | Le produit expose ou consomme une API qui donne accès à de l'argent ou à des données sensibles, ou le client l'exige |
+| **SecNumCloud** (ANSSI, France) | Une **qualification** de prestataire de cloud : sécurité, et protection contre les lois extra-européennes | **Plateforme** : l'hébergeur, jamais le produit seul | Données sensibles d'une administration française, ou client qui l'exige par contrat `[caler]` sur la doctrine en vigueur |
+| **HDS** (France) | Une **certification** obligatoire pour héberger des données de santé à caractère personnel pour le compte d'un tiers | **Plateforme**, et le contrat avec l'hébergeur | Le produit conserve des données de santé de patients en France |
+
+Le cadre est belge (CyFun, CCB), mais SecNumCloud et HDS sont **français** : ils s'appliquent dès que le produit sert un client ou des patients en France. Le veilleur réglementaire les inscrit à la fiche de conformité, ou écrit pourquoi ils ne s'appliquent pas.
+
+### FAPI 2.0 — ce que le profil exige
+
+Version **finale** approuvée par l'OpenID Foundation le 22 février 2025, après une analyse formelle de sécurité. Les exigences structurantes du *Security Profile* :
+
+- **PAR** (*Pushed Authorization Requests*) : la requête d'autorisation part du serveur du client, jamais par le navigateur ;
+- **PKCE** obligatoire ;
+- **jetons liés à l'émetteur** (*sender-constrained*) : **mTLS** (RFC 8705) ou **DPoP** (RFC 9449). Un jeton volé ne sert à rien sans la clé ;
+- **authentification du client** par **mTLS** ou **`private_key_jwt`**, jamais par secret partagé ;
+- pas de redirection ouverte.
+
+Un second profil, *Message Signing*, ajoute la signature des requêtes et des réponses quand la **non-répudiation** est exigée.
+
+**Comment Foyer l'objective.** FAPI se décide en phase A : l'Architecte l'inscrit dans le livrable Architecture (couche contrat), avec un ADR. Ensuite, c'est du code, donc du `cycle-dev` :
+
+- chaque exigence du profil devient un test **`@security`** (requête sans PAR refusée, jeton rejoué sans la clé refusé, client sans `private_key_jwt` refusé) ;
+- la **suite de conformité** publiée par l'OpenID Foundation joue le rôle d'outil externe `[caler]` sur son branchement en gate : un gate `conformite-fapi`, à code de sortie, au jalon ;
+- on **n'écrit pas** son serveur d'autorisation : on en choisit un dont la conformité FAPI 2.0 est attestée, et l'on teste son intégration. C'est une dépendance **assumée**, à tracer.
+
+### SecNumCloud — une qualification de l'hébergeur
+
+Référentiel de l'ANSSI, **version 3.2 du 8 mars 2022**. Au-delà des exigences de sécurité (proches d'ISO 27001), il ajoute la **protection contre le droit extra-européen** : siège dans l'Union européenne, et des plafonds sur le capital et les droits de vote détenus hors de l'Union (24 % par une seule entité, 39 % au total).
+
+**Ce que Foyer en tire.** Un produit **n'est pas** « SecNumCloud » : seule une offre d'hébergement est qualifiée. Foyer ne peut que :
+
+- **choisir** une offre qualifiée, et le vérifier sur la liste publiée par l'ANSSI, pas sur la plaquette du fournisseur ;
+- **ne pas en sortir** : une sauvegarde, un journal ou un service tiers hors de l'offre qualifiée (forge, supervision, LLM) rompt la promesse. Les flux de la section *Données et flux* du livrable Architecture le montrent ;
+- garder la distinction du Manifeste : **résider n'est pas être souverain**. Un hébergement en France sur une offre non qualifiée n'est pas SecNumCloud.
+
+Un hébergement infogéré ou un déployeur qui n'est pas qualifié **ne répond pas** à cette cible. Si elle s'applique, c'est un **point irréversible** : arbitrage 🔴 sur la modalité (quelle offre qualifiée), avant toute donnée réelle.
+
+### HDS — une certification de l'hébergeur de santé
+
+Obligatoire en France pour héberger des données de santé à caractère personnel pour le compte d'un tiers (Code de la santé publique, article L.1111-8). Le **référentiel 2.0** est fixé par l'arrêté du 26 avril 2024 (Journal officiel du 16 mai 2024). Ce qui compte pour un produit :
+
+- la certification HDS s'appuie sur une **ISO/IEC 27001:2022** de l'hébergeur ;
+- les données de santé sont **stockées dans l'Espace économique européen**, y compris chez les sous-traitants de l'hébergeur ;
+- la période de transition est **close depuis le 16 mai 2026** : un certificat valide atteste du référentiel 2.0. Une version 2.1 est en préparation `[caler]` à sa publication.
+
+**Ce que Foyer en tire.** La règle est déjà écrite pour l'hébergement infogéré : **sans certification HDS relevée, jamais de donnée de santé** (`deploiement-heberge-infogere.md`, rôle `deployeur-heberge`). Elle vaut partout :
+
+- le **DPO** qualifie la donnée dès la phase A (section *Données et flux*) : une donnée de santé fait de HDS une cible, pas une option ;
+- l'hébergeur **et chacun de ses sous-traitants** qui touchent la donnée sont certifiés sur le bon périmètre `[caler]` sur les activités couvertes par le certificat ;
+- la **preuve** est le certificat en cours de validité, relu à chaque gate review, comme les autres attestations de fournisseur (§2bis) ;
+- passer à des données de santé réelles est un **point irréversible** : arbitrage 🔴.
+
+### Ce que ces cibles ne changent pas
+
+Elles **s'ajoutent** au plancher et au niveau CyFun, elles ne les remplacent pas. Une offre SecNumCloud ou HDS ne rend pas le code du produit sûr ; un serveur d'autorisation FAPI ne protège pas une API dont le modèle d'autorisation est faux. Chaque cible se **nomme** à la fiche de conformité, avec sa couche et sa preuve, et ses écarts deviennent des stories (§2quater).
+
 ## 3. Positionnement open-source (CRA)
 
 Foyer dérive du Manifeste Maury (**CC BY-SA 4.0**) et n'est pas monétisé. Sous le **Cyber Resilience Act**, un tel logiciel relève vraisemblablement de l'**exemption** (OSS non commercial) ou du régime allégé **« open-source software steward »** — sans amendes administratives. *À confirmer projet par projet* : dès qu'un dérivé est **mis sur le marché dans le cadre d'une activité commerciale**, il bascule dans le champ plein du CRA (obligations §5 incluses). C'est un **point de bascule** au sens du répondre-de : à tracer explicitement.
@@ -125,7 +186,7 @@ Foyer distingue **guidance** (oriente) et **enforcement** (contraint) — exacte
 Trois écarts connus, à traiter comme des stories — pas à masquer :
 
 1. **Provenance (SLSA)** — *angle mort réduit, pas fermé.* Le **SBOM est couvert** : il est passé au **plancher mécanique** de `gates.md` (génération CycloneDX bloquante à chaque build, implémentation dans `../tools/gates/`, choix d'outils justifié dans `../tools/gates/ADR-outillage.md`). Reste découverte l'**attestation de provenance** de la chaîne de build, elle aussi exigible sous CRA (obligations pleines déc. 2027). → *Story : attestation de provenance à la release.*
-2. **Reporting d'incident / vulnérabilité** — l'obligation CRA (notification ENISA/CSIRT **sous 24 h**, dès sept. 2026) et NIS2 n'a **aucun mécanisme** dans Foyer. Terrain naturel : la production (`convergence-iac.md`, trigger AlertManager → platform engineer). → *Procédure de notification déclenchée par alerte.*
+2. **Reporting d'incident / vulnérabilité** — l'obligation CRA (notification ENISA/CSIRT **sous 24 h**, dès sept. 2026) et NIS2 n'a **aucun mécanisme** dans Foyer. Terrain naturel : la production (`convergence-iac.md`, trigger AlertManager → platform engineer). → *Procédure de notification déclenchée par alerte.* **Réduit, pas fermé** : la vulnérabilité exploitée a désormais un porteur, le mainteneur sécurité (`correctif-securite.md`), qui prépare le dossier et pose la décision de notifier à l'humain ; l'incident d'exploitation a le gestionnaire d'incidents (`fiabilite-sre.md`). Il manque encore la procédure elle-même : destinataires, délais vérifiés, gabarit.
 3. **Injection de prompt (OWASP LLM #1)** — les anneaux limitent l'*agency* de l'agent, pas l'injection via contenu. Deux terrains :
    - **le pilote lui-même**, qui lit issues, revues, journaux de CI et alertes écrits par des tiers. *Angle mort réduit* : la règle « ce qui a des droits ne lit pas de texte libre, ce qui lit du texte libre n'a aucun droit » est posée dans `enforcement.md` §Le contenu externe, avec sa limite pour un agent de développement interactif ;
    - **le produit livré**, s'il embarque un LLM. → *Check dédié à `gates.md` pour l'archétype concerné.*
