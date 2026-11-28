@@ -70,7 +70,8 @@ Le cercle se spécialise selon **deux axes orthogonaux** — à ne pas mélanger
 - **Cycle dev** (`skills/cycle-dev.md`) — outil : tests pré-écrits. Rouge (BDD puis TDD, tags `@happy @negative @edge @security`, tout échoue) → Vert (code jusqu'au succès) → Bleu (refactor + quality gate ; puis e2e/intégration + security gate).
 - **Gates qualité & sécurité** (`skills/gates.md`) — outil : analyseurs statiques, scanners (transversal).
 - **Convergence IaC** (`skills/convergence-iac.md`) — outil : l'état observé (apply → re-apply stable) ; idempotence salt-ssh.
-- **Adoption / usage** (`skills/adoption.md`) — outil : doléances des issues + signaux **RACE** (*Convert → Adoption*) ; priorisation par **RICE / WSJF** (*Confidence* ← CSI, *Effort* ← estimation en tours).
+- **Adoption / usage** (`skills/adoption.md`) — outil : doléances des issues + signaux **RACE** (*Convert → Adoption* en mode communauté, conversion réelle en mode commerce) ; priorisation par **RICE / WSJF** (*Confidence* ← force de la preuve, *Effort* ← estimation en tours recalée par le CSI).
+- **Expérimentation** (`skills/experimentation.md`) — outil : un groupe témoin tiré au hasard (test A/B), si le trafic le permet ; sinon il dit quel autre outil employer.
 
 ### Personas — un grain par échelle *(à écrire)*
 

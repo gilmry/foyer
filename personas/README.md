@@ -11,6 +11,7 @@
 ## Conditionnels au barreau (activés selon l'échelle, décidée au Gantt)
 - **Scrum** : [Scrum Master](scrum-master.md) · [Lead developer](lead-developer.md)
 - **Runtime/ITIL** : [Platform engineer](platform-engineer.md)
+- **Mode commerce** : [Growth engineer](growth-engineer.md) — acquisition & conversion (RACE commerce, A/B, RICE)
 - **Nexus** : [Nexus Integration Team](nexus-integration-team.md)
 - **SAFe** : [RTE](rte.md)
 
