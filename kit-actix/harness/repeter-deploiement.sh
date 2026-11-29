@@ -108,7 +108,27 @@ script deployer "$TMP/env-sans-jeton" > "$TMP/deploiement-0.log" 2>&1 && code0=0
 verifier "le script s'arrête (code $code0)" "[ $code0 -ne 0 ]"
 verifier "il dit quoi créer à la main (base, mot de passe, site)" "grep -q 'créer à la main' '$TMP/deploiement-0.log' && grep -q '.pgpass.gen' '$TMP/deploiement-0.log' && grep -q 'un site pour' '$TMP/deploiement-0.log'"
 verifier "rien n'a été envoyé sur la cible, aucun appel à l'API" "sur_cible '[ ! -e $DOSSIER ]' && [ ! -s '$TMP/api.log' ]"
-smoke() { E2E_BASE_URL="$ADRESSE" bash "$ROOT/harness/e2e-smoke.sh"; }
+# Comptes du smoke : créés sur la cible par la commande d'opérateur (l'inscription y est fermée).
+EMAIL_A="a@exemple.test"; MDP_A="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+EMAIL_B="b@exemple.test"; MDP_B="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+creer_compte() {  # creer_compte <courriel> <mot de passe> : le mot de passe passe par l'entrée standard
+  printf '%s\n' "$2" | docker exec -i -u "$COMPTE" "$CIBLE" sh -c "cd $DOSSIER && set -a && . ./.env && set +a && ./accounts create '$1'"
+}
+smoke() {
+  E2E_BASE_URL="$ADRESSE" E2E_EMAIL_A="$EMAIL_A" E2E_PASSWORD_A="$MDP_A" E2E_EMAIL_B="$EMAIL_B" E2E_PASSWORD_B="$MDP_B" \
+    bash "$ROOT/harness/e2e-smoke.sh"
+}
+# Jeton porteur du compte A pour les gestes du gate (session, puis jeton délivré depuis elle) :
+# en-tête écrit dans $TMP/a.h, jamais passé en argument.
+jeton_a() {
+  printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$MDP_A" > "$TMP/a.json"
+  curl -s -D "$TMP/a.entetes" -o /dev/null -X POST "$ADRESSE/api/auth/login" -H 'Content-Type: application/json' --data-binary "@$TMP/a.json"
+  local poses; poses=$(grep -i '^set-cookie:' "$TMP/a.entetes" | tr -d '\r')
+  printf 'Cookie: %s\n' "$(printf '%s\n' "$poses" | sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' | paste -sd ';' - | sed 's/;/; /g')" > "$TMP/a.cookie"
+  printf 'X-CSRF-Token: %s\n' "$(printf '%s\n' "$poses" | sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p')" > "$TMP/a.csrf"
+  printf 'Authorization: Bearer %s\n' "$(curl -s -H "@$TMP/a.cookie" -H "@$TMP/a.csrf" -X POST "$ADRESSE/api/auth/token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')" > "$TMP/a.h"
+}
+A=(-H "@$TMP/a.h")
 
 echo ""; echo "▶ premier déploiement"
 deployer > "$TMP/deploiement-1.log" 2>&1 || { cat "$TMP/deploiement-1.log"; ko "le premier déploiement échoue"; exit 1; }
@@ -116,20 +136,25 @@ sed 's/^/    /' "$TMP/deploiement-1.log" | grep -E '^    [0-4]/4|création|\.env
 motdepasse="$(sur_cible "sed -n 's/^DATABASE_URL=[^:]*:[^:]*:\([^@]*\)@.*/\1/p' $DOSSIER/.env")"  # gardé en mémoire pour vérifier qu'il ne fuit pas
 verifier "la base, son utilisateur et le site ont été créés par l'API (3 créations, annoncées avant)" "[ \"\$(creations)\" = 3 ] && [ \"\$(grep -c 'création d' '$TMP/deploiement-1.log')\" = 3 ]"
 verifier "le site a été redémarré par l'API, non par une commande locale" "grep -qE '^POST /v1/site/[0-9]+/restart/ 204' '$TMP/api.log'"
-verifier "retour arrière sans version précédente : refusé, rien n'est changé" "! revenir > '$TMP/revenir-0.log' 2>&1 && grep -q 'aucune version précédente' '$TMP/revenir-0.log' && curl -sf --max-time 10 '$ADRESSE/api/todos' >/dev/null"
-verifier "le site répond en IPv6 sur l'adresse et le port fournis par la plateforme" "curl -sf --max-time 10 '$ADRESSE/api/todos' >/dev/null"
+verifier "retour arrière sans version précédente : refusé, rien n'est changé" "! revenir > '$TMP/revenir-0.log' 2>&1 && grep -q 'aucune version précédente' '$TMP/revenir-0.log' && curl -sf --max-time 10 '$ADRESSE/api/health' >/dev/null"
+verifier "le site répond en IPv6 sur l'adresse et le port fournis par la plateforme" "curl -sf --max-time 10 '$ADRESSE/api/health' >/dev/null"
 verifier "le lanceur a été remplacé par le serveur (exec) : aucun processus lancer.sh ne reste" "! docker exec '$CIBLE' pgrep -u '$COMPTE' -f lancer.sh >/dev/null"
 verifier ".env créé sur la cible, droits 600" "[ \"\$(sur_cible 'stat -c %a $DOSSIER/.env')\" = 600 ]"
 verifier ".pgpass.gen supprimé une fois .env écrit" "sur_cible '[ ! -e $DOSSIER/.pgpass.gen ]'"
 verifier "aucun compilateur sur la cible (le serveur ne compile rien)" "! sur_cible 'command -v cargo rustc cc gcc' >/dev/null"
 verifier "le login de la base est sans privilège" "[ \"\$(sql \"SELECT rolsuper OR rolbypassrls OR rolcreaterole FROM pg_roles WHERE rolname = current_user\")\" = f ]"
+verifier "aucun compte posé par le déploiement (ni migration, ni script)" "[ \"\$(sql 'SELECT COUNT(*) FROM accounts')\" = 0 ]"
+verifier "inscription fermée sur l'instance (.env)" "sur_cible 'grep -qx TODO_REGISTRATION=closed $DOSSIER/.env'"
+verifier "comptes du smoke créés par la commande d'opérateur" "creer_compte '$EMAIL_A' \"\$MDP_A\" >/dev/null && creer_compte '$EMAIL_B' \"\$MDP_B\" >/dev/null"
+jeton_a
 echo "  smoke e2e, persistance cqrs :"
 smoke | sed 's/^/  /' || ko "smoke cqrs après le premier déploiement"
 echo "  smoke e2e, profil public (celui qu'on joue contre un hébergeur réel), sans pause :"
 E2E_PROFIL=public E2E_PAUSE=0 smoke | sed 's/^/  /' || ko "smoke, profil public"
 
 # Une donnée témoin et l'état des migrations, pour le second passage.
-temoin=$(curl -s -X POST "$ADRESSE/api/todos" -H 'Content-Type: application/json' -d '{"title":"donnée témoin"}' | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+jeton_a   # le smoke a révoqué ses jetons, dont un éventuel précédent : on en reprend un
+temoin=$(curl -s "${A[@]}" -X POST "$ADRESSE/api/todos" -H 'Content-Type: application/json' -d '{"title":"donnée témoin"}' | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
 migrations_avant="$(sql 'SELECT version, installed_on FROM _sqlx_migrations ORDER BY version')"
 env_avant="$(sur_cible "sha256sum $DOSSIER/.env")"
 
@@ -138,7 +163,7 @@ deployer > "$TMP/deploiement-2.log" 2>&1 || { cat "$TMP/deploiement-2.log"; ko "
 verifier "rien n'est recréé chez l'hébergeur : toujours 3 créations, aucune de plus" "[ \"\$(creations)\" = 3 ] && ! grep -q 'création d' '$TMP/deploiement-2.log'"
 verifier "aucune migration rejouée (versions et dates inchangées)" "[ \"\$(sql 'SELECT version, installed_on FROM _sqlx_migrations ORDER BY version')\" = \"\$migrations_avant\" ]"
 verifier "au moins une migration tracée" "[ -n \"\$migrations_avant\" ]"
-verifier "les données sont intactes (la donnée témoin est toujours là)" "curl -s '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
+verifier "les données sont intactes (la donnée témoin est toujours là)" "curl -s -H '@$TMP/a.h' '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
 verifier ".env inchangé (jamais réécrit)" "[ \"\$(sur_cible 'sha256sum $DOSSIER/.env')\" = \"\$env_avant\" ]"
 verifier "la version précédente est sur la cible (binaires, lanceur, front)" "sur_cible '[ -x $DOSSIER/server.precedent ] && [ -x $DOSSIER/migrate.precedent ] && [ -x $DOSSIER/lancer.sh.precedent ] && [ -d $DOSSIER/public.precedent ]'"
 verifier "le témoin .migrer a été consommé" "sur_cible '[ ! -e $DOSSIER/.migrer ]'"
@@ -148,19 +173,19 @@ echo ""; echo "▶ retour arrière (revenir.sh), puis retour à la version quitt
 sur_cible "echo version-precedente > $DOSSIER/public.precedent/marque-de-version.txt"
 revenir > "$TMP/revenir-1.log" 2>&1 || { cat "$TMP/revenir-1.log"; ko "le retour arrière échoue"; }
 verifier "la version précédente est en service (sa marque est servie)" "curl -s --max-time 10 '$ADRESSE/marque-de-version.txt' | grep -qx 'version-precedente'"
-verifier "le site répond, la donnée témoin est là, aucune migration jouée ni défaite" "curl -s '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"' && [ \"\$(sql 'SELECT version, installed_on FROM _sqlx_migrations ORDER BY version')\" = \"\$migrations_avant\" ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
+verifier "le site répond, la donnée témoin est là, aucune migration jouée ni défaite" "curl -s -H '@$TMP/a.h' '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"' && [ \"\$(sql 'SELECT version, installed_on FROM _sqlx_migrations ORDER BY version')\" = \"\$migrations_avant\" ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
 revenir > "$TMP/revenir-2.log" 2>&1 || { cat "$TMP/revenir-2.log"; ko "le second retour échoue"; }
-verifier "rejoué, le script remet la version quittée (la marque n'est plus servie)" "! curl -s --max-time 10 '$ADRESSE/marque-de-version.txt' | grep -qx 'version-precedente' && curl -sf --max-time 10 '$ADRESSE/api/todos' >/dev/null"
+verifier "rejoué, le script remet la version quittée (la marque n'est plus servie)" "! curl -s --max-time 10 '$ADRESSE/marque-de-version.txt' | grep -qx 'version-precedente' && curl -sf --max-time 10 '$ADRESSE/api/health' >/dev/null"
 verifier "les retours n'ont rien créé chez l'hébergeur" "[ \"\$(creations)\" = 3 ]"
 
 echo ""; echo "▶ second adaptateur de persistance (sea-orm), choisi dans .env par le porteur"
 sur_cible "sed -i 's/^TODO_PERSISTENCE=.*/TODO_PERSISTENCE=orm/' $DOSSIER/.env"
 redemarrer_site
-for _ in $(seq 1 40); do curl -sf --max-time 5 "$ADRESSE/api/todos" >/dev/null 2>&1 && break; sleep 0.5; done
+for _ in $(seq 1 40); do curl -sf --max-time 5 "$ADRESSE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
 verifier "le serveur annonce la persistance orm dans son journal" "sur_cible 'tail -n 3 /home/$COMPTE/site.log' | grep -q 'persistance orm'"
 echo "  smoke e2e, persistance orm :"
 smoke | sed 's/^/  /' || ko "smoke orm"
-verifier "la donnée témoin, écrite par cqrs, est lue par orm" "curl -s '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
+verifier "la donnée témoin, écrite par cqrs, est lue par orm" "curl -s -H '@$TMP/a.h' '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
 sur_cible "sed -i 's/^TODO_PERSISTENCE=.*/TODO_PERSISTENCE=cqrs/' $DOSSIER/.env"
 
 echo ""; echo "▶ arrêt par la plateforme, puis relance"
@@ -168,19 +193,19 @@ docker exec "$CIBLE" pkill -TERM -u "$COMPTE" -x server
 for _ in $(seq 1 20); do docker exec "$CIBLE" pgrep -u "$COMPTE" -x server >/dev/null 2>&1 || break; sleep 0.25; done
 verifier "SIGTERM arrête le programme" "! docker exec '$CIBLE' pgrep -u '$COMPTE' -x server >/dev/null"
 redemarrer_site
-for _ in $(seq 1 40); do curl -sf --max-time 5 "$ADRESSE/api/todos" >/dev/null 2>&1 && break; sleep 0.5; done
-verifier "relancé sans intervention, le site répond et la donnée témoin est là" "curl -s '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
-curl -s -o /dev/null -X DELETE "$ADRESSE/api/todos/$temoin"
+for _ in $(seq 1 40); do curl -sf --max-time 5 "$ADRESSE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
+verifier "relancé sans intervention, le site répond et la donnée témoin est là" "curl -s -H '@$TMP/a.h' '$ADRESSE/api/todos' | grep -q '\"id\":\"$temoin\"'"
+curl -s -o /dev/null "${A[@]}" -X DELETE "$ADRESSE/api/todos/$temoin"
 
 echo ""; echo "▶ panne de la base : réponse générique, sans trace ni identifiant"
 # La base devient injoignable pour ce seul login (le conteneur PostgreSQL est partagé).
 printf "ALTER ROLE %s NOLOGIN;\nSELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '%s';\n" "$BASE_DB" "$BASE_DB" | admin
-panne="$(curl -s --max-time 20 -w '\n%{http_code}' "$ADRESSE/api/todos")"
+panne="$(curl -s --max-time 20 -w '\n%{http_code}' "${A[@]}" "$ADRESSE/api/todos")"
 printf 'ALTER ROLE %s LOGIN;\n' "$BASE_DB" | admin
-verifier "GET /api/todos pendant la panne → 500" "[ \"\$(printf '%s' \"\$panne\" | tail -n1)\" = 500 ]"
+verifier "GET /api/todos (avec jeton) pendant la panne → 500" "[ \"\$(printf '%s' \"\$panne\" | tail -n1)\" = 500 ]"
 verifier "corps générique : ni nom du login, ni message du pilote, ni adresse de la base" "! printf '%s' \"\$panne\" | grep -qiE '$BASE_DB|sqlx|postgres|password|FATAL|127\.0\.0\.1'"
-for _ in $(seq 1 20); do curl -sf --max-time 5 "$ADRESSE/api/todos" >/dev/null 2>&1 && break; sleep 0.5; done
-verifier "la base revenue, le site répond de nouveau sans redémarrage" "curl -sf --max-time 5 '$ADRESSE/api/todos' >/dev/null"
+for _ in $(seq 1 20); do curl -sf --max-time 5 "$ADRESSE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
+verifier "la base revenue, le site répond de nouveau sans redémarrage" "curl -sf --max-time 5 '$ADRESSE/api/health' >/dev/null"
 
 echo ""; echo "▶ lanceur sans fichier d'environnement"
 docker exec "$CIBLE" pkill -TERM -u "$COMPTE" -x server || true
@@ -204,8 +229,8 @@ sur_cible "rm -f $DOSSIER/.migrer"
 
 echo ""; echo "▶ aucun secret dans les journaux ni dans les sorties du script"
 verifier "un mot de passe a bien été tiré pour la base (48 caractères)" "[ \${#motdepasse} = 48 ]"
-verifier "ni le mot de passe de la base, ni le jeton d'API n'apparaissent dans le journal du site, les sorties des scripts ou le journal de l'API" \
-  "! { sur_cible 'cat /home/$COMPTE/site.log'; cat '$TMP'/deploiement-[012].log '$TMP'/revenir-[012].log '$TMP/api.log'; printf '%s' \"\$sortie\" \"\$refus\" \"\$panne\"; } | grep -qF -e \"\$motdepasse\" -e \"\$jeton\""
+verifier "ni le mot de passe de la base, ni le jeton d'API, ni ceux des comptes n'apparaissent dans le journal du site, les sorties des scripts ou le journal de l'API" \
+  "! { sur_cible 'cat /home/$COMPTE/site.log'; cat '$TMP'/deploiement-[012].log '$TMP'/revenir-[012].log '$TMP/api.log'; printf '%s' \"\$sortie\" \"\$refus\" \"\$panne\"; } | grep -qF -e \"\$motdepasse\" -e \"\$jeton\" -e \"\$MDP_A\" -e \"\$MDP_B\""
 memes_gestes() {
   local k f
   for k in kit-fastapi kit-php; do

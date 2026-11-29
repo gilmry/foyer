@@ -16,3 +16,6 @@
 # Déploiement : binaires construits pour la cible, et jeton d'API de l'hébergeur.
 /deploiement/alwaysdata/dist/
 /.env
+
+# Accès AppRole de l’application à OpenBao (coffre-serveur.sh) : jamais versionné.
+/.secrets/

@@ -35,14 +35,25 @@ Volumes de cache cargo → compilations rapides après la première.
 |---|---|---|
 | `verify`/`plancher` (G1/G2/H1/C1) | `bash harness/verify.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
-| `unit`+`bdd` (domaine+application) | `bash harness/run-tests.sh` | — |
+| `unit`+`bdd` (domaine+application, protection par personne) | `bash harness/run-tests.sh` | — |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
 | `e2e` (serveur Actix réel) | `bash harness/e2e-smoke.sh` (`TODO_PERSISTENCE=orm` pour sea-orm ; `E2E_BASE_URL=https://…` pour viser une adresse en service, sans Docker ; contre un hébergeur réel, ajouter `E2E_PROFIL=public` et ne faire qu'un passage) | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `doc-vivante` (preuve de valeur) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `chiffrement` (port `Chiffreur`, foyer#28) | `bash harness/e2e-chiffrement.sh` | PostgreSQL + OpenBao dev (auto) |
+| `oidc` (identité déléguée, Keycloak dev) | `bash harness/e2e-oidc.sh` | PostgreSQL + Keycloak dev (auto) |
+| `restauration-cle` (perte d'OpenBao, clé maîtresse SOPS/age du dépôt, ADR-002) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev (auto) |
+| `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
+| `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
+| `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste) | k3d (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
-| **tous** | `bash harness/ci.sh` | PostgreSQL + OpenBao dev (auto) |
+| **tous** | `bash harness/ci.sh` | PostgreSQL + OpenBao + Keycloak dev (auto) |
+
+**Reconstruction totale** (OpenBao, base métier et coffre de clés perdus) : il suffit du dépôt (`secrets/cle-maitresse.sops.yaml` : clé maîtresse toutes versions et clé d'index), des deux sauvegardes (`pg_dump` métier, `pg_dump` des clés) et d'**une** clé age de secours. Sur un OpenBao neuf : `coffre-serveur.sh reconstruire`, `coffre-serveur.sh relever-version N`, `pg_restore` des deux bases, `accounts replay-journal`, puis report de `.secrets/openbao-app.env`. Les clés age ne sont jamais dans une sauvegarde (ADR-002, point 12 ; prouvé par `effacement`, étape 6).
+
+Courriels aux nouveaux standards : chiffrés par personne et retrouvés par un index aveugle (`transit/hmac/<OPENBAO_CLE_INDEX>`, défaut `<OPENBAO_CLE>-index`). Rétrofit : `cle-maitresse.sh ajouter-index`, `coffre-serveur.sh importer`, puis `accounts protect-existing` (courriels, puis champs) (ADR-002, point 11).
+
+Clés age des gates et du développement local : **temporaires** (`eval "$(harness/secrets/cles-temporaires.sh)"`, quatre identités jetables dans `.secrets/age-temporaire/`, jamais versionnées). Les outils refusent de chiffrer vers `secrets/` avec ces clés ; les quatre clés de production des détenteurs y seront posées au premier déploiement protégé (ADR-002, point 10).
 
 Un seul test : `bash harness/run-tests.sh` puis `cargo test toggle` en local.
 
@@ -134,7 +145,7 @@ trois** (le gate `deploiement` le vérifie).
   OpenAPI. Variables : `OPENBAO_ADDR`, `OPENBAO_JETON`, `OPENBAO_CLE`, `CHIFFREMENT_CACHE_TTL_S`.
 - **Limite du spike** : le harnais démarre OpenBao en **mode dev avec le jeton racine**. C'est
   réservé à la mesure ; la cible est un jeton court délivré à l'application (ADR-042 de Sluis,
-  point 6). Hors périmètre : index aveugles, rotation, effacement par destruction de clé.
+  point 6). Index aveugles, rotation et effacement par destruction de clé : ADR-002, points 6 à 12.
 
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).

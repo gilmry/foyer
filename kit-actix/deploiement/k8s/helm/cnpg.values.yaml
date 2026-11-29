@@ -1,0 +1,6 @@
+# Opérateur CloudNativePG (Sluis, ADR-026), dans son namespace cnpg-system.
+config:
+  clusterWide: true
+resources:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 256Mi}

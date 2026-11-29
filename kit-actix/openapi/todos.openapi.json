@@ -2,25 +2,421 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Todo — API",
-    "description": "Source de vérité : le client JS (public/generated/todos.client.js) est GÉNÉRÉ depuis cette spec par harness/codegen-todos-client.php. Ne pas éditer le client à la main (gate contrat anti-drift).",
-    "version": "1.0.0"
+    "description": "Source de vérité : le client TypeScript (frontend-todos/src/generated/api.ts) est GÉNÉRÉ depuis cette spec par frontend-todos/scripts/gen-api.mjs. Ne pas l'éditer à la main (gate contrat anti-drift). Identité : interne (mot de passe) ou déléguée à un fournisseur OpenID Connect (TODO_IDENTITE=oidc).",
+    "version": "2.0.0"
   },
   "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Sonde de santé (publique)",
+        "responses": {
+          "200": {
+            "description": "Base joignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Base injoignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/config": {
+      "get": {
+        "operationId": "authConfig",
+        "summary": "Mode d'identité de l'instance (publique)",
+        "responses": {
+          "200": {
+            "description": "Mode et ouverture de l'inscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "operationId": "register",
+        "summary": "Crée un compte (si l'instance ouvre l'inscription, mode interne)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Compte créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Courriel ou mot de passe invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Inscription fermée ou identité déléguée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Courriel déjà utilisé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps trop gros"
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Ouvre une session (cookie HttpOnly + cookie anti-falsification)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identifiants incorrects (compte inconnu ou mauvais mot de passe : même réponse)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Identité déléguée : connexion par mot de passe désactivée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compte verrouillé pour un temps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secondes avant le prochain essai",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/token": {
+      "post": {
+        "operationId": "issueToken",
+        "summary": "Délivre un jeton porteur, depuis une session seulement",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jeton porteur (affiché une seule fois)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Appel par jeton porteur, ou en-tête anti-falsification absent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "Révoque la session ou le jeton présenté",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Révoqué",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session sans en-tête anti-falsification valide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "me",
+        "summary": "Le compte de l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": {
+        "operationId": "oidcStart",
+        "summary": "Identité déléguée : redirige vers le fournisseur (code + PKCE)",
+        "responses": {
+          "303": {
+            "description": "Redirection vers le fournisseur d'identité"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fournisseur injoignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "operationId": "oidcCallback",
+        "summary": "Identité déléguée : retour du fournisseur, ouvre la session",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Session ouverte puis retour à l'accueil, ou retour à l'accueil avec #connexion-refusee / #connexion-indisponible"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/todos": {
       "get": {
         "operationId": "listTodos",
-        "summary": "Liste les tâches",
+        "summary": "Liste les tâches de l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Liste des tâches",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": ["items"],
-                  "properties": {
-                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/TodoView" } }
-                  }
+                  "$ref": "#/components/schemas/TodoList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -29,68 +425,452 @@
       },
       "post": {
         "operationId": "createTodo",
-        "summary": "Crée une tâche",
+        "summary": "Crée une tâche pour l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/TodoCreateInput" }
+              "schema": {
+                "$ref": "#/components/schemas/TodoCreateInput"
+              }
             }
           }
         },
         "responses": {
-          "201": { "description": "Tâche créée", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TodoView" } } } },
-          "400": { "description": "Libellé invalide", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorList" } } } }
+          "201": {
+            "description": "Tâche créée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Libellé invalide ou champ inconnu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session sans en-tête anti-falsification valide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps trop gros"
+          }
         }
       }
     },
     "/api/todos/{id}": {
       "parameters": [
-        { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
       ],
+      "get": {
+        "operationId": "getTodo",
+        "summary": "Lit une tâche de l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tâche",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tâche introuvable (ou d'un autre compte : même réponse)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "operationId": "toggleTodo",
-        "summary": "Bascule le statut d'une tâche",
+        "summary": "Bascule le statut d'une tâche de l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Tâche mise à jour", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TodoView" } } } },
-          "404": { "description": "Tâche introuvable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "200": {
+            "description": "Tâche mise à jour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session sans en-tête anti-falsification valide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tâche introuvable (ou d'un autre compte : même réponse)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       },
       "delete": {
         "operationId": "deleteTodo",
-        "summary": "Supprime une tâche",
+        "summary": "Supprime une tâche de l'appelant",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Supprimée", "content": { "application/json": { "schema": { "type": "object", "properties": { "deleted": { "type": "boolean" } } } } } },
-          "404": { "description": "Tâche introuvable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "200": {
+            "description": "Supprimée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session sans en-tête anti-falsification valide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tâche introuvable (ou d'un autre compte : même réponse)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     }
   },
   "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-todo_session",
+        "description": "Session du front, posée par POST /api/auth/login ou au retour du fournisseur d'identité (HttpOnly, Secure, SameSite=Strict, 12 h). En développement http : todo_session."
+      },
+      "csrfHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "Double soumission : sur toute requête non sûre authentifiée par cookie, égal au cookie lisible __Host-todo_csrf (todo_csrf en développement)."
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Jeton opaque (30 jours) délivré par POST /api/auth/token depuis une session. Non soumis à l'en-tête anti-falsification."
+      }
+    },
     "schemas": {
       "TodoView": {
         "type": "object",
-        "required": ["id", "title", "done", "createdAt", "updatedAt"],
+        "required": [
+          "id",
+          "title",
+          "done",
+          "createdAt",
+          "updatedAt"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "done": { "type": "boolean" },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TodoList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoView"
+            }
+          }
         }
       },
       "TodoCreateInput": {
         "type": "object",
-        "required": ["title"],
-        "properties": { "title": { "type": "string" } }
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Deleted": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CredentialsInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        }
+      },
+      "AccountView": {
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "TokenView": {
+        "type": "object",
+        "required": [
+          "token",
+          "tokenType",
+          "expiresAt"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LogoutResult": {
+        "type": "object",
+        "required": [
+          "loggedOut"
+        ],
+        "properties": {
+          "loggedOut": {
+            "type": "boolean"
+          },
+          "endSessionUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Identité déléguée : URL de fin de session chez le fournisseur"
+          }
+        }
+      },
+      "AuthConfig": {
+        "type": "object",
+        "required": [
+          "mode",
+          "registration"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interne",
+              "oidc"
+            ]
+          },
+          "registration": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "identite": {
+            "type": "string"
+          }
+        }
       },
       "Error": {
         "type": "object",
-        "properties": { "error": { "type": "string" } }
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
       },
       "ErrorList": {
         "type": "object",
-        "properties": { "errors": { "type": "array", "items": { "type": "string" } } }
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

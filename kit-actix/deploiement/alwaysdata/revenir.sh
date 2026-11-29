@@ -46,9 +46,9 @@ DISTANT
 echo "2/2 Redémarrage du site"
 hebergeur_site
 if hebergeur_redemarrer; then
-  hebergeur_attendre "$ADRESSE/api/todos" \
-    || { echo "échec : $ADRESSE/api/todos ne répond pas après le retour arrière (lire le journal du site)"; exit 1; }
-  echo "  site redémarré sur la version précédente, $ADRESSE/api/todos répond"
+  hebergeur_attendre "$ADRESSE/api/health" \
+    || { echo "échec : $ADRESSE/api/health ne répond pas après le retour arrière (lire le journal du site)"; exit 1; }
+  echo "  site redémarré sur la version précédente, $ADRESSE/api/health répond"
 else
   echo "  ni KIT_REDEMARRAGE, ni jeton d'API : redémarrer le site depuis l'administration de l'hébergeur"
 fi

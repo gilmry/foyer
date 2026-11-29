@@ -20,6 +20,11 @@ path = "src/bin/integration.rs"
 name = "migrate"
 path = "src/bin/migrate.rs"
 
+# Commande d'opérateur : `accounts create|revoke|adopt <courriel>` (foyer#32).
+[[bin]]
+name = "accounts"
+path = "src/bin/accounts.rs"
+
 [dependencies]
 actix-web = "4"
 actix-files = "0.6"
@@ -35,3 +40,13 @@ chrono = { version = "0.4", features = ["serde"] }
 aes-gcm = "0.10"
 base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# Identité (foyer#32) : Argon2id (RustCrypto, MIT/Apache-2.0), empreinte SHA-256 des jetons, aléa
+# du système ; vérification des jetons d'identité OpenID Connect (jsonwebtoken, MIT).
+argon2 = "0.5"
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+jsonwebtoken = "9"
+# Gate `integration` : essais de connexion lancés ensemble.
+futures-util = "0.3"

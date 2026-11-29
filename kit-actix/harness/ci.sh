@@ -12,6 +12,11 @@ run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privi
 run bash "$ROOT/harness/e2e-smoke.sh"       # serveur actix réel (correctness HTTP)
 run env TODO_PERSISTENCE=orm bash "$ROOT/harness/e2e-smoke.sh"  # même parcours, adaptateur sea-orm
 run bash "$ROOT/harness/e2e-chiffrement.sh" # port Chiffreur, quatre variantes, OpenBao dev (foyer#28)
+run bash "$ROOT/harness/e2e-oidc.sh"        # connexion déléguée (Keycloak), identité interne
+run bash "$ROOT/harness/e2e-restauration-cle.sh" # perte d'OpenBao : clé maîtresse restaurée depuis le dépôt (ADR-002)
+run bash "$ROOT/harness/e2e-coffre-serveur.sh"   # OpenBao serveur : amorçage, AppRole, coupure d'accès, descellement (ADR-002)
+run bash "$ROOT/harness/e2e-effacement.sh"       # par-personne : rotation + rewrap, effacement, sauvegardes restaurées (ADR-002)
+run bash "$ROOT/harness/e2e-k8s.sh"              # k3s jetable comme Sluis : zones, réseau fermé, reconstruction (ADR-004)
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh" # déploiement répété sur une cible jetable (Debian 12, sans compilateur)
 

@@ -1,0 +1,10 @@
+# Profil dev (k3d sur le poste) : une réplique, cache de clés court pour que les gates voient
+# vite l'effet d'une coupure, image construite localement et importée (`k3d image import`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base]
+configMapGenerator:
+  - name: kit-actix-config
+    behavior: merge
+    literals:
+      - CHIFFREMENT_CACHE_TTL_S=2

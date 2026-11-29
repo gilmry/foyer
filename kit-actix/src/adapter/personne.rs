@@ -35,7 +35,7 @@ impl PersonneRepository for CqrsPersonneRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| RepoError(e.to_string()))?;
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(row.map(|r| FicheChiffree {
             id: r.id,
             cle: CleEnveloppee(r.cle_enveloppee),
@@ -56,7 +56,7 @@ impl PersonneRepository for CqrsPersonneRepository {
         .bind(&fiche.telephone)
         .execute(&self.pool)
         .await
-        .map_err(|e| RepoError(e.to_string()))?;
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(())
     }
 }

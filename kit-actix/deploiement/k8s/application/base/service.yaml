@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kit-actix
+spec:
+  selector: {app.kubernetes.io/name: kit-actix}
+  ports: [{name: http, port: 80, targetPort: http}]

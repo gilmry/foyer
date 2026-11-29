@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴). Pur (grep/fichiers).
-#   G1 secrets hors code · G2 migrations réversibles + SQL portable · H1 pureté hexagonale
+#   G1 secrets hors code · G2 migrations réversibles + SQL portable · G3 aucun compte par migration · H1 pureté hexagonale
 #   (domaine/application sans infra) · C1 contrat OpenAPI présent.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,6 +20,12 @@ for up in "$ROOT"/database/migrations/pending/*.up.sql "$ROOT"/database/mesure/*
     add "G2: SQL non portable (NOW()/SERIAL/AUTO_INCREMENT) dans $(basename "$up")"
   fi
 done
+
+# G3 — aucun compte posé par migration (foyer#32) : un compte de démonstration à mot de passe connu
+# finit en production. Les comptes naissent par `accounts create` ou par l'inscription ouverte.
+if cat "$ROOT"/database/migrations/pending/*.up.sql | sed 's/--.*//' | grep -qiE 'INSERT[[:space:]]+INTO[[:space:]]+accounts'; then
+  add "G3: une migration pose un compte (INSERT INTO accounts)"
+fi
 
 # H1 — domaine + application ne dépendent d'aucune infra. On cible les VRAIS usages de crate
 # (`use X` ou `X::`), commentaires retirés — pas les noms de méthode (ex. le port `uuid()`).

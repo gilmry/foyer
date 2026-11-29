@@ -14,8 +14,47 @@ export interface TodoView {
   updatedAt: string;
 }
 
+export interface TodoList {
+  items: TodoView[];
+}
+
 export interface TodoCreateInput {
   title: string;
+}
+
+export interface Deleted {
+  deleted: boolean;
+}
+
+export interface CredentialsInput {
+  email: string;
+  password: string;
+}
+
+export interface AccountView {
+  id: string;
+  email: string;
+}
+
+export interface TokenView {
+  token: string;
+  tokenType: string;
+  expiresAt: string;
+}
+
+export interface LogoutResult {
+  loggedOut: boolean;
+  endSessionUrl?: string | null;
+}
+
+export interface AuthConfig {
+  mode: string;
+  registration: boolean;
+}
+
+export interface Health {
+  status: string;
+  identite?: string;
 }
 
 export interface Error {
@@ -26,23 +65,112 @@ export interface ErrorList {
   errors?: string[];
 }
 
-export function createTodosClient(transport: Transport) {
+/** Schémas de sécurité du contrat (components.securitySchemes). */
+export const securitySchemes = {
+  "sessionCookie": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "__Host-todo_session",
+    "description": "Session du front, posée par POST /api/auth/login ou au retour du fournisseur d'identité (HttpOnly, Secure, SameSite=Strict, 12 h). En développement http : todo_session."
+  },
+  "csrfHeader": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-CSRF-Token",
+    "description": "Double soumission : sur toute requête non sûre authentifiée par cookie, égal au cookie lisible __Host-todo_csrf (todo_csrf en développement)."
+  },
+  "bearerAuth": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Jeton opaque (30 jours) délivré par POST /api/auth/token depuis une session. Non soumis à l'en-tête anti-falsification."
+  }
+} as const;
+
+/** Schémas acceptés par opération ; liste vide = opération ouverte. */
+export const operationSecurity = {
+  "health": [],
+  "authConfig": [],
+  "register": [],
+  "login": [],
+  "issueToken": [
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "logout": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "me": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "listTodos": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "createTodo": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "getTodo": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "toggleTodo": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "deleteTodo": [
+    "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ]
+} as const;
+
+/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un fetch. */
+export const navigations = {
+  "oidcStart": "/api/auth/oidc/start",
+  "oidcCallback": "/api/auth/oidc/callback"
+} as const;
+
+export interface ClientOptions {
+  /** Jeton porteur d'un client d'API. Sans lui, l'identité est le cookie de session du navigateur. */
+  bearerToken?: string;
+}
+
+export function createTodosClient(transport: Transport, options: ClientOptions = {}) {
+  const bearer = (): Record<string, string> | undefined =>
+    options.bearerToken ? { Authorization: `Bearer ${options.bearerToken}` } : undefined;
   return {
-    listTodos: (): Promise<{
-  items: TodoView[];
-}> =>
-      transport(`api/todos`, { method: 'GET' }) as Promise<{
-  items: TodoView[];
-}>,
+    health: (): Promise<Health> =>
+      transport(`api/health`, { method: 'GET' }) as Promise<Health>,
+    authConfig: (): Promise<AuthConfig> =>
+      transport(`api/auth/config`, { method: 'GET' }) as Promise<AuthConfig>,
+    register: (input: CredentialsInput): Promise<AccountView> =>
+      transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    login: (input: CredentialsInput): Promise<AccountView> =>
+      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    issueToken: (): Promise<TokenView> =>
+      transport(`api/auth/token`, { method: 'POST' }) as Promise<TokenView>,
+    logout: (): Promise<LogoutResult> =>
+      transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
+    me: (): Promise<AccountView> =>
+      transport(`api/auth/me`, { method: 'GET', headers: bearer() }) as Promise<AccountView>,
+    listTodos: (): Promise<TodoList> =>
+      transport(`api/todos`, { method: 'GET', headers: bearer() }) as Promise<TodoList>,
     createTodo: (input: TodoCreateInput): Promise<TodoView> =>
-      transport(`api/todos`, { method: 'POST', body: JSON.stringify(input) }) as Promise<TodoView>,
+      transport(`api/todos`, { method: 'POST', body: JSON.stringify(input), headers: bearer() }) as Promise<TodoView>,
+    getTodo: (id: string): Promise<TodoView> =>
+      transport(`api/todos/${encodeURIComponent(id)}`, { method: 'GET', headers: bearer() }) as Promise<TodoView>,
     toggleTodo: (id: string): Promise<TodoView> =>
-      transport(`api/todos/${encodeURIComponent(id)}`, { method: 'PATCH' }) as Promise<TodoView>,
-    deleteTodo: (id: string): Promise<{
-  deleted?: boolean;
-}> =>
-      transport(`api/todos/${encodeURIComponent(id)}`, { method: 'DELETE' }) as Promise<{
-  deleted?: boolean;
-}>,
+      transport(`api/todos/${encodeURIComponent(id)}`, { method: 'PATCH', headers: bearer() }) as Promise<TodoView>,
+    deleteTodo: (id: string): Promise<Deleted> =>
+      transport(`api/todos/${encodeURIComponent(id)}`, { method: 'DELETE', headers: bearer() }) as Promise<Deleted>,
   };
 }

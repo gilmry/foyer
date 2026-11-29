@@ -36,6 +36,16 @@ impl Drop for CleDonnees {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CleEnveloppee(pub Vec<u8>);
 
+impl CleEnveloppee {
+    /// Version de la clé maîtresse qui a enveloppé cette clé (`vault:vN:…` d'OpenBao) ; `None`
+    /// pour une variante sans versions.
+    pub fn version_maitresse(&self) -> Option<u32> {
+        let reste = self.0.strip_prefix(b"vault:v")?;
+        let fin = reste.iter().position(|o| *o == b':')?;
+        std::str::from_utf8(&reste[..fin]).ok()?.parse().ok()
+    }
+}
+
 /// Erreurs de chiffrement — traduites en codes HTTP par l'adaptateur.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChiffrementError {
@@ -58,6 +68,32 @@ pub trait Chiffreur {
     async fn desenvelopper(&self, cle: &CleEnveloppee) -> Result<CleDonnees, ChiffrementError>;
     fn chiffrer_champ(&self, cle: &CleDonnees, contexte: &str, clair: &str) -> Result<Vec<u8>, ChiffrementError>;
     fn dechiffrer_champ(&self, cle: &CleDonnees, contexte: &str, chiffre: &[u8]) -> Result<String, ChiffrementError>;
+    /// Oublie toute copie gardée de cette clé (cache) : appelé avant sa destruction.
+    fn oublier(&self, _cle: &CleEnveloppee) {}
+    /// Réenveloppe la clé sous la **version courante** de la clé maîtresse, sans jamais la livrer
+    /// en clair (`transit/rewrap`), après une rotation. `None` : déjà sous la version courante,
+    /// ou variante sans versions.
+    async fn reenvelopper(&self, _cle: &CleEnveloppee) -> Result<Option<CleEnveloppee>, ChiffrementError> {
+        Ok(None)
+    }
+    /// **Index aveugle** de `valeur` : un HMAC-SHA256 sous une clé d'index qui ne quitte jamais le
+    /// service de clés. Même valeur, même index (recherche, unicité) ; sans la clé, ni lecture ni
+    /// attaque par dictionnaire. `contexte` sépare les usages (`courriel`, …). `None` : variante
+    /// sans clé d'index (anciens standards).
+    async fn indexer(&self, _contexte: &str, _valeur: &str) -> Result<Option<String>, ChiffrementError> {
+        Ok(None)
+    }
+}
+
+/// Entrée du HMAC d'un index aveugle : le contexte, un séparateur, la valeur. Commune à toutes
+/// les variantes, pour qu'un index calculé par OpenBao et un index calculé localement à partir
+/// des mêmes octets de clé coïncident (restauration depuis le dépôt).
+pub fn entree_index(contexte: &str, valeur: &str) -> Vec<u8> {
+    let mut e = Vec::with_capacity(contexte.len() + 1 + valeur.len());
+    e.extend_from_slice(contexte.as_bytes());
+    e.push(0);
+    e.extend_from_slice(valeur.as_bytes());
+    e
 }
 
 #[cfg(test)]
@@ -68,5 +104,13 @@ mod tests {
     fn cle_donnees_masquee_au_debug() {
         let cle = CleDonnees::new(vec![0x41; 32]);
         assert_eq!(format!("{cle:?}"), "CleDonnees(***)");
+    }
+
+    #[test] // @edge — la version de la clé maîtresse se lit dans l'enveloppe d'OpenBao seulement
+    fn version_maitresse() {
+        assert_eq!(CleEnveloppee(b"vault:v3:abc".to_vec()).version_maitresse(), Some(3));
+        assert_eq!(CleEnveloppee(b"vault:v12:x:y".to_vec()).version_maitresse(), Some(12));
+        assert_eq!(CleEnveloppee(b"vault:vx:abc".to_vec()).version_maitresse(), None);
+        assert_eq!(CleEnveloppee(vec![0, 1, 2]).version_maitresse(), None);
     }
 }

@@ -1,0 +1,12 @@
+# Profil « comme en production » : deux répliques, budget d'interruption, image tirée d'un
+# registre par empreinte (ADR-038 de Sluis : Kyverno refuse une étiquette mobile).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base, interruption.yaml]
+replicas:
+  - name: kit-actix
+    count: 2
+images:
+  - name: kit-actix
+    newName: registre.exemple.test/kit-actix
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # posé par la CI

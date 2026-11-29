@@ -1,0 +1,27 @@
+# Un namespace ne protège pas les ressources : plafond par conteneur (1 Go, comme un conteneur
+# Sluis de palier 0) et quota de zone. Tout pod sans ressources déclarées reçoit les valeurs par
+# défaut ; un pod qui dépasse est refusé à l'admission.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: plafonds
+  namespace: kit-production
+spec:
+  limits:
+    - type: Container
+      default: {memory: 256Mi}
+      defaultRequest: {cpu: 10m, memory: 32Mi}
+      max: {memory: 1Gi}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: quota
+  namespace: kit-production
+spec:
+  hard:
+    requests.memory: 1536Mi
+    limits.memory: 3Gi
+    pods: "15"
+    persistentvolumeclaims: "4"
+    requests.storage: 8Gi

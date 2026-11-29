@@ -1,0 +1,27 @@
+# L'application, sans profil : un Deployment non-root à système de fichiers en lecture seule,
+# sa migration en Job, son Service et son Ingress HTTPS. Les secrets sont posés par l'opérateur
+# (ou le gate), jamais versionnés : kit-pg-app (CNPG), kit-cles-acces, kit-openbao-acces.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kit-production
+labels:
+  - pairs: {app.kubernetes.io/part-of: kit-actix}
+resources:
+  - deployment.yaml
+  - migration.yaml
+  - service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: kit-actix-config
+    literals:
+      - HTTP_HOST=0.0.0.0
+      - HTTP_PORT=8080
+      - PUBLIC_DIR=/app/public
+      - TODO_PERSISTENCE=cqrs
+      - TODO_PROTECTION=par-personne
+      - CHIFFREMENT=openbao-cache
+      - CHIFFREMENT_CACHE_TTL_S=30
+      - OPENBAO_ADDR=http://openbao.kit-confiance.svc:8200
+      - OPENBAO_CLE=kit-actix
+      - TODO_REGISTRATION=closed
+      - TODO_COOKIE_SECURE=1
