@@ -52,11 +52,11 @@ Chaque issue ouverte porte une étiquette `capacité:` et un jalon d'horizon.
 ---
 ## H0 · Fermer l'ouvert
 
-**Décisions du PO**
+**Décisions du PO, tranchées le 2026-11-29**
 
-- Fusionner l'ADR k3d / K3s (Foyer #54, Sluis #116), puis la PR kit-actix #55.
-- Trancher les ADR-002 à 007 de kit-actix et les amendements de l'ADR-001.
-- Sluis : l'ADR-007 expirée, et les PR #106 et #115.
+- Fusions : ADR k3d / K3s (Foyer #54, Sluis #116), kit-actix #55, la roadmap.
+- ADR-002 à 007 de kit-actix et ADR-001 de fastapi et php : acceptés ; alignement de l'empreinte de php (#68).
+- Sluis : PR #106 et #115 en revue ; le renouvellement de l'ADR-007 attend l'approbation Tier 1.
 
 **Travail d'agent**
 

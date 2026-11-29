@@ -1,10 +1,10 @@
 # ADR-001 — Authentification et cloisonnement par propriétaire
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29** ; l'empreinte des jetons s'alignera sur le HMAC avec clé d'instance de kit-fastapi (foyer#68)
 - **Déjà tranché par le superviseur** (2026-11-17 et 2026-11-18, issues #31, #34, #35) — le cadre
   seulement : API Platform / Symfony est l'adaptateur HTTP de référence et l'adaptateur vanilla
   reste prouvé ; les deux mécanismes, session par cookie ET jeton porteur.
-- **Décisions de l'auteur de cet ADR, à valider** :
+- **Décisions de l'auteur de cet ADR, acceptées le 2026-11-29** :
   1. jetons porteurs **opaques**, stockés en empreinte SHA-256, 30 jours, plutôt qu'un JWT ;
   2. **contrat 2.0.0 aligné sur les conventions d'API Platform** (liste en tableau, `DELETE` → 204,
      erreurs au format problème, 422) — une rupture pour l'ancien contrat de l'adaptateur vanilla ;

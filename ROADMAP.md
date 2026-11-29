@@ -45,15 +45,14 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 
 ## H0 en une liste : ce qui est ouvert maintenant
 
-**Décisions du PO.** Ce sont des revues et des choix, pas du travail d'agent.
+**Décisions du PO, tranchées le 2026-11-29.**
 
-- Fusionner l'ADR d'alignement k3d / K3s : Foyer #54 et Sluis #116.
-- Revoir et fusionner le travail kit-actix : PR #55, qui ferme #32.
-- Accepter, amender ou refuser les ADR-002 à 007 du kit-actix. Tous sont « proposés » : protection par personne, palier régulé, Kubernetes par zone, UI Foyer, cycle de vie complet, cockpit.
-- Trancher les amendements en attente de l'ADR-001 de kit-fastapi et de kit-php : empreinte HMAC, préfixe `__Host-`, paramètres d'Argon2, todos sans propriétaire.
-- Côté Sluis :
-  - reconduire ou remplacer l'ADR-007, arrivée à expiration ;
-  - revoir les PR #106 (socle sécurité) et #115 (plateforme du palier 2).
+- Fusions : l'ADR d'alignement k3d / K3s (Foyer #54, Sluis #116), puis la PR kit-actix #55 (ferme #32), puis cette roadmap.
+- ADR-002 à 007 du kit-actix : **acceptés**, palier régulé compris.
+- ADR-001 de kit-fastapi : **accepté** avec ses amendements. ADR-001 de kit-php : **accepté**, empreinte des jetons à aligner sur le HMAC de kit-fastapi (#68, H1).
+- Côté Sluis : l'ADR-046 est confirmée ; les PR #106 (socle sécurité) et #115 (plateforme du palier 2) passent en revue.
+
+**Reste ouvert côté PO** : le renouvellement de l'ADR-007 de Sluis (dérogation des bacs à sable, fenêtre close le 2026-11-27), à approuver par la voie Tier 1. Aucun bail de bac à sable n'est accordé avant.
 
 **Travail d'agent.**
 
@@ -106,7 +105,7 @@ OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skill
 - **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
 - **H0** :
   - #32 se ferme avec la fusion de #55 ;
-  - le PO tranche les amendements de l'ADR-001.
+  - ADR-001 acceptés le 2026-11-29 ; l'alignement de l'empreinte de kit-php est #68.
 - **H1** (#46 et ses filles #47, #48) :
   - second facteur TOTP avec refus du rejeu ;
   - codes de récupération ;
