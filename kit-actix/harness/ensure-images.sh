@@ -7,6 +7,10 @@ _kit_root() { cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd; }
 KIT_PG_PORT="${KIT_PG_PORT:-15432}"
 
 CARGO_VOLS=(-v todo_actix_cargo:/usr/local/cargo/registry -v todo_actix_target:/app/target)
+# Compilation incrémentale coupée dans les gates : ses sessions s'empilent dans le volume de
+# compilation (des dizaines de Go en quelques jours) pour un gain faible sur une passe de gates.
+# La rétablir le temps d'une mise au point : CARGO_INCREMENTAL=1 bash harness/<gate>.sh
+CARGO_VOLS+=(-e "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}")
 # Plafonds facultatifs pour une machine à court de mémoire (rien par défaut) :
 # KIT_CARGO_JOBS=1 KIT_DOCKER_MEM=6g bash harness/ci.sh
 [ -n "${KIT_CARGO_JOBS:-}" ] && CARGO_VOLS+=(-e "CARGO_BUILD_JOBS=$KIT_CARGO_JOBS")
@@ -17,6 +21,9 @@ CARGO_VOLS=(-v todo_actix_cargo:/usr/local/cargo/registry -v todo_actix_target:/
 # l'application (ADR-042 de Sluis, point 6). Ne jamais reprendre ce démarrage hors du harnais.
 OPENBAO_IMAGE="openbao/openbao:2.4.4@sha256:595c83b42614a4d2b044608e4593c05b019c5db25bc9c185d8fff3ac96c03ddd"
 OPENBAO_PORT=18200
+# Fournisseur d'identité du gate `e2e-oidc` (identité déléguée) : Keycloak en mode dev, figé.
+KEYCLOAK_IMAGE="quay.io/keycloak/keycloak:26.4.2@sha256:3617b09bb4b7510a8d8d9b9fc5707399e2d70688dbcc2f8fb013a144829be1b9"
+KEYCLOAK_PORT="${KEYCLOAK_PORT:-18180}"
 OPENBAO_JETON_DEV="jeton-racine-du-mode-dev"
 
 ensure_rust_image() {
@@ -33,7 +40,9 @@ ensure_postgres() {
       -e POSTGRES_PASSWORD=todo -p "127.0.0.1:$KIT_PG_PORT:5432" postgres:16 >/dev/null
   local i
   for i in $(seq 1 60); do
-    docker exec todo-postgres pg_isready -U todo -d todo >/dev/null 2>&1 && return 0
+    # En TCP : au premier démarrage, le serveur temporaire de l'initialisation répond sur le socket
+    # puis s'arrête ; seul le serveur définitif écoute en TCP.
+    docker exec todo-postgres pg_isready -h 127.0.0.1 -U todo -d todo >/dev/null 2>&1 && return 0
     sleep 1
   done
   echo "[kit] PostgreSQL n'a pas démarré à temps" >&2; return 1
@@ -45,6 +54,8 @@ ensure_postgres() {
 # Le conteneur est partagé avec les autres kits : chacun a son rôle et sa base, à son nom.
 KIT_DB=kit_actix_app
 DB_ENV=(-e DB_HOST=127.0.0.1 -e DB_PORT="$KIT_PG_PORT" -e DB_NAME="$KIT_DB" -e DB_USER="$KIT_DB" -e DB_PASSWORD="$KIT_DB")
+# Lecture SQL par le login applicatif (gates : vérifier ce qui est en base, jamais l'écrire).
+kit_sql() { docker exec todo-postgres psql -U "$KIT_DB" -d "$KIT_DB" -tAc "$1"; }
 _psql_admin() { docker exec -i todo-postgres psql -U todo -d todo -q -v ON_ERROR_STOP=1 "$@" >/dev/null; }
 
 # Le login et sa base, créés s'ils manquent (idempotent).
@@ -84,6 +95,13 @@ ensure_openbao() {
   # Idempotent : 400 si transit est déjà monté.
   curl -s -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/sys/mounts/transit" -d '{"type":"transit"}'
   curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-actix"
+}
+
+# Outils de secrets (sops, age, import BYOK) : image construite depuis harness/secrets/Dockerfile.
+ensure_secrets_image() {
+  local root; root="$(_kit_root)"
+  docker image inspect todo-kit-secrets:local >/dev/null 2>&1 && return 0
+  docker build -q -t todo-kit-secrets:local "$root/harness/secrets" >/dev/null
 }
 
 # Table du module de mesure, schéma propre, posée par le login applicatif dans sa base.

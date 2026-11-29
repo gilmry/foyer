@@ -1,9 +1,10 @@
 //! Tests de la couche Application avec un fake in-memory (aucune DB). Le fake est un adaptateur
-//! de test, donc hors du domaine/application purs.
+//! de test, donc hors du domaine/application purs. Le fake cloisonne comme les vrais adaptateurs.
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use todo::application::{CreateTodo, DeleteTodo, Error, ToggleTodo};
+use todo::application::{CreateTodo, DeleteTodo, Error, GetTodo, ListTodos, ToggleTodo};
+use todo::domain::identity::CurrentUser;
 use todo::domain::{Clock, IdGenerator, RepoError, Todo, TodoRepository};
 
 struct FakeRepo {
@@ -15,20 +16,27 @@ impl FakeRepo {
     }
 }
 impl TodoRepository for FakeRepo {
-    async fn find(&self, id: &str) -> Result<Option<Todo>, RepoError> {
-        Ok(self.store.lock().unwrap().get(id).cloned())
+    async fn find(&self, owner_id: &str, id: &str) -> Result<Option<Todo>, RepoError> {
+        Ok(self.store.lock().unwrap().get(id).filter(|t| t.owner_id() == owner_id).cloned())
     }
-    async fn find_all(&self) -> Result<Vec<Todo>, RepoError> {
-        let mut v: Vec<Todo> = self.store.lock().unwrap().values().cloned().collect();
+    async fn find_all(&self, owner_id: &str) -> Result<Vec<Todo>, RepoError> {
+        let mut v: Vec<Todo> = self.store.lock().unwrap().values().filter(|t| t.owner_id() == owner_id).cloned().collect();
         v.sort_by(|a, b| a.created_at().cmp(b.created_at()));
         Ok(v)
     }
     async fn save(&self, todo: &Todo) -> Result<(), RepoError> {
-        self.store.lock().unwrap().insert(todo.id().to_string(), todo.clone());
+        let mut store = self.store.lock().unwrap();
+        if store.get(todo.id()).is_some_and(|t| t.owner_id() != todo.owner_id()) {
+            return Ok(()); // jamais de réattribution
+        }
+        store.insert(todo.id().to_string(), todo.clone());
         Ok(())
     }
-    async fn delete(&self, id: &str) -> Result<(), RepoError> {
-        self.store.lock().unwrap().remove(id);
+    async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
+        let mut store = self.store.lock().unwrap();
+        if store.get(id).is_some_and(|t| t.owner_id() == owner_id) {
+            store.remove(id);
+        }
         Ok(())
     }
 }
@@ -37,6 +45,12 @@ struct FakeClock;
 impl Clock for FakeClock {
     fn now(&self) -> String {
         "2026-01-01T00:00:00+00:00".to_string()
+    }
+    fn unix(&self) -> i64 {
+        1_767_225_600
+    }
+    fn dans(&self, _: i64) -> String {
+        self.now()
     }
 }
 struct SeqIds {
@@ -49,44 +63,54 @@ impl IdGenerator for SeqIds {
         format!("gen-{n}")
     }
 }
+fn ids() -> SeqIds {
+    SeqIds { n: Mutex::new(0) }
+}
+fn alice() -> CurrentUser {
+    CurrentUser::new("compte-a".into()).unwrap()
+}
+fn bob() -> CurrentUser {
+    CurrentUser::new("compte-b".into()).unwrap()
+}
 
 #[tokio::test] // @happy
-async fn create_persists_open_todo() {
+async fn create_persists_open_todo_for_its_owner() {
     let repo = FakeRepo::new();
-    let ids = SeqIds { n: Mutex::new(0) };
+    let ids = ids();
     let todo = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }
-        .execute("  acheter du pain  ")
+        .execute(&alice(), "  acheter du pain  ")
         .await
         .unwrap();
     assert_eq!(todo.id(), "gen-1");
+    assert_eq!(todo.owner_id(), "compte-a");
     assert_eq!(todo.title(), "acheter du pain");
     assert!(!todo.done());
-    assert!(repo.find("gen-1").await.unwrap().is_some());
+    assert!(repo.find("compte-a", "gen-1").await.unwrap().is_some());
 }
 
 #[tokio::test] // @negative
 async fn create_empty_title_errors_and_persists_nothing() {
     let repo = FakeRepo::new();
-    let ids = SeqIds { n: Mutex::new(0) };
-    let res = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute("").await;
+    let ids = ids();
+    let res = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute(&alice(), "").await;
     assert!(matches!(res, Err(Error::Validation(_))));
-    assert!(repo.find_all().await.unwrap().is_empty());
+    assert!(repo.find_all("compte-a").await.unwrap().is_empty());
 }
 
 #[tokio::test] // @happy — toggle + persistance
 async fn toggle_flips_and_persists() {
     let repo = FakeRepo::new();
-    let ids = SeqIds { n: Mutex::new(0) };
-    let id = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute("tâche").await.unwrap().id().to_string();
-    assert!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&id).await.unwrap().done());
-    assert!(!ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&id).await.unwrap().done());
+    let ids = ids();
+    let id = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute(&alice(), "tâche").await.unwrap().id().to_string();
+    assert!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), &id).await.unwrap().done());
+    assert!(!ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), &id).await.unwrap().done());
 }
 
 #[tokio::test] // @negative — id inconnu
 async fn toggle_unknown_errors() {
     let repo = FakeRepo::new();
     assert!(matches!(
-        ToggleTodo { repo: &repo, clock: &FakeClock }.execute("inconnu").await,
+        ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), "inconnu").await,
         Err(Error::NotFound(_))
     ));
 }
@@ -94,14 +118,48 @@ async fn toggle_unknown_errors() {
 #[tokio::test] // @happy — delete
 async fn delete_removes_todo() {
     let repo = FakeRepo::new();
-    let ids = SeqIds { n: Mutex::new(0) };
-    let id = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute("tâche").await.unwrap().id().to_string();
-    DeleteTodo { repo: &repo }.execute(&id).await.unwrap();
-    assert!(repo.find(&id).await.unwrap().is_none());
+    let ids = ids();
+    let id = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute(&alice(), "tâche").await.unwrap().id().to_string();
+    DeleteTodo { repo: &repo }.execute(&alice(), &id).await.unwrap();
+    assert!(repo.find("compte-a", &id).await.unwrap().is_none());
 }
 
 #[tokio::test] // @negative
 async fn delete_unknown_errors() {
     let repo = FakeRepo::new();
-    assert!(matches!(DeleteTodo { repo: &repo }.execute("inconnu").await, Err(Error::NotFound(_))));
+    assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), "inconnu").await, Err(Error::NotFound(_))));
+}
+
+#[tokio::test] // @happy (foyer#32) — chacun ne voit que ses todos
+async fn each_user_lists_only_own_todos() {
+    let repo = FakeRepo::new();
+    let ids = ids();
+    let uc = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids };
+    uc.execute(&alice(), "de A").await.unwrap();
+    uc.execute(&bob(), "de B").await.unwrap();
+    let de_a = ListTodos { repo: &repo }.execute(&alice()).await.unwrap();
+    assert_eq!(de_a.len(), 1);
+    assert_eq!(de_a[0].title(), "de A");
+}
+
+#[tokio::test] // @edge (foyer#32) — le todo d'autrui est introuvable, comme un identifiant inexistant
+async fn someone_elses_todo_is_not_found() {
+    let repo = FakeRepo::new();
+    let ids = ids();
+    let de_b = CreateTodo { repo: &repo, clock: &FakeClock, ids: &ids }.execute(&bob(), "de B").await.unwrap();
+    assert!(matches!(GetTodo { repo: &repo }.execute(&alice(), de_b.id()).await, Err(Error::NotFound(_))));
+    assert!(matches!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), de_b.id()).await, Err(Error::NotFound(_))));
+    assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), de_b.id()).await, Err(Error::NotFound(_))));
+    let intact = repo.find("compte-b", de_b.id()).await.unwrap().unwrap();
+    assert!(!intact.done());
+}
+
+#[tokio::test] // @security — un identifiant impossible (octet NUL, démesuré) est introuvable, sans atteindre le port
+async fn impossible_ids_are_not_found() {
+    let repo = FakeRepo::new();
+    for id in ["a\u{0}b", "", &"x".repeat(65)] {
+        assert!(matches!(GetTodo { repo: &repo }.execute(&alice(), id).await, Err(Error::NotFound(_))));
+        assert!(matches!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), id).await, Err(Error::NotFound(_))));
+        assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), id).await, Err(Error::NotFound(_))));
+    }
 }

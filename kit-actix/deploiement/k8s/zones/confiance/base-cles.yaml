@@ -1,0 +1,18 @@
+# Coffre des clés de personnes, enveloppées par OpenBao : séparé de la base métier, autre zone.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: kit-pg-cles
+  namespace: kit-confiance
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16-minimal-trixie@sha256:43b844cdfa727f567d4a8f66a348da909acd0ba5f0b263fd6248578510c6c81a  # = versions.env
+  bootstrap:
+    initdb:
+      database: kit_actix_cles
+      owner: kit_actix_cles
+  storage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}

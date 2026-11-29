@@ -5,7 +5,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use sqlx::postgres::PgPool;
 use sqlx::FromRow;
 
-use crate::domain::{Clock, IdGenerator, RepoError, Todo, TodoRepository};
+use crate::domain::{Clock, IdGenerator, RepoError, TodoStocke, TodoStore};
 
 /// Adaptateur de persistance alternatif : ORM sea-orm (même port `TodoRepository`).
 pub mod orm;
@@ -17,12 +17,24 @@ pub mod migrations;
 pub mod chiffrement;
 /// Persistance des fiches de personne chiffrées (foyer#28).
 pub mod personne;
+/// Coffre de clés des personnes, base séparée (protection par personne).
+pub mod coffre;
+/// Comptes, jetons opaques, hachage Argon2id, aléa (foyer#32).
+pub mod identity;
+/// Authentification déléguée à un fournisseur OpenID Connect (Keycloak…), `TODO_IDENTITE=oidc`.
+pub mod oidc;
 
 /// Horloge réelle — horodatage ISO-8601 (UTC).
 pub struct RealClock;
 impl Clock for RealClock {
     fn now(&self) -> String {
         Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+    }
+    fn unix(&self) -> i64 {
+        Utc::now().timestamp()
+    }
+    fn dans(&self, secondes: i64) -> String {
+        (Utc::now() + chrono::Duration::seconds(secondes)).to_rfc3339_opts(SecondsFormat::Secs, true)
     }
 }
 
@@ -38,6 +50,7 @@ impl IdGenerator for UuidGenerator {
 #[derive(FromRow)]
 struct TodoRow {
     id: String,
+    owner_id: String,
     title: String,
     done: bool,
     created_at: DateTime<Utc>,
@@ -45,16 +58,16 @@ struct TodoRow {
 }
 
 impl TodoRow {
-    fn into_domain(self) -> Todo {
-        // Reconstruit l'entité ; les données en base respectent déjà l'invariant.
-        Todo::new(
-            self.id,
-            self.title,
-            self.done,
-            self.created_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-            self.updated_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-        )
-        .expect("ligne DB invalide")
+    /// Forme stockée : le libellé reste tel qu'en base (clair ou chiffré), le domaine le dévoile.
+    fn into_domain(self) -> TodoStocke {
+        TodoStocke {
+            id: self.id,
+            owner_id: self.owner_id,
+            title: self.title,
+            done: self.done,
+            created_at: self.created_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            updated_at: self.updated_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+        }
     }
 }
 
@@ -63,6 +76,7 @@ fn parse_ts(s: &str) -> DateTime<Utc> {
 }
 
 /// Adaptateur CQRS (SQL pur). Côté lecture et écriture séparés (méthodes `query_*` / `cmd_*`).
+/// Chaque requête porte `owner_id = $1` : le cloisonnement est dans le SQL, pas après coup.
 pub struct CqrsTodoRepository {
     pool: PgPool,
 }
@@ -73,66 +87,79 @@ impl CqrsTodoRepository {
     }
 
     // --- Côté LECTURE (queries) ---
-    async fn query_find(&self, id: &str) -> Result<Option<Todo>, RepoError> {
+    async fn query_find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
         let row = sqlx::query_as::<_, TodoRow>(
-            "SELECT id, title, done, created_at, updated_at FROM todos WHERE id = $1",
+            "SELECT id, owner_id, title, done, created_at, updated_at FROM todos WHERE owner_id = $1 AND id = $2",
         )
+        .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| RepoError(e.to_string()))?;
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(row.map(TodoRow::into_domain))
     }
 
-    async fn query_all(&self) -> Result<Vec<Todo>, RepoError> {
+    async fn query_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError> {
         let rows = sqlx::query_as::<_, TodoRow>(
-            "SELECT id, title, done, created_at, updated_at FROM todos ORDER BY created_at, id",
+            "SELECT id, owner_id, title, done, created_at, updated_at FROM todos WHERE owner_id = $1 ORDER BY created_at, id",
         )
+        .bind(owner_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| RepoError(e.to_string()))?;
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(rows.into_iter().map(TodoRow::into_domain).collect())
     }
 
     // --- Côté ÉCRITURE (commands) ---
-    async fn cmd_save(&self, todo: &Todo) -> Result<(), RepoError> {
+    // La mise à jour n'a lieu que si la ligne existante appartient au même propriétaire : un
+    // identifiant déjà pris par un autre compte n'est jamais réattribué ni modifié.
+    async fn cmd_save(&self, todo: &TodoStocke) -> Result<(), RepoError> {
         sqlx::query(
-            "INSERT INTO todos (id, title, done, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, done = EXCLUDED.done, updated_at = EXCLUDED.updated_at",
+            "INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, done = EXCLUDED.done, updated_at = EXCLUDED.updated_at
+             WHERE todos.owner_id = EXCLUDED.owner_id",
         )
-        .bind(todo.id())
-        .bind(todo.title())
-        .bind(todo.done())
-        .bind(parse_ts(todo.created_at()))
-        .bind(parse_ts(todo.updated_at()))
+        .bind(&todo.id)
+        .bind(&todo.owner_id)
+        .bind(&todo.title)
+        .bind(todo.done)
+        .bind(parse_ts(&todo.created_at))
+        .bind(parse_ts(&todo.updated_at))
         .execute(&self.pool)
         .await
-        .map_err(|e| RepoError(e.to_string()))?;
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(())
     }
 
-    async fn cmd_delete(&self, id: &str) -> Result<(), RepoError> {
-        sqlx::query("DELETE FROM todos WHERE id = $1")
+    async fn cmd_delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
+        sqlx::query("DELETE FROM todos WHERE owner_id = $1 AND id = $2")
+            .bind(owner_id)
             .bind(id)
             .execute(&self.pool)
             .await
-            .map_err(|e| RepoError(e.to_string()))?;
+            .map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(())
     }
 }
 
-impl TodoRepository for CqrsTodoRepository {
-    async fn find(&self, id: &str) -> Result<Option<Todo>, RepoError> {
-        self.query_find(id).await
+impl TodoStore for CqrsTodoRepository {
+    async fn owners(&self) -> Result<Vec<String>, RepoError> {
+        sqlx::query_scalar("SELECT DISTINCT owner_id FROM todos WHERE owner_id IS NOT NULL")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| RepoError::Panne(e.to_string()))
     }
-    async fn find_all(&self) -> Result<Vec<Todo>, RepoError> {
-        self.query_all().await
+    async fn find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
+        self.query_find(owner_id, id).await
     }
-    async fn save(&self, todo: &Todo) -> Result<(), RepoError> {
+    async fn find_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError> {
+        self.query_all(owner_id).await
+    }
+    async fn save(&self, todo: &TodoStocke) -> Result<(), RepoError> {
         self.cmd_save(todo).await
     }
-    async fn delete(&self, id: &str) -> Result<(), RepoError> {
-        self.cmd_delete(id).await
+    async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
+        self.cmd_delete(owner_id, id).await
     }
 }
 
@@ -163,6 +190,14 @@ pub fn database_url() -> Result<String, String> {
 pub async fn connect_pool() -> Result<PgPool, sqlx::Error> {
     let url = database_url().map_err(|m| sqlx::Error::Configuration(m.into()))?;
     PgPool::connect(&url).await
+}
+
+/// Pool ouvert **à la demande** : le serveur démarre même si la base ne répond pas encore (elle
+/// redémarre, l'hébergeur la remet en service), répond 503 à la sonde de santé et une erreur
+/// générique aux requêtes, puis reprend seul. Une requête n'attend jamais plus de 5 s une connexion.
+pub fn connect_pool_lazy() -> Result<PgPool, sqlx::Error> {
+    let url = database_url().map_err(|m| sqlx::Error::Configuration(m.into()))?;
+    sqlx::postgres::PgPoolOptions::new().acquire_timeout(std::time::Duration::from_secs(5)).connect_lazy(&url)
 }
 
 /// Choix de l'adaptateur de persistance du serveur, par `TODO_PERSISTENCE` (`cqrs` par défaut,
@@ -204,29 +239,35 @@ pub enum RepoChoisi {
     Orm(orm::OrmTodoRepository),
 }
 
-impl TodoRepository for RepoChoisi {
-    async fn find(&self, id: &str) -> Result<Option<Todo>, RepoError> {
+impl TodoStore for RepoChoisi {
+    async fn owners(&self) -> Result<Vec<String>, RepoError> {
         match self {
-            Self::Cqrs(r) => r.find(id).await,
-            Self::Orm(r) => r.find(id).await,
+            Self::Cqrs(r) => r.owners().await,
+            Self::Orm(r) => r.owners().await,
         }
     }
-    async fn find_all(&self) -> Result<Vec<Todo>, RepoError> {
+    async fn find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
         match self {
-            Self::Cqrs(r) => r.find_all().await,
-            Self::Orm(r) => r.find_all().await,
+            Self::Cqrs(r) => r.find(owner_id, id).await,
+            Self::Orm(r) => r.find(owner_id, id).await,
         }
     }
-    async fn save(&self, todo: &Todo) -> Result<(), RepoError> {
+    async fn find_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError> {
+        match self {
+            Self::Cqrs(r) => r.find_all(owner_id).await,
+            Self::Orm(r) => r.find_all(owner_id).await,
+        }
+    }
+    async fn save(&self, todo: &TodoStocke) -> Result<(), RepoError> {
         match self {
             Self::Cqrs(r) => r.save(todo).await,
             Self::Orm(r) => r.save(todo).await,
         }
     }
-    async fn delete(&self, id: &str) -> Result<(), RepoError> {
+    async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
         match self {
-            Self::Cqrs(r) => r.delete(id).await,
-            Self::Orm(r) => r.delete(id).await,
+            Self::Cqrs(r) => r.delete(owner_id, id).await,
+            Self::Orm(r) => r.delete(owner_id, id).await,
         }
     }
 }

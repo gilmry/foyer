@@ -1,0 +1,42 @@
+# Migration des deux bases (métier, puis coffre de clés) avant tout démarrage. Un Job est
+# immuable : on le supprime avant de réappliquer une nouvelle version.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kit-actix-migration
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kit-actix-migration
+        kit.foyer/acces-donnees: "oui"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          image: kit-actix:k8s
+          imagePullPolicy: IfNotPresent
+          command: ["/app/migrate", "up"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - configMapRef: {name: kit-actix-config}
+            - secretRef: {name: kit-openbao-acces}
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: kit-pg-app, key: uri}}
+            - name: CLES_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: kit-cles-acces, key: uri}}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}

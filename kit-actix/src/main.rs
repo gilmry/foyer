@@ -7,12 +7,23 @@
 //! - `TODO_PERSISTENCE` — `cqrs` (défaut) ou `orm` ;
 //! - `PUBLIC_DIR` — dossier du front statique, `./public` par défaut ;
 //! - `TODO_MIGRER=1` — applique les migrations manquantes avant d'écouter (posé par le lanceur au
-//!   seul démarrage qui suit un déploiement).
+//!   seul démarrage qui suit un déploiement) ;
+//! - `TODO_IDENTITE` — `interne` (défaut : mot de passe) ou `oidc` (délégué : `OIDC_ISSUER`,
+//!   `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_URL_INTERNE`) ;
+//! - `TODO_REGISTRATION` — `closed` (défaut) ou `open` : inscription par la route, en mode interne ;
+//! - `TODO_PROTECTION` — `clair` (défaut, anciens standards) ou `par-personne` (nouveaux : une clé
+//!   par personne tenue par OpenBao, `CHIFFREMENT=openbao|openbao-cache`, coffre `CLES_DATABASE_URL`) ;
+//! - `TODO_ENV=development` — cookies sans `Secure` ni préfixe `__Host-`, pour le seul http local.
 use std::sync::Arc;
 
 use actix_web::{web, App, HttpServer};
 use todo::adapter::chiffrement::{ChiffreurChoisi, Compteurs};
-use todo::adapter::{connect_pool, migrations, Persistance};
+use todo::adapter::coffre::{self, ProtectionMontee};
+use todo::adapter::identity::Argon2Hasher;
+use todo::adapter::oidc::{OidcClient, OidcConfig};
+use todo::adapter::{connect_pool, connect_pool_lazy, migrations, Persistance};
+use todo::domain::identity::IdentityMode;
+use todo::http::auth::IdentityConfig;
 use todo::http::mesure::{self, Mesure};
 use todo::http::{configure, en_tetes_securite, AppState};
 
@@ -25,15 +36,31 @@ fn refus(message: impl std::fmt::Display) -> ! {
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    let pool = connect_pool().await.unwrap_or_else(|e| refus(e));
-    if std::env::var("TODO_MIGRER").as_deref() == Ok("1") {
+    // Migrer exige la base tout de suite ; sinon, connexion à la demande (le serveur démarre et
+    // répond 503 tant que la base est injoignable).
+    let migrer = std::env::var("TODO_MIGRER").as_deref() == Ok("1");
+    let pool = if migrer { connect_pool().await } else { connect_pool_lazy() }.unwrap_or_else(|e| refus(e));
+    if migrer {
         match migrations::up(&pool).await {
             Ok(n) => eprintln!("migrations : {n} appliquée(s)"),
             Err(e) => refus(format!("migrations : {e}")),
         }
     }
     let persistance = Persistance::depuis_env(&pool).unwrap_or_else(|e| refus(e));
+    let identity = IdentityConfig::from_env().unwrap_or_else(|e| refus(e));
+    let oidc = match identity.mode {
+        IdentityMode::Internal => None,
+        IdentityMode::Delegated => Some(
+            OidcConfig::from_env().and_then(OidcClient::new).unwrap_or_else(|e| refus(format!("identité déléguée : {e}"))),
+        ),
+    };
     let compteurs = Arc::new(Compteurs::default());
+    let protection = ProtectionMontee::depuis_env(compteurs.clone()).unwrap_or_else(|e| refus(format!("protection : {e}")));
+    if let (true, Some(cles)) = (migrer, protection.pool()) {
+        if let Err(e) = coffre::MIGRATOR.run(cles).await {
+            refus(format!("migrations du coffre de clés : {e}"));
+        }
+    }
     let mesure = ChiffreurChoisi::depuis_env(compteurs.clone())
         .unwrap_or_else(|e| refus(format!("configuration du chiffrement : {e}")))
         .map(|chiffreur| Arc::new(Mesure { chiffreur, compteurs }));
@@ -43,8 +70,15 @@ async fn main() -> std::io::Result<()> {
         Err(_) => 8080,
     };
     let public = std::env::var("PUBLIC_DIR").unwrap_or_else(|_| "./public".into());
-    eprintln!("écoute sur {host} port {port}, persistance {}", persistance.nom());
-    let state = AppState { pool, persistance, mesure };
+    eprintln!(
+        "écoute sur {host} port {port}, persistance {}, protection {}, identité {}, inscription {}",
+        persistance.nom(),
+        protection.niveau.as_str(),
+        identity.mode.as_str(),
+        if identity.registration_open { "ouverte" } else { "fermée" }
+    );
+    let hasher = Argon2Hasher::new();
+    let state = AppState { pool, persistance, mesure, identity, hasher, oidc, protection: Arc::new(protection) };
 
     HttpServer::new(move || {
         let avec_mesure = state.mesure.is_some();

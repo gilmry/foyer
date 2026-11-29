@@ -1,0 +1,8 @@
+# Zone « production » : l'application et sa base métier. Rien n'entre ni ne sort sans règle.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - plafonds.yaml
+  - reseau.yaml
+  - base-metier.yaml

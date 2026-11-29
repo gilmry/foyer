@@ -1,0 +1,18 @@
+# Base métier : todos et comptes, chiffrés. Volée seule, elle ne dit rien (ADR-002).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: kit-pg
+  namespace: kit-production
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16-minimal-trixie@sha256:43b844cdfa727f567d4a8f66a348da909acd0ba5f0b263fd6248578510c6c81a  # = versions.env
+  bootstrap:
+    initdb:
+      database: kit_actix_app
+      owner: kit_actix_app
+  storage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}

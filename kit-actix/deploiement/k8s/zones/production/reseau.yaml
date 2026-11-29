@@ -1,0 +1,73 @@
+# Refus par défaut, puis les seuls flux nécessaires :
+#   Traefik → application (8080) ; application et migration → base métier (5432) et coffre
+#   (zone confiance) ; base ← opérateur CNPG ; DNS et API Kubernetes pour qui en a besoin.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: refus-par-defaut, namespace: kit-production}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: application, namespace: kit-production}
+spec:
+  podSelector:
+    matchLabels: {kit.foyer/acces-donnees: "oui"}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: traefik}
+      ports: [{port: 8080, protocol: TCP}]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {cnpg.io/cluster: kit-pg}
+      ports: [{port: 5432, protocol: TCP}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kit-confiance}
+          podSelector:
+            matchLabels: {cnpg.io/cluster: kit-pg-cles}
+      ports: [{port: 5432, protocol: TCP}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kit-confiance}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: openbao}
+      ports: [{port: 8200, protocol: TCP}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: base-metier, namespace: kit-production}
+spec:
+  podSelector:
+    matchLabels: {cnpg.io/cluster: kit-pg}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {kit.foyer/acces-donnees: "oui"}
+      ports: [{port: 5432, protocol: TCP}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: cnpg-system}
+      ports: [{port: 8000, protocol: TCP}, {port: 5432, protocol: TCP}]
+  egress:
+    # Le gestionnaire d'instance CNPG parle à l'API Kubernetes.
+    - ports: [{port: 6443, protocol: TCP}, {port: 443, protocol: TCP}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]

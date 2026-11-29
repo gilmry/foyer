@@ -51,6 +51,7 @@ echo "2/4 Envoi vers $HOTE:$DOSSIER"
 # Chaque fichier arrive sous un autre nom, puis remplace l'ancien d'un coup (renommage atomique).
 "${SCP[@]}" "$ICI/dist/server" "$HOTE:$DOSSIER/server.nouveau"
 "${SCP[@]}" "$ICI/dist/migrate" "$HOTE:$DOSSIER/migrate.nouveau"
+"${SCP[@]}" "$ICI/dist/accounts" "$HOTE:$DOSSIER/accounts.nouveau"
 "${SCP[@]}" "$ICI/lancer.sh" "$HOTE:$DOSSIER/lancer.sh.nouveau"
 tar -C "$ICI/dist" -czf - public | "${SSH[@]}" -- "$HOTE" \
   "rm -rf '$DOSSIER/public.nouveau' && mkdir '$DOSSIER/public.nouveau' && tar -C '$DOSSIER/public.nouveau' --strip-components=1 -xzf -"
@@ -60,8 +61,8 @@ echo "3/4 Configuration de l'instance (.env créé au premier passage, jamais r�
 set -eu
 umask 077
 cd "$DOSSIER"
-chmod 700 server.nouveau migrate.nouveau lancer.sh.nouveau
-manque="$(ldd server.nouveau migrate.nouveau 2>&1 | grep 'not found' || true)"
+chmod 700 server.nouveau migrate.nouveau accounts.nouveau lancer.sh.nouveau
+manque="$(ldd server.nouveau migrate.nouveau accounts.nouveau 2>&1 | grep 'not found' || true)"
 [ -z "$manque" ] || { echo "bibliothèque manquante sur le serveur :"; echo "$manque"; exit 1; }
 if [ ! -f .env ]; then
   [ -s .pgpass.gen ] || { echo ".pgpass.gen absent de $DOSSIER : créer d'abord la base et son utilisateur (voir le guide)"; exit 1; }
@@ -73,6 +74,9 @@ if [ ! -f .env ]; then
     # le serveur : il ne passe ni par un argument de commande, ni par une sortie.
     echo "DATABASE_URL=postgres://${COMPTE}_${INSTANCE}:${motdepasse}@${DB_HOTE}:${DB_PORT}/${COMPTE}_${INSTANCE}"
     echo "TODO_PERSISTENCE=cqrs"
+    # Identité interne, inscription fermée : les comptes se créent par `./accounts create`.
+    echo "TODO_IDENTITE=interne"
+    echo "TODO_REGISTRATION=closed"
     echo "PUBLIC_DIR=$DOSSIER/public"
   } > .env.nouveau
   mv -f .env.nouveau .env
@@ -90,6 +94,8 @@ touch .migrer
 [ -f lancer.sh ] && cp -p lancer.sh lancer.sh.precedent
 mv -f server.nouveau server
 mv -f migrate.nouveau migrate
+# Commande d'opérateur, hors retour arrière : elle passe par les mêmes cas d'usage que l'API.
+mv -f accounts.nouveau accounts
 mv -f lancer.sh.nouveau lancer.sh
 rm -rf public.precedent
 [ -d public ] && mv public public.precedent
@@ -102,10 +108,10 @@ DISTANT
 echo "4/4 Redémarrage du site : les migrations se jouent à ce démarrage (témoin .migrer)"
 if hebergeur_redemarrer; then redemarre=1; else redemarre=0; fi
 if [ "$redemarre" = 1 ]; then
-  hebergeur_attendre "$ADRESSE/api/todos" \
-    || { echo "échec : $ADRESSE/api/todos ne répond pas après le redémarrage (lire le journal du site)"; exit 1; }
+  hebergeur_attendre "$ADRESSE/api/health" \
+    || { echo "échec : $ADRESSE/api/health ne répond pas après le redémarrage (lire le journal du site)"; exit 1; }
   "${SSH[@]}" -- "$HOTE" "[ ! -f '$DOSSIER/.migrer' ]" || { echo "échec : le témoin .migrer est encore là, le site n'a pas redémarré"; exit 1; }
-  echo "  site redémarré, migrations à jour, $ADRESSE/api/todos répond"
+  echo "  site redémarré, migrations à jour, $ADRESSE/api/health répond"
 else
   echo "  ni KIT_REDEMARRAGE, ni jeton d'API : redémarrer le site depuis l'administration de l'hébergeur"
 fi

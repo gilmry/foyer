@@ -1,0 +1,160 @@
+# Atelier de vibe coding du kit-actix : on parle à l'agent, l'application change sous ses yeux.
+#
+#   back       cargo watch : le serveur actix se recompile et redémarre à chaque sauvegarde
+#   front      Astro + Svelte en dev (HMR), mobile first ; /api relayé vers le back
+#   agent      Claude Code (ou OpenCode) dans un terminal web (ttyd)
+#   journaux   Dozzle, derrière un proxy de socket Docker en LECTURE SEULE
+#   pilotage   la page qui réunit terminal, application et journaux (iframes)
+#
+# Mêmes standards que la production : identité interne, protection par personne (une clé par
+# personne, coffre de clés dans une base séparée), migrations jouées au démarrage. Seule
+# différence assumée : CHIFFREMENT=local (clé maîtresse en mémoire du processus), admis
+# uniquement avec TODO_ENV=development. Pour OpenBao, voir harness/e2e-coffre-serveur.sh.
+#
+# Lancement (depuis kit-actix/) : bash atelier/lancer.sh   — ou à la main :
+#   sops exec-env atelier/secrets.sops.env 'docker compose -f atelier/compose.yml up --build'
+# Tous les ports sont liés à 127.0.0.1 : un accès distant passe par un reverse proxy HTTPS avec
+# une vraie authentification, jamais par une ouverture directe.
+name: atelier-kit-actix
+
+x-durci: &durci
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  base:
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    environment:
+      POSTGRES_PASSWORD: atelier
+    volumes:
+      - ./base/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - base:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    networks: [donnees]
+
+  back:
+    <<: *durci
+    build: {context: images, dockerfile: back.Dockerfile}
+    image: atelier-kit-actix-back:local
+    # -w : ne surveiller que ce qui compile (pas public/ ni le front, servis à part).
+    command: >-
+      cargo watch -w src -w database/migrations -w Cargo.toml -w build.rs
+      -x "run --bin server"
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+      - cargo:/cache/cargo
+      - cible:/cache/cible
+    environment:
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "8080"
+      DATABASE_URL: postgres://kit_actix_app:kit_actix_app@base:5432/kit_actix_app
+      CLES_DATABASE_URL: postgres://kit_actix_cles:kit_actix_cles@base:5432/kit_actix_cles
+      TODO_MIGRER: "1"
+      TODO_PERSISTENCE: cqrs
+      TODO_PROTECTION: par-personne
+      CHIFFREMENT: local
+      TODO_ENV: development
+      TODO_REGISTRATION: open
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+    depends_on:
+      base: {condition: service_healthy}
+    networks: [donnees, application]
+
+  front:
+    <<: *durci
+    image: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+    user: "1000:1000"
+    working_dir: /workspace/frontend-site
+    command: sh -c "npm ci --no-audit --no-fund && npx astro dev --host 0.0.0.0 --port 4321"
+    volumes:
+      - ..:/workspace
+      - front_modules:/workspace/frontend-site/node_modules
+    environment:
+      HOME: /tmp
+      ATELIER_API: http://back:8080
+      CHOKIDAR_USEPOLLING: "true"   # sauvegardes faites depuis un autre conteneur ou depuis WSL
+    ports:
+      - "127.0.0.1:${ATELIER_PORT_APP:-4321}:4321"
+    networks: [application]
+
+  agent:
+    <<: *durci
+    build: {context: images, dockerfile: agent.Dockerfile}
+    image: atelier-kit-actix-agent:local
+    volumes:
+      - ..:/workspace        # le kit seulement : ni socket Docker, ni clés, ni $HOME de l'hôte
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN:   # injecté par « sops exec-env », jamais écrit sur disque
+      TTYD_USER: ${TTYD_USER:?TTYD_USER manquant (secrets.sops.env)}
+      TTYD_PASS: ${TTYD_PASS:?TTYD_PASS manquant (secrets.sops.env)}
+      AGENT_HARNAIS: ${AGENT_HARNAIS:-claude}
+    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres.
+    networks: [pilotage, sortie]
+
+  socket:
+    # Seul conteneur à voir le socket Docker : lecture des conteneurs et de leurs journaux,
+    # toute écriture (POST, DELETE, exec) refusée.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
+    read_only: true
+    tmpfs: [/run, /tmp]
+    environment:
+      CONTAINERS: "1"
+      EVENTS: "1"
+      INFO: "1"
+      PING: "1"
+      VERSION: "1"
+      POST: "0"
+      EXEC: "0"
+      IMAGES: "0"
+      NETWORKS: "0"
+      VOLUMES: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [journaux]
+
+  journaux:
+    <<: *durci
+    image: amir20/dozzle:v11.5.0@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
+    environment:
+      DOCKER_HOST: tcp://socket:2375
+      DOZZLE_BASE: /journaux
+      DOZZLE_FILTER: label=com.docker.compose.project=atelier-kit-actix
+      DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+    depends_on: [socket]
+    networks: [journaux, pilotage]
+
+  pilotage:
+    <<: *durci
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./pilotage/index.html:/usr/share/nginx/html/index.html:ro
+      - ./pilotage/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    environment:
+      ATELIER_PORT_APP: ${ATELIER_PORT_APP:-4321}
+    ports:
+      - "127.0.0.1:${ATELIER_PORT:-3000}:8080"
+    depends_on: [agent, journaux]
+    # Un port publié exige un réseau non interne : « entree » ne sert qu'à cela.
+    networks: [pilotage, entree]
+
+networks:
+  donnees: {internal: true}
+  application: {}
+  pilotage: {internal: true}
+  journaux: {internal: true}
+  sortie: {}
+  entree: {}
+
+volumes:
+  base:
+  cargo:
+  cible:
+  front_modules:
