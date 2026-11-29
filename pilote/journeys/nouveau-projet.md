@@ -70,6 +70,19 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
   vivante s'enrichit du même parcours de référence.
 - **Sortie** : incréments prêts, gates verts, preuve de valeur à jour.
 
+## Phase U — Retouche UX (facultative, quand l'écran gêne)
+- **Déclencheur** : un utilisateur réel revoit l'écran et bute (« je n'y arrive pas », pas « c'est
+  faux »), ou une doléance d'ergonomie routée par [`../signaux.md`](../signaux.md). Aucun
+  déclencheur : la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md), dans le mode atelier du kit.
+- **Faire** : retoucher l'îlot (composants, styles, libellés, enchaînement des écrans), gates
+  structurels rejoués à chaque sauvegarde. Si la retouche touche le contrat ou le domaine :
+  **arrêt**, demande de changement de domaine au backlog, retour à la conception.
+- **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
+  demandes de changement de domaine au backlog.
+
 ## Phase L — Livrer (quand tout est vert, sans qu'on le demande)
 - **Déclencheur** : **tous les gates bloquants verts sur le head**, gate `deploiement` compris
   ([`../gates/README.md`](../gates/README.md)). Le pilote n'attend pas qu'on lui demande de livrer.

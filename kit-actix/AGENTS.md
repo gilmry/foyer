@@ -160,12 +160,18 @@ trois** (le gate `deploiement` le vérifie).
 - Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
   (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
 
-## Dans l'atelier (vibe coding)
+## Dans l'atelier (retouche UX)
 
 `bash atelier/lancer.sh` monte l'atelier : l'agent dans un terminal web, l'îlot servi par Vite en
 rechargement à chaud, le back recompilé par `cargo watch`, les journaux, et une page de pilotage
-sur `127.0.0.1:3000` qui montre l'application au format mobile. On y développe **directement dans
-l'architecture du kit** : la loi des couches ci-dessus vaut dès le premier fichier.
+sur `127.0.0.1:3000` qui montre l'application au format mobile. On y **retouche l'UX** d'un écran
+qui a émergé du domaine (`../skills/retouche-ux.md`).
+
+- **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
+  écrans). Si la retouche demande de toucher `openapi/`, `src/domain/`, `src/application/` ou
+  `database/migrations/`, **ne le fais pas** : écris une demande de changement de domaine (la
+  phrase de l'utilisateur, l'écran, le changement de contrat pressenti, ce que l'îlot a déjà
+  essayé) dans `docs/demandes-domaine/`, et arrête-toi. Elle repart en conception.
 
 - **Voyant d'architecture** : le service `garde` rejoue `bash harness/verify.sh` et
   `bash harness/architecture.sh` à chaque sauvegarde et écrit leur verdict dans

@@ -145,7 +145,7 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   decommissionnement.md      fin de vie : restituer, archiver sous clé distincte, prouver, détruire
   correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
   support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
-  prototypage-atelier.md     agent + hot reload front/back, hexagonale imposée dès le premier fichier
+  retouche-ux.md             retoucher l'UX à la fin, dans l'îlot ; changer le domaine = arbitrage
   agents-workflows.md        agents dans le produit : adaptateur par les ports, MCP cloisonné par personne, gate agents sur modèle simulé (ADR-agents-workflows.md)
   deploiement-heberge-infogere.md  serveur que l'on n'administre pas : sonde jetable, login sans privilège, reprise prouvée
   abaque-cout-capacite.md    estimation prospective TCO + ROI + empreinte mémoire
@@ -164,7 +164,7 @@ tools/gates/               Le COMMENT exécutable, en regard du pourquoi de skil
   github/ gitlab/            templates CI par stack (8 stacks) — des exemples, pas un livrable
   workstation/               gates de poste (pre-commit) : seuls les secrets bloquent
 
-tools/atelier/             Le COMMENT de skills/prototypage-atelier.md (exemples .example)
+tools/atelier/             Exemples .example de l'atelier (le mode atelier vit dans chaque kit)
                              Compose durci, image d'agent, règles hexagonales, secrets SOPS
 
 personas/                  PHASES 2-4 · qui tient le cercle

@@ -101,7 +101,7 @@ This is a methodology repository for the Foyer framework. Key directories:
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
   experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,
-  support-trois-lignes, prototypage-atelier, agents-workflows: agents inside the product, the agent
+  support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent
   as an adapter, MCP as the exposed contract, one native library per kit, an `agents` gate on a
   simulated model; decision in `skills/ADR-agents-workflows.md`)
 - `Gouvernance-emboitee.md` - TOGAF, Essential SAFe, Scrum/Nexus and ITIL nested; every persona

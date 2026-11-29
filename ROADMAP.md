@@ -9,15 +9,16 @@ commit. Une case n'avance que **sur preuve** : un gate qui passe, ou une preuve 
 « Écrit » n'est pas « prouvé ». Chaque issue ouverte porte une étiquette `capacité:<slug>` et un
 jalon d'horizon ; une issue sans capacité est à rattacher ou à fermer.
 
-## Priorité du PO : l'atelier et le cockpit d'abord
+## Priorité du PO : la retouche UX et le cockpit d'abord
 
 Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
 
-1. **L'atelier de vibe coding de kit-actix** (C11) : on vibe code **directement dans
-   l'architecture du kit**, objectivée par un voyant qui rejoue le gate structurel à chaque
-   sauvegarde (#73, gate `atelier` #62), puis le réseau sortant de l'agent borné (#74).
-2. **La décision de méthode** : l'atelier est un mode de chaque kit, pas un squelette jetable à
-   rétrofiter ; ADR, skill et decks alignés (#77).
+1. **La retouche UX dans kit-actix** (C11) : l'UI émerge du domaine, l'atelier du kit la retouche
+   dans le périmètre de l'îlot, gardé par trois verrous (voyant, fin de tour et commit refusés en
+   rouge) ; un changement de contrat ou de domaine est arbitré (#73, gate `atelier` #62), puis le
+   réseau sortant de l'agent borné (#74).
+2. **La décision de méthode** : pas de vibe coding en amont ; la retouche UX vient à la fin, une
+   exploration entre par le rétrofit ; ADR, skill et decks alignés (#77).
 3. **Le même atelier dans kit-fastapi** (#75), puis **kit-php** (#76).
 4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
    (#78, ADR-005 de kit-actix).
@@ -54,7 +55,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
 | C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
-| C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | **priorité** |
+| C11 | Retoucher l'UX | ✍️ | 🟡 | ⬜ | ⬜ | — | **priorité** |
 | C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | **priorité**, H1 |
 | C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
@@ -227,10 +228,12 @@ kit-actix).
 - **H1** : la première autoévaluation CyFun d'un produit en service.
 - **H3** : le palier régulé, s'il est déclenché par un client qui l'exige.
 
-### C11 · Prototyper
+### C11 · Retoucher l'UX
 
-`skills/prototypage-atelier.md`, `tools/atelier/` : un agent dans un terminal web, le hot reload
-du front et du back, l'hexagonale imposée dès le premier fichier.
+`skills/retouche-ux.md` (décision `skills/ADR-retouche-ux.md`) : quand l'UI qui émerge du domaine
+gêne l'utilisateur, l'atelier du kit la retouche dans le périmètre de l'îlot ; un changement de
+contrat ou de domaine est arbitré et repart en conception. Pas de vibe coding en amont : une
+exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau` et `release`.
 
 - **État** :
   - kit-actix : l'atelier n'avait jamais démarré (front vers un dossier absent, lanceur absent,
@@ -249,6 +252,10 @@ du front et du back, l'hexagonale imposée dès le premier fichier.
     résorber (composition hors de `http/`).
   - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate), le réseau sortant borné
     (#74).
+  - Méthode écrite le 2026-11-29 : skill `retouche-ux`, ADR, phase U, routage de la doléance
+    d'ergonomie dans `pilote/signaux.md` (#77). Reste : le périmètre dans l'atelier (état
+    « arbitrage » du voyant, hooks qui refusent un changement de contrat ou de domaine, #73), les
+    decks pour les associés.
   - kit-fastapi et kit-php : pas d'atelier (#75, #76).
 - **Priorité** : #73, #62, #74, #77, puis #75 et #76.
 

@@ -1,6 +1,6 @@
-# Atelier de prototypage — le comment exécutable
+# Atelier — exemples historiques (le mode atelier vit dans chaque kit)
 
-*En regard du pourquoi de `../../skills/prototypage-atelier.md`. Comme `../gates/`, ces fichiers sont des **exemples suffixés `.example`** : ils ne s'exécutent jamais sur ce dépôt, on les réinstancie dans un workspace de prototypage.*
+*En regard du pourquoi de `../../skills/retouche-ux.md`. Le mode atelier vit désormais dans chaque kit (`kit-actix/atelier/` d'abord) ; ces exemples restent pour mémoire. Comme `../gates/`, ces fichiers sont des **exemples suffixés `.example`** : ils ne s'exécutent jamais sur ce dépôt, on les réinstancie dans un workspace de prototypage.*
 
 | Fichier | Rôle |
 |---|---|

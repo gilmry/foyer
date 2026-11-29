@@ -41,6 +41,19 @@
 - **Sortie** : release prête, gates verts, preuve de valeur à jour, un commit par étape
   (`release(<périmètre>): <étape>`).
 
+## Phase U — Retouche UX (facultative, quand l'écran gêne)
+- **Déclencheur** : un utilisateur réel revoit l'écran et bute (« je n'y arrive pas », pas « c'est
+  faux »), ou une doléance d'ergonomie routée par [`../signaux.md`](../signaux.md). Aucun
+  déclencheur : la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md), dans le mode atelier du kit.
+- **Faire** : retoucher l'îlot (composants, styles, libellés, enchaînement des écrans), gates
+  structurels rejoués à chaque sauvegarde. Si la retouche touche le contrat ou le domaine :
+  **arrêt**, demande de changement de domaine au backlog, retour à la conception.
+- **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
+  demandes de changement de domaine au backlog.
+
 ## Phase D — Clôture
 - **Rôle** : [`../roles/verrouillage-convergence.md`](../roles/verrouillage-convergence.md)
 - **Faire** : CI verte bloquante, tag de release, registre à jour (backlog soldé, ADR des

@@ -75,7 +75,7 @@ Le cercle se spécialise selon **deux axes orthogonaux** — à ne pas mélanger
 - **Fiabilité** (`skills/fiabilite-sre.md`) — outil : le budget d'erreur mesuré contre un objectif de service écrit à l'avance.
 - **Correctif de sécurité** (`skills/correctif-securite.md`) — outil : le plan de gestion des vulnérabilités tranche l'urgence, les gates et le smoke prouvent le correctif.
 - **Support à trois lignes** (`skills/support-trois-lignes.md`) — outil : la ligne de résolution ; une demande résolue trop haut est un trou de documentation ou de test.
-- **Atelier de prototypage** (`skills/prototypage-atelier.md`) — outil : l'utilisateur réel devant un prototype, dont la forme hexagonale est imposée dès le premier fichier.
+- **Retouche UX** (`skills/retouche-ux.md`) — outils : l'utilisateur réel devant l'écran qui a émergé du domaine, et les gates du kit rejoués à chaque sauvegarde ; un changement de domaine est arbitré.
 
 ### Personas — un grain par échelle *(à écrire)*
 

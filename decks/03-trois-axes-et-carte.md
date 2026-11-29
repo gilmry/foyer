@@ -36,7 +36,7 @@ Tous héritent d'**une seule primitive** : la boucle de rétroaction (`Boucle-de
 - **L'exploitation** : fiabilité SRE, correctif de sécurité, support à trois lignes, déploiement progressif.
 - **Le cycle de vie** : export des données, décommissionnement.
 - **La décision** : arbitrage hybride, abaque coût-capacité, conformité, enforcement.
-- **Le chemin** : bootstrap, rétrofit, contrat d'API, documentation vivante, hébergement infogéré, atelier de prototypage.
+- **Le chemin** : bootstrap, rétrofit, contrat d'API, documentation vivante, hébergement infogéré, retouche UX.
 
 `tools/gates/` porte le **comment exécutable** : des gabarits de CI par stack, à réinstancier dans le projet.
 

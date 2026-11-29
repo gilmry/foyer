@@ -94,6 +94,7 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `personas/mainteneur-securite.md` | `exploitation`, phase E1bis | aucun rôle : `foyer-persona` |
 | `personas/dpo.md` | `export`, X0 à X3 ; `decommissionnement`, D0 à D5 | aucun rôle : `foyer-persona` |
 | `personas/juriste-contrats.md` | `export`, X0 (réversibilité) ; `decommissionnement`, D0 et D2 | aucun rôle : `foyer-persona` |
+| `personas/chercheur-ux.md` | `nouveau` et `release`, phase U (retouche UX, facultative) | `roles/frontend-ilots.md` |
 | `personas/support-engineer.md` | `exploitation`, phase E2 | aucun rôle : le parcours cite la persona directement (`foyer-persona`) |
 | `personas/csi-engineer.md` | `exploitation`, phase E3 | aucun rôle : idem |
 | `personas/estimateur-capacite-cout.md` | `exploitation`, phase E3 | aucun rôle : idem |
@@ -123,6 +124,7 @@ désignent des rôles (`diagnostic`, `harnais`, `extracteur-couche`, `frontend-i
 | `skills/contrat-api.md` | `rétrofit`, étape 2.4 ; `release`, phase A (3) | `extracteur-couche`, `frontend-ilots` |
 | `skills/convergence-iac.md` | `exploitation`, E1 (serveur que l'on administre) | aucun rôle |
 | `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C | `extracteur-couche` |
+| `skills/retouche-ux.md` | `nouveau` et `release`, phase U | `frontend-ilots` |
 | `skills/deploiement-heberge-infogere.md` | `nouveau` et `release`, phase L ; `exploitation`, E1 infogéré | `deployeur-heberge` |
 | `skills/deploiement-progressif.md` | `exploitation`, E1ter ; phase L sur Kubernetes | `deployeur-heberge` (infogéré), sinon aucun rôle |
 | `skills/export-donnees.md` | `export`, X0 à X3 | aucun rôle |
