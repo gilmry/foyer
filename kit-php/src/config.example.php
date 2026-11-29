@@ -26,7 +26,8 @@ return [
         'password' => '',
         'charset' => 'utf8mb4',
     ],
-    // Secret du noyau Symfony : `openssl rand -hex 32`, tiré sur le serveur. Jamais de valeur ici.
+    // Secret de l'instance (noyau Symfony, clé des empreintes de jetons) : `openssl rand -hex 32`,
+    // tiré sur le serveur. Le changer révoque tous les jetons porteurs. Jamais de valeur ici.
     'secret' => '',
     // Adresse publique du site, par exemple https://<adresse>. Vide en local.
     'public_url' => '',

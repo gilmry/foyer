@@ -41,7 +41,8 @@ final class Config
                 'password' => '',
                 'charset' => 'utf8mb4',
             ],
-            // Secret du noyau Symfony : aucun défaut. Sans lui, l'adaptateur de référence refuse de démarrer.
+            // Secret de l'instance : noyau Symfony et clé des empreintes de jetons (TokenFingerprint). Aucun
+            // défaut. Sans lui (32 caractères au moins), aucun des deux adaptateurs ne sert l'API.
             'secret' => '',
             // Adresse publique (https://…) : fixe l'origine admise (CSRF), le drapeau Secure du
             // cookie de session et l'émission de HSTS. Vide = harnais local.

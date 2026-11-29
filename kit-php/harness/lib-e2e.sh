@@ -203,7 +203,7 @@ e2e_fuites() {
   local root="$1"; shift
   local secret dump="$E2E_TMP/dump"
   kit_php php harness/dump-auth.php > "$dump"
-  verifier "tables accounts et access_tokens : hachages seulement (bcrypt/argon2, SHA-256)" grep -qx 'HORS_FORMAT=0' "$dump"
+  verifier "tables accounts et access_tokens : hachages seulement (bcrypt/argon2, HMAC-SHA-256)" grep -qx 'HORS_FORMAT=0' "$dump"
   docker logs todo-web > "$E2E_TMP/serveur.log" 2>&1 || true
   for secret in "$@"; do
     [ -n "$secret" ] || continue

@@ -77,7 +77,9 @@ d'environnement** (`TODO_HTTP`, `TODO_PERSISTENCE`, `DB_*`, `KIT_SECRET`, `KIT_P
 `KIT_SESSION_MAX`), prioritaires. Sur un hébergeur, le fichier
 fait foi ; le harnais passe par les variables.
 
-- `secret` : secret du noyau Symfony, 32 caractères au moins. **Aucun défaut, aucun littéral** (gate G1) ; tiré au hasard
+- `secret` : secret de l'instance, 32 caractères au moins : secret du noyau Symfony et, dérivée par HKDF, clé
+  HMAC des empreintes de jetons porteurs (ADR-001, amendé). **Exigé par les deux adaptateurs HTTP** ; le changer
+  révoque tous les jetons. **Aucun défaut, aucun littéral** (gate G1) ; tiré au hasard
   par le harnais (`var/harness/kit.env`) et par `deployer.sh` sur le serveur.
 - `public_url` : fixe l'origine admise (CSRF), le drapeau `Secure` et HSTS, sans regarder la requête.
 - `registration` : `open` | `closed` (défaut `closed`).

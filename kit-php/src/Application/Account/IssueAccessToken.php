@@ -22,6 +22,7 @@ final class IssueAccessToken
         private readonly AccessTokenRepository $tokens,
         private readonly TokenGenerator $generator,
         private readonly Clock $clock,
+        private readonly TokenFingerprint $fingerprint,
     ) {
     }
 
@@ -32,14 +33,8 @@ final class IssueAccessToken
         $expiresAt = $now->add(new \DateInterval(self::TTL));
         $token = self::PREFIX . $this->generator->generate();
         $this->tokens->removeExpired($now);
-        $this->tokens->add(self::fingerprint($token), $accountId, $now, $expiresAt);
+        $this->tokens->add($this->fingerprint->of($token), $accountId, $now, $expiresAt);
 
         return ['token' => $token, 'expiresAt' => $expiresAt];
-    }
-
-    /** Empreinte SHA-256 : le jeton a 256 bits d'entropie, un hachage lent ne protégerait rien de plus. */
-    public static function fingerprint(string $token): string
-    {
-        return hash('sha256', $token);
     }
 }

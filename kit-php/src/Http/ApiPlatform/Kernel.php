@@ -15,6 +15,7 @@ use Symfony\Component\HttpKernel\Log\Logger;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
+use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
@@ -206,7 +207,7 @@ final class Kernel extends BaseKernel
         $ports = [
             TodoRepository::class => 'todos', AccountRepository::class => 'accounts',
             AccessTokenRepository::class => 'tokens', TokenGenerator::class => 'tokenGenerator',
-            Clock::class => 'clock', IdGenerator::class => 'ids',
+            Clock::class => 'clock', IdGenerator::class => 'ids', TokenFingerprint::class => 'tokenFingerprint',
         ];
         foreach ($ports as $port => $method) {
             $services->set($port)->factory([service(Services::class), $method])->autowire(false);

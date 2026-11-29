@@ -54,7 +54,7 @@ try {
         fwrite(STDERR, "compte inconnu\n");
         exit(1);
     }
-    $issued = (new IssueAccessToken($services->tokens(), $services->tokenGenerator(), $services->clock()))->execute($account->id());
+    $issued = (new IssueAccessToken($services->tokens(), $services->tokenGenerator(), $services->clock(), $services->tokenFingerprint()))->execute($account->id());
     // Le jeton seul sur la sortie standard, pour être capté par un script sans passer à l'écran.
     fwrite(STDERR, 'jeton émis, valable jusqu\'au ' . $issued['expiresAt']->format('Y-m-d') . " (affiché une seule fois) :\n");
     echo $issued['token'] . "\n";
