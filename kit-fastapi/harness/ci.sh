@@ -8,6 +8,7 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 run bash "$ROOT/harness/run-verify.sh"      # plancher + structurel + contrat OpenAPI==app (G1/G2/H1/C1/D1)
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)
+run bash "$ROOT/harness/run-agents.sh"      # MCP + LangGraph sur modèle simulé, sans réseau
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — CQRS **et** ORM
 run bash "$ROOT/harness/e2e-smoke.sh"                    # adaptateur HTTP FastAPI (défaut)
 run env TODO_HTTP=starlette bash "$ROOT/harness/e2e-smoke.sh"  # adaptateur HTTP Starlette (même contrat)

@@ -93,6 +93,16 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   le **même contrat** et portent la **même protection**. Point d'entrée : `app.http.app:app`.
   Tester : `TODO_HTTP=starlette bash harness/e2e-smoke.sh`.
 
+## Agents et MCP (ADR-002, proposé)
+
+- `app/application/agent/model.py` : le port « modèle » (pur). `app/adapter/mcp/todo_server.py` : le serveur MCP
+  (SDK officiel), ouvert par le **jeton porteur** de la personne ; outils = cas d'usage (`lister_taches`,
+  `creer_tache`, `basculer_tache`), jamais de suppression. `app/adapter/agent/graph.py` : le workflow LangGraph
+  (liste d'outils, gestes irréversibles en proposition, plafond d'étapes, traces sans secret).
+- Dépendances dans un **verrou séparé** (`requirements-agents.lock`) : jamais livrées par `construire.sh`.
+- Gate `agents` sur **modèle simulé**, conteneur sans réseau. Aucun fournisseur réel n'est branché : c'est un
+  point d'arbitrage (`pilote/arbitrage.md`).
+
 ## Commandes (gates — noms stables, exit 0 = 🟢)
 
 Aucun Python local requis : tout via Docker, images **publiques** (`bash docker/build.sh`).
@@ -104,6 +114,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `verify`/`plancher` (G1/G2/H1/C1/D1) | `bash harness/run-verify.sh` | — |
 | `contrat` (client `api.ts` à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |
+| `agents` (serveur MCP + workflow LangGraph sur modèle simulé, sans réseau ; ADR-002) | `bash harness/run-agents.sh` | — |
 | `integration` (CQRS **et** ORM, migrations, cloisonnement) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
 | `e2e` (uvicorn réel ; parcours, identité, cloisonnement) | `bash harness/e2e-smoke.sh` | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |

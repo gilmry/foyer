@@ -14,6 +14,15 @@ ensure_py_image() {
   docker build -q --build-arg VERROU="$verrou" -t todo-kit-fastapi:local -f "$root/docker/py.Dockerfile" "$root" >/dev/null
 }
 
+# Image du gate `agents` (SDK MCP, LangGraph), reconstruite quand son verrou change.
+ensure_agents_image() {
+  local root verrou; root="$(_kit_root)"
+  verrou="$(sha256sum "$root/requirements-agents.lock" | cut -c1-16)"
+  [ "$(docker image inspect -f '{{ index .Config.Labels "kit.verrou" }}' todo-kit-fastapi-agents:local 2>/dev/null)" = "$verrou" ] && return 0
+  echo "[kit] build todo-kit-fastapi-agents:local (image du kit + SDK MCP et LangGraph)…" >&2
+  docker build -q --build-arg VERROU="$verrou" -t todo-kit-fastapi-agents:local -f "$root/docker/agents.Dockerfile" "$root" >/dev/null
+}
+
 # Port publié sur 127.0.0.1 seulement : le mot de passe de dev ne sort pas de la machine.
 # Conteneur PARTAGÉ avec les autres kits de la famille : on ne le recrée ni ne le supprime.
 ensure_postgres() {
