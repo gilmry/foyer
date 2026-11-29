@@ -16,3 +16,9 @@ __pycache__/
 *.zip
 
 bmad/livrables/test
+
+# Cockpit Foyer (pilote/ui/cockpit) : configuration et état propres au poste
+/pilote/ui/cockpit/produits.json
+/pilote/ui/cockpit/compose.produits.yml
+/pilote/ui/cockpit/etat/
+/pilote/ui/cockpit/secrets.sops.env

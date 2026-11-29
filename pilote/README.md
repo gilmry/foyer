@@ -34,7 +34,8 @@ quel est le contexte ? Puis il route :
 
 Un **signal** (alerte, avis de sécurité, doléance, demande de données) se route par
 [`signaux.md`](signaux.md) : porte et phase, **persona** sous lequel s'instancier, **skill** à
-prendre. Le cockpit de l'UI Foyer peut instancier le pilote de lui-même sur un signal (règle 5).
+prendre. Le cockpit de l'UI Foyer peut instancier le pilote de lui-même sur un signal (règle 5) ; sa v0,
+sur un poste, vit dans [`ui/cockpit/`](ui/cockpit/README.md).
 Décision : [`ADR-cycle-de-vie.md`](ADR-cycle-de-vie.md).
 
 ## Deux portes d'usage (selon l'outil)

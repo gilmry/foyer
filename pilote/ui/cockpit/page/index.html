@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cockpit Foyer</title>
+  <style>
+    :root { --fond: #f6f5f2; --trait: #d9d6cf; --texte: #1f1d1a; --doux: #6a665e; --accent: #2d5b8c;
+      --vert: #2e8b57; --rouge: #c0392b; --ambre: #c27c0e; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fond: #1b1a18; --trait: #3a3833; --texte: #ece9e3; --doux: #a29d93; --accent: #8db6e3; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+      font: 15px/1.4 system-ui, sans-serif; }
+    body { display: grid; grid-template-columns: minmax(18rem, 24rem) 1fr; grid-template-rows: auto 1fr; }
+    header { grid-column: 1 / -1; display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem;
+      border-bottom: 1px solid var(--trait); }
+    header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+    header p { margin: 0; color: var(--doux); font-size: .85rem; }
+    aside { border-right: 1px solid var(--trait); overflow: auto; display: flex; flex-direction: column; min-height: 0; }
+    h2 { font-size: .75rem; font-weight: 600; margin: 0; padding: .5rem .75rem .3rem; text-transform: uppercase;
+      letter-spacing: .05em; color: var(--doux); }
+    #pilotes { list-style: none; margin: 0; padding: 0 .5rem; display: grid; gap: .35rem; }
+    #pilotes button { width: 100%; text-align: left; font: inherit; color: inherit; background: transparent;
+      border: 1px solid var(--trait); border-radius: .5rem; padding: .5rem .6rem; cursor: pointer; display: grid; gap: .15rem; }
+    #pilotes button[aria-current="true"] { border-color: var(--accent); border-width: 2px; padding: calc(.5rem - 1px) calc(.6rem - 1px); }
+    .ligne1 { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+    .etat { margin-left: auto; font-size: .75rem; font-weight: 600; padding: .1rem .4rem; border-radius: .3rem; border: 1px solid currentColor; }
+    .etat[data-etat="au-travail"] { color: var(--vert); }
+    .etat[data-etat="en-attente-arbitrage"] { color: var(--ambre); }
+    .etat[data-etat="terminee"], .etat[data-etat="aucune"] { color: var(--doux); }
+    .ligne2 { font-size: .85rem; color: var(--doux); }
+    .sonde-rouge { color: var(--rouge); font-weight: 600; }
+    #journal { list-style: none; margin: 0; padding: 0 .75rem .75rem; font-size: .8rem; color: var(--doux); display: grid; gap: .2rem; }
+    main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    #detail { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.2rem; padding: .45rem .75rem;
+      border-bottom: 1px solid var(--trait); font-size: .85rem; min-height: 2.4rem; }
+    #detail dl { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: 0; }
+    #detail dt { display: inline; font-weight: 600; }
+    #detail dd { display: inline; margin: 0 0 0 .3rem; }
+    #detail .actions { margin-left: auto; display: flex; gap: .3rem; }
+    #detail button { font: inherit; padding: .3rem .6rem; border: 1px solid var(--accent); background: transparent;
+      color: var(--accent); border-radius: .4rem; cursor: pointer; }
+    #detail button.arreter { border-color: var(--rouge); color: var(--rouge); }
+    iframe { border: 0; flex: 1; width: 100%; background: #000; }
+    #vide { flex: 1; display: grid; place-items: center; color: var(--doux); padding: 2rem; text-align: center; }
+    .bandeau { grid-column: 1 / -1; margin: 0; padding: .3rem .75rem; font-size: .8rem; background: #fff4d6; color: #5c4200;
+      border-bottom: 1px solid #e8d49a; }
+    @media (prefers-color-scheme: dark) { .bandeau { background: #3a3018; color: #f0dca8; border-color: #5c4a20; } }
+    @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: auto auto auto 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--trait); max-height: 40vh; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Cockpit Foyer</h1>
+    <p>Un signal fait naître un pilote, sous le persona et le skill que désigne <code>pilote/signaux.md</code>.</p>
+  </header>
+  <p class="bandeau">v0 sur ce poste : un seul membre, page liée à 127.0.0.1. Aucune instance ne passe un point irréversible.</p>
+  <aside>
+    <h2>Pilotes</h2>
+    <ul id="pilotes" aria-live="polite"></ul>
+    <h2>Journal du cockpit</h2>
+    <ul id="journal"></ul>
+  </aside>
+  <main>
+    <div id="detail"></div>
+    <div id="vide">Choisir un pilote dans la liste pour ouvrir son terminal.</div>
+    <iframe id="cadre-terminal" title="Terminal de l'instance" hidden></iframe>
+  </main>
+  <script>
+    // Tout ce qui vient de l'API s'affiche en texte (textContent), jamais en HTML.
+    const ETATS = { 'au-travail': 'au travail', 'en-attente-arbitrage': 'en attente d’arbitrage', 'terminee': 'terminée', 'aucune': 'aucune instance' };
+    const COMMANDES = ['foyer-status', 'foyer-next'];   // liste fermée, comme l'UI Foyer de l'atelier
+    const NOM = /^[a-z0-9][a-z0-9-]{0,30}$/;
+    let choisi = decodeURIComponent(location.hash.slice(1));
+    let derniers = [];
+
+    const el = (balise, texte, attrs = {}) => {
+      const e = document.createElement(balise);
+      if (texte !== undefined) e.textContent = texte;
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      return e;
+    };
+    const court = (p) => String(p ?? '').split('/').pop();
+
+    function rendreListe() {
+      const ul = document.getElementById('pilotes');
+      ul.replaceChildren(...derniers.map((p) => {
+        const li = el('li');
+        const b = el('button', undefined, { type: 'button', 'data-produit': p.produit, 'aria-current': String(p.produit === choisi) });
+        const l1 = el('span', undefined, { class: 'ligne1' });
+        l1.append(el('span', p.produit), el('span', ETATS[p.etat] ?? p.etat, { class: 'etat', 'data-etat': p.etat }));
+        const o = p.ordre;
+        const qui = o ? `${(o.personas ?? []).map(court).join(', ') || o.role || 'celui de la phase'} · ${o.porte} · ${o.phase}` : 'aucun signal routé';
+        const l2 = el('span', qui, { class: 'ligne2' });
+        b.append(l1, l2);
+        const extra = [];
+        if (p.en_file) extra.push(`${p.en_file} en file`);
+        if (p.sonde === 'rouge') extra.push('sonde rouge');
+        if (extra.length) b.append(el('span', extra.join(' · '), { class: p.sonde === 'rouge' ? 'ligne2 sonde-rouge' : 'ligne2' }));
+        b.addEventListener('click', () => choisir(p.produit));
+        li.append(b);
+        return li;
+      }));
+    }
+
+    function rendreDetail() {
+      const d = document.getElementById('detail');
+      const p = derniers.find((x) => x.produit === choisi);
+      if (!p) { d.replaceChildren(); return; }
+      const dl = el('dl');
+      const ajout = (t, v) => { if (v) dl.append(el('dt', t), el('dd', v)); };
+      const o = p.ordre ?? {};
+      ajout('Produit', p.produit);
+      ajout('État', ETATS[p.etat] ?? p.etat);
+      ajout('Persona', (o.personas ?? []).map(court).join(', ') || (p.ordre ? 'celui de la phase' : ''));
+      ajout('Skills', (o.skills ?? []).join(', '));
+      ajout('Rôle', o.role);
+      ajout('Porte · phase', p.ordre ? `${o.porte} · ${o.phase}` : '');
+      ajout('Signal', p.ordre ? `${o.type} (${o.source}, ${o.reference})` : '');
+      ajout('En répond', o.pour);
+      ajout('Harnais', o.harnais);
+      ajout('Origine', p.origine);
+      ajout('Depuis', p.depuis);
+      const actions = el('div', undefined, { class: 'actions' });
+      if (p.etat === 'au-travail' || p.etat === 'en-attente-arbitrage') {
+        for (const c of COMMANDES) {
+          const b = el('button', `/${c}`, { type: 'button', 'data-commande': c });
+          b.addEventListener('click', () => envoyer(c));
+          actions.append(b);
+        }
+        const a = el('button', 'Arrêter', { type: 'button', class: 'arreter', 'data-action': 'arreter' });
+        a.addEventListener('click', () => arreter(p.produit));
+        actions.append(a);
+      }
+      d.replaceChildren(dl, actions);
+    }
+
+    function rendreTerminal() {
+      let cadre = document.getElementById('cadre-terminal');
+      const vide = document.getElementById('vide');
+      const p = derniers.find((x) => x.produit === choisi);
+      const actif = p && (p.etat === 'au-travail' || p.etat === 'en-attente-arbitrage') && NOM.test(choisi);
+      const cible = actif ? `/pilotes/${choisi}/terminal/` : '';
+      if (cadre.dataset.cible !== cible) {
+        // Un cadre neuf plutôt qu'une navigation : ttyd retient la page (« quitter ? ») tant que
+        // son terminal est connecté ; retirer le cadre ferme la session sans rien demander.
+        const neuf = el('iframe', undefined, { id: 'cadre-terminal', title: 'Terminal de l’instance' });
+        neuf.dataset.cible = cible;
+        if (cible) neuf.src = cible;
+        cadre.replaceWith(neuf);
+        cadre = neuf;
+      }
+      cadre.hidden = !actif;
+      vide.hidden = !!actif;
+      vide.textContent = p ? 'Aucune instance en cours pour ce produit.' : 'Choisir un pilote dans la liste pour ouvrir son terminal.';
+    }
+
+    function choisir(produit) {
+      if (!NOM.test(produit)) return;
+      choisi = produit;
+      history.replaceState(null, '', `#${produit}`);
+      rendreListe(); rendreDetail(); rendreTerminal();
+    }
+
+    function envoyer(commande) {
+      if (!COMMANDES.includes(commande)) return;
+      const t = document.getElementById('cadre-terminal').contentWindow?.term;
+      if (!t || typeof t.input !== 'function') return;
+      t.input(`/${commande}`); t.input('\r');
+    }
+
+    async function arreter(produit) {
+      await fetch(`/api/pilotes/${encodeURIComponent(produit)}/arreter`, { method: 'POST', headers: { 'X-Foyer-Cockpit': 'arreter' } });
+      rafraichir();
+    }
+
+    async function rafraichir() {
+      try {
+        const r = await fetch('/api/pilotes', { cache: 'no-store' });
+        if (r.ok) derniers = (await r.json()).pilotes ?? [];
+        const j = await fetch('/api/journal', { cache: 'no-store' });
+        if (j.ok) {
+          const lignes = ((await j.json()).journal ?? []).slice(-12).reverse();
+          document.getElementById('journal').replaceChildren(...lignes.map((l) =>
+            el('li', `${String(l.quand ?? '').slice(11, 19)} ${l.evenement ?? ''} ${l.produit ?? ''} ${l.type ?? l.motif ?? ''}`.trim())));
+        }
+      } catch { /* l'API redémarre : on réessaie au prochain tour */ }
+      rendreListe(); rendreDetail(); rendreTerminal();
+    }
+    rafraichir();
+    setInterval(rafraichir, 2000);
+  </script>
+</body>
+</html>

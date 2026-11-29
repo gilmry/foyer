@@ -2,6 +2,10 @@
 
 - **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Date** : 2026-11-28
+- **Mise en œuvre** : v0 sur un poste dans `pilote/ui/cockpit/` du dépôt Foyer (#79, 2026-11-29) :
+  points 5 et 6 (WSL), gates `cockpit-signaux` et `cockpit-bascule-pilote`, plus `cockpit-lanceur`,
+  `cockpit-config` et `cockpit-file`. Restent : points 1 à 4 (portefeuille, coopérative, droits),
+  le VPS, `cockpit-cloisonnement`, `cockpit-lecture-seule` complet et `cockpit-couverture`.
 - **Périmètre** : l'UI Foyer (ADR-005), puis `pilote/ui/` du dépôt Foyer
 - **S'articule avec** : ADR-002 (protection par personne), ADR-005 (UI Foyer, journal
   d'événements), ADR-006 (cycle de vie complet par portes) ; personas et cercles de `personas/` ;

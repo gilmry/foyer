@@ -22,7 +22,8 @@ Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
 3. **Le même atelier dans kit-fastapi** (#75), puis **kit-php** (#76).
 4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
    (#78, ADR-005 de kit-actix).
-5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007).
+5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007) ;
+   construit dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29, sur un poste.
 
 Le reste suit ses horizons ci-dessous. Une exposition sur internet de l'atelier ou de l'UI attend
 toujours le second facteur (#46).
@@ -285,13 +286,20 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     dans le terminal, vérifiés dans Chromium ; cœur Foyer monté en lecture seule, commandes et
     sous-agents du projet en pointeurs. Non prouvé : les champs des hooks sur un vrai tour de
     Claude Code. Écart nommé avec l'ADR-005 : ni Traefik, ni back FastAPI, ni SSE dans la v0 ;
-  - le cockpit est conçu, pas construit ;
+  - **cockpit v0** dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29 (#79), sur un poste :
+    un signal signé ou une sonde relevée instancie le pilote sous le persona et les skills de la
+    table de `pilote/signaux.md` (type et rang lus dans le cœur, jamais recopiés), rattaché à la
+    personne de garde ; une instance par produit, file rangée par la règle 4 ; liste des instances
+    et bascule d'un clic vérifiées dans Chromium ; un lanceur qui démarre et arrête des agents
+    déclarés d'avance, sans pouvoir en créer. Non prouvé : un vrai tour de modèle. Écarts nommés :
+    un seul membre, page sans authentification sur 127.0.0.1, ni portefeuille, ni coopérative, ni
+    collecteur de registres, ni SSE, ni fin automatique d'une instance ;
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
     registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
     (#70).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
-- **Priorité** : #79, le cockpit v0, qui lit le journal posé par l'UI Foyer v0 ; puis le reste de
-  l'ADR-005 (Traefik et authentification commune, back FastAPI, SSE).
+- **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
+  du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
   - #70, le gate du socle et le parcours « mise à jour du kit », rejoué sur un projet dérivé réel ;

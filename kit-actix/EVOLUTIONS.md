@@ -15,6 +15,10 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
 
+- ➕ **Palier régulé : DPoP pour tous les clients, sans mTLS** (amendement proposé de l'ADR-003, à
+  valider). Aligné sur l'identité sans PKI de Sluis (ADR-042) : jetons liés par DPoP, client
+  authentifié par `private_key_jwt`. *Code du projet* : rien à reporter tant que le palier régulé
+  n'est pas engagé ; un projet qui l'engage suit l'ADR amendé.
 - 🔒 **`verify.sh` laissait passer des violations** (G1 secret en dur, G2, G3 compte posé par
   migration, H1 pureté des couches). Sous `pipefail`, `… | grep -q` faisait conclure à l'absence
   selon le minutage. *Code du projet* : `harness/verify.sh`. Conduite : reprendre le fichier, ou
