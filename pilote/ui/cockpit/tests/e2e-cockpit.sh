@@ -38,7 +38,8 @@ nettoyer() {
 }
 trap nettoyer EXIT
 [ -n "${COCKPIT_GARDER:-}" ] && trap - EXIT
-attendre() { local n="$1" m="$2"; shift 2; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; echec "$m"; }
+diagnostic() { :; }   # redéfini là où l'état au moment de l'échec aide à comprendre
+attendre() { local n="$1" m="$2"; shift 2; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; echec "$m $(diagnostic 2>&1)"; }
 
 # Deux produits jetables : un dépôt vide, l'écrivain d'événements du kit, un journal.
 for p in essai-a essai-b; do
@@ -182,10 +183,13 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$P/api/pilotes/essai-a/a
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-Foyer-Cockpit: arreter' "$P/api/pilotes/essai-a/arreter")"
 [ "$code" = 200 ] || echec "arrêt refusé : $code"
 relance() { [ "$(champ essai-a "p['ordre']['type'] if p['ordre'] else ''")" = gate-rouge ] && travaille essai-a; }
-attendre 30 "la file n'est pas passée après l'arrêt ($(pilotes) $(curl -s "$P/api/journal" | tail -c 600) $("${COMPOSE[@]}" logs --tail 10 api lanceur 2>&1))" relance
+diagnostic() { curl -s "$P/api/sante"; pilotes; curl -s "$P/api/journal" | tail -c 600; }
+attendre 30 "la file n'est pas passée après l'arrêt" relance
+diagnostic() { :; }
 [ "$(champ essai-a "p['en_file']")" = 0 ] || echec "le signal lancé est resté en file"
 [ "$(champ essai-a "p['ordre']['role']")" = gate-runner ] || echec "gate rouge : rôle inattendu"
-echo "  ✓ cockpit-file : arbitrage ouvert visible ; arrêt réservé au cockpit ; la file relance gate-runner"
+duree="$(curl -s "$P/api/journal" | python3 -c "import json,sys; print([l.get('duree') for l in json.load(sys.stdin)['journal'] if l.get('origine')=='file'][-1])")"
+echo "  ✓ cockpit-file : arbitrage ouvert visible ; arrêt réservé au cockpit ; la file relance gate-runner (lancement : ${duree} s)"
 
 # 7. cockpit-portefeuille et cockpit-couverture
 ligne() {  # $1 produit, $2 expression python sur l (la ligne de portefeuille)

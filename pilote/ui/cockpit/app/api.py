@@ -45,6 +45,7 @@ FENETRE = 300                            # secondes de dérive admises pour l'ho
 REFERENCE = re.compile(r"^[A-Za-z0-9#._:-]{1,64}$")
 VERROU = threading.Lock()
 SONDES: dict[str, str] = {}              # produit/source → vert | rouge
+TOUR = {"numero": 0, "etape": "pas-commence", "depuis": ""}   # témoin de la boucle de fond
 
 (ETAT / "api").mkdir(parents=True, exist_ok=True)
 JOURNAL = ETAT / "api" / "journal.jsonl"
@@ -177,7 +178,10 @@ def etat_arbitrage(produit: str, depuis: str | None) -> bool:
             e = json.loads(l)
         except ValueError:
             continue
-        if e.get("type") != "arbitrage" or (depuis and str(e.get("quand", "")) < depuis[:19]):
+        # Le journal est à la seconde : un arbitrage écrit dans la seconde du démarrage peut venir de
+        # l'instance précédente (arrêt et relance de la file dans la même seconde). Il ne compte que
+        # s'il est postérieur ; une instance n'atteint pas un point irréversible dans sa première seconde.
+        if e.get("type") != "arbitrage" or (depuis and str(e.get("quand", ""))[:19] <= depuis[:19]):
             continue
         if e.get("statut") == "ouvert":
             ouverts.add(str(e.get("nom")))
@@ -252,7 +256,7 @@ def portefeuille():
 
 @app.get("/api/sante")
 def sante():
-    return {"statut": "ok", "produits": len(PRODUITS), "types": len(ROUTES)}
+    return {"statut": "ok", "produits": len(PRODUITS), "types": len(ROUTES), "tour": dict(TOUR)}
 
 
 def relever() -> None:
@@ -265,8 +269,14 @@ def relever() -> None:
         time.sleep(INTERVALLE)
 
 
+def etape(nom: str) -> None:
+    TOUR.update(etape=nom, depuis=maintenant())
+
+
 def tour() -> None:
     """Un tour : relève des sondes, puis la tête de file de chaque produit libre."""
+    TOUR["numero"] += 1
+    etape("sondes")
     for nom, p in PRODUITS.items():
         for s in p.sources.values():
             if not s.releve:
@@ -281,23 +291,29 @@ def tour() -> None:
             if not vert and avant != "rouge":   # un signal au passage au rouge, pas à chaque relève
                 journal("releve", produit=nom, source=s.nom, type="sonde-rouge")
                 aiguiller(nom, "sonde-rouge", s.nom, "sonde")
+    etape("etat")
     code, etats = lanceur("GET", "/etat")
+    etape(f"file-etat-{code}")
     if code == 200:
         with VERROU:
             file = lire_file()
         for nom in PRODUITS:
             tete = next((s for s in file if s["produit"] == nom), None)
             if tete and libre(nom, etats):
+                etape(f"lancer-{nom}")
+                debut = time.monotonic()
                 c, o = lanceur("POST", "/lancer", {k: tete[k] for k in ("produit", "type", "source", "reference")})
+                duree = round(time.monotonic() - debut)
                 if c not in (201, 403):   # occupé ou pas prêt : il reste en file, et on dit pourquoi
-                    journal("relance-differee", produit=nom, code=c)
+                    journal("relance-differee", produit=nom, code=c, duree=duree)
                 if c in (201, 403):   # lancé, ou refusé pour de bon : il sort de la file
                     with VERROU:
                         f = lire_file()
                         f.remove(tete) if tete in f else None
                         ecrire_file(f)
                     journal("instancie" if c == 201 else "refus", produit=nom, type=tete["type"],
-                            source=tete["source"], reference=tete["reference"], origine="file")
+                            source=tete["source"], reference=tete["reference"], origine="file", duree=duree)
+    etape("fin")
 
 
 threading.Thread(target=relever, daemon=True).start()
