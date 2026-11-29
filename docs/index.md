@@ -12,6 +12,7 @@ La Méthode Foyer est une production intellectuelle de Gilles Maury, dérivée d
 2. **[Méthode](Methode-Foyer.md)** — la vue d'ensemble opérationnelle (le *quoi* avant le *comment*).
 3. **[Boucle de rétroaction](Boucle-de-retroaction.md)** — la primitive dont tout hérite.
 4. **[Gouvernance emboîtée](Gouvernance-emboitee.md)** — TOGAF, SAFe, Scrum/Nexus et ITIL, chacun à son niveau ; chaque persona dans sa phase.
+5. **[Roadmap par capacité](ROADMAP.md)** — ce qui est prouvé, partiel ou absent dans la méthode, les kits et Sluis, et les horizons H0 à H3.
 
 ## Les outils d'objectivation (skills)
 

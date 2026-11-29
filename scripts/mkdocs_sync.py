@@ -20,6 +20,7 @@ ROOT_FILES = [
     "Boucle-de-retroaction.md",
     "Gouvernance-emboitee.md",
     "Simulateur-Synthese.md",
+    "ROADMAP.md",
 ]
 
 RENAMED_FILES = {

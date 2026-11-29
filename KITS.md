@@ -55,7 +55,7 @@ au vert quel que soit l'adaptateur sélectionné (ex. `integration` rejoué sur 
 |---|---|---|---|---|---|---|
 | **`kit-fastapi`** | Astro + Svelte | **FastAPI ↔ Starlette** ✅ | **CQRS SQL** ↔ **ORM SQLAlchemy** ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire ✅ | ✅ **HTTP et persistance au choix** |
 | **`kit-php`** | Astro + Svelte | **API Platform / Symfony** (référence) ↔ vanilla PHP ✅ | **CQRS SQL** ↔ **Doctrine** ✅ | MySQL / MariaDB | Symfony Security : session par cookie **et** jeton porteur, cloisonnement par propriétaire ✅ (vanilla : jeton porteur seul) | ✅ **HTTP et persistance au choix** |
-| **`kit-actix`** | Astro + Svelte | **Actix** (Rust) | **CQRS SQL** (`sqlx`) ↔ **ORM** (`sea-orm`) ✅ | PostgreSQL | aucune (foyer#32) | ✅ **persistance au choix** |
+| **`kit-actix`** | Astro + Svelte | **Actix** (Rust) | **CQRS SQL** (`sqlx`) ↔ **ORM** (`sea-orm`) ✅ | PostgreSQL | OIDC (Keycloak), propriétaire de chaque tâche : en revue (PR #55, ferme foyer#32) | ✅ **persistance au choix** |
 
 ### Déploiement infogéré (alwaysdata)
 

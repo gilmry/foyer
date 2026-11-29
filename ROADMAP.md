@@ -1,0 +1,267 @@
+# Roadmap par capacité
+
+> État au **2026-11-29**. Cette page est la roadmap par capacité de Foyer lui-même, au sens où
+> BMAD en produit une pour chaque projet : ce que la méthode, les trois kits et la plateforme Sluis
+> savent faire, ce qui est prouvé, et ce qui vient ensuite.
+
+**Règle de tenue.** Une PR qui change l'état d'une capacité met cette page à jour dans le même
+commit. Une case n'avance que **sur preuve** : un gate qui passe, ou une preuve datée et nommée.
+« Écrit » n'est pas « prouvé ». Chaque issue ouverte porte une étiquette `capacité:<slug>` et un
+jalon d'horizon ; une issue sans capacité est à rattacher ou à fermer.
+
+## Les horizons : des déclencheurs, pas des dates
+
+On ne promet pas de calendrier. Chaque horizon s'ouvre sur un **événement**, comme les paliers de
+la plateforme (ADR-044 de Sluis) : on ne construit pas avant que le déclencheur l'exige.
+
+| Horizon | S'ouvre quand | Palier Sluis | Jalon GitHub |
+|---|---|---|---|
+| **H0 · Fermer l'ouvert** | maintenant | 0 · tenir proprement ce qui tourne | `H0 · Fermer l'ouvert` |
+| **H1 · Premiers comptes réels** | le premier SaaS ouvre des comptes sur internet | 1 · Keycloak, passkeys | `H1 · Premiers comptes réels` |
+| **H2 · Premier revenu** | un premier paiement est encaissé | 2 · K3s, Flux, CloudNativePG, OpenBao | `H2 · Premier revenu` |
+| **H3 · Croissance** | des clients engagés, puis une charge | 3 et 4 · éclatement des zones, trois nœuds | `H3 · Croissance` |
+
+## Vue d'ensemble
+
+Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ absent · — sans objet.
+« actix » désigne l'état de la branche de la PR #55, en revue.
+
+| # | Capacité | Méthode | actix | fastapi | php | Sluis | Prochain pas |
+|---|---|---|---|---|---|---|---|
+| C1 | Concevoir | ✅ | — | — | — | — | H1 |
+| C2 | Fabriquer et gates plancher | ✅ | 🟡 | 🟡 | 🟡 | ✅ | H0, H1 |
+| C3 | Contrat API et îlots | ✅ | ✅ | ✅ | ✅ | — | entretien |
+| C4 | Identité et accès | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | H0, H1 |
+| C5 | Protection par personne et secrets | ✅ | ✅ | ⬜ | ⬜ | 🟡 | H2 |
+| C6 | Livrer sur un hébergement infogéré | ✅ | ✅ | ✅ | ✅ | — | H0 |
+| C7 | Héberger sur Sluis | ✅ | 🟡 | ⬜ | ⬜ | 🟡 | H0, H2 |
+| C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
+| C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
+| C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
+| C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
+| C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | H0, H1 |
+| C13 | Agents et workflows | ⬜ | ⬜ | ⬜ | ⬜ | — | H1 |
+| C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
+
+## H0 en une liste : ce qui est ouvert maintenant
+
+**Décisions du PO.** Ce sont des revues et des choix, pas du travail d'agent.
+
+- Fusionner l'ADR d'alignement k3d / K3s : Foyer #54 et Sluis #116.
+- Revoir et fusionner le travail kit-actix : PR #55, qui ferme #32.
+- Accepter, amender ou refuser les ADR-002 à 007 du kit-actix. Tous sont « proposés » : protection par personne, palier régulé, Kubernetes par zone, UI Foyer, cycle de vie complet, cockpit.
+- Trancher les amendements en attente de l'ADR-001 de kit-fastapi et de kit-php : empreinte HMAC, préfixe `__Host-`, paramètres d'Argon2, todos sans propriétaire.
+- Côté Sluis :
+  - reconduire ou remplacer l'ADR-007, arrivée à expiration ;
+  - revoir les PR #106 (socle sécurité) et #115 (plateforme du palier 2).
+
+**Travail d'agent.**
+
+- #57 : le pod redémarre pendant le gate `k8s`, et sa sonde de vie ne regarde que le port.
+- #41 : jouer chez l'hébergeur ce qui n'est prouvé qu'en répétition locale :
+  - les créations par l'API et `revenir.sh` ;
+  - la phase L de bout en bout sur un projet réel.
+- #9 et #25 : rejouer le plancher aligné dans la sandbox, et faire de `harness/ci.sh` une condition de sortie du rétrofit.
+- `KITS.md` : la ligne d'authentification de kit-actix change à la fusion de #55.
+
+## Les capacités
+
+### C1 · Concevoir
+
+BMAD (pipeline TOGAF A–F, `bmad/`), le cadrage produit en phase A (stratège produit, chercheur UX,
+DPO, veilleur réglementaire, juriste), le pilotage en phase A bis (`pilote/roles/pilotage.md`) et
+l'abaque de coût (`skills/abaque-cout-capacite.md`).
+
+- **État** : la méthode est écrite et jouée sur des projets réels. Les constantes de l'abaque attendent des relevés.
+- **H1** : relever les minutes d'arbitrage et les diffs ouverts sur les premières bascules, pour caler l'abaque (#7, partagé avec C12).
+
+### C2 · Fabriquer et gates plancher
+
+Cycle rouge / vert / bleu avec ses gardiens de tags (`skills/cycle-dev.md`), plancher et exigence
+de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabarits CI
+(`tools/gates/`).
+
+- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. **Aucun ne produit de SBOM, de scan ni de lint**, alors que SBOM et scan conteneur sont au plancher.
+- **Sluis** : il juge le dépôt cible par son contrat. Les gabarits portent ses noms de job (34.7a et 34.7b fusionnées).
+- **H0** :
+  - #9 : rejouer le plancher aligné dans la sandbox ;
+  - #25 : faire de `harness/ci.sh` une condition de sortie du rétrofit.
+- **H1** :
+  - #56 : SBOM, scan et lint dans les trois kits ;
+  - rejouer le témoin « un dépôt généré par `depot-cible-sluis` est jugé conforme ».
+
+### C3 · Contrat API et îlots
+
+OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skills/contrat-api.md`).
+
+- **État** : prouvé dans les trois kits.
+- **Suite** : entretien. Chaque nouvelle capacité (agents, export) passe par le même contrat.
+
+### C4 · Identité et accès
+
+- **Kits** :
+  - kit-fastapi et kit-php ont Argon2id, la session par cookie, le jeton porteur, une limite d'essais et le cloisonnement par propriétaire (ADR-001 de chaque kit) ;
+  - kit-actix délègue l'authentification à OIDC (gate `e2e-oidc` avec Keycloak, PR #55) ;
+  - **aucun n'a de second facteur**.
+- **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
+- **H0** :
+  - #32 se ferme avec la fusion de #55 ;
+  - le PO tranche les amendements de l'ADR-001.
+- **H1** (#46 et ses filles #47, #48) :
+  - second facteur TOTP avec refus du rejeu ;
+  - codes de récupération ;
+  - verrouillage croissant ;
+  - liens à usage unique.
+
+  Le premier point à lever : un jeton ne doit jamais être délivré sur le seul mot de passe. L'ADR-005 de kit-actix exige le second facteur avant toute exposition de l'UI Foyer.
+
+### C5 · Protection par personne et secrets
+
+Une clé par personne, l'effacement cryptographique, SOPS et age, OpenBao.
+
+- **Kits** :
+  - kit-actix est prouvé (ADR-002 ; gates `e2e-chiffrement`, `e2e-effacement`, `e2e-restauration-cle`, `e2e-coffre-serveur`), sur des clés **temporaires** ;
+  - kit-fastapi et kit-php n'ont rien.
+- **Sluis** : épopée de l'étape 5, backend chiffré avec une clé par personne (Sluis #48) ; campagne de mesure lancée par le noyau (Sluis #104).
+- **Restes nommés** :
+  - pas de TLS entre l'application et OpenBao ;
+  - le spike tourne en mode dev ;
+  - les clés de production se posent au premier déploiement protégé, pas avant.
+- **H2** : #59, porter la protection dans kit-fastapi et kit-php.
+
+### C6 · Livrer sur un hébergement infogéré (phase L)
+
+Skill `deploiement-heberge-infogere`, rôle `deployeur-heberge`, phase L des parcours `nouveau` et
+`release`, cible de déploiement lue au registre.
+
+- **État** :
+  - les trois kits sont déployés et prouvés chez l'hébergeur depuis le 2026-11-18 (PR #40) ;
+  - la phase L et le redéploiement autonome sont écrits et livrés (#42, #43, #44, #45, fermées).
+- **H0** : #41, jouer chez l'hébergeur ce qui n'a été joué qu'en répétition locale :
+  - les créations par l'API ;
+  - `revenir.sh` ;
+  - les pannes provoquées ;
+  - l'arrêt pour inactivité ;
+  - la phase L de bout en bout sur un projet réel.
+- **Risque connu** : l'adresse du poste se fait bloquer après des smokes enchaînés.
+
+### C7 · Héberger sur Sluis
+
+K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production par k3d
+(`skills/ADR-alignement-k3d-k3s.md`, accepté le 2026-11-29) ; dépôt cible jugé par Sluis
+(`skills/depot-cible-sluis.md`).
+
+- **Kits** :
+  - kit-actix a un gate `k8s` sur k3d : zones, réseau fermé, effacement, reconstruction depuis une clé age (ADR-004) ;
+  - mais **pas encore Flux**, et le pod redémarre ;
+  - les deux autres kits n'ont rien.
+- **Sluis** : la feuille de route en huit étapes (ADR-033), avec ses épopées Sluis #44 à #51 :
+  - étape 1 : identités et clés ;
+  - étape 2 : machine de confiance ;
+  - étape 3 : recette VPS ;
+  - étape 4 : CNPG et WAL ;
+  - étape 5 : backend chiffré ;
+  - étape 6 : seconde production éphémère ;
+  - étape 7 : barrière et preuves CyFun ;
+  - étape 8 : K3s à trois nœuds.
+
+  Le déploiement de Sluis lui-même est Sluis #114, et la PR du palier 2 est Sluis #115.
+- **H0** : #57, cause du redémarrage capturée et sonde de vie sur `/api/health`.
+- **H2** :
+  - #58, réconcilier par Flux dans le gate `k8s` avec un fichier de versions unique ;
+  - opérateur de secrets, descellement automatique, CNPG à trois instances.
+- **H3** :
+  - éclatement des zones et bascule d'un namespace d'un cluster à l'autre ;
+  - étendre le gate `k8s` à kit-fastapi et kit-php quand un projet en aura besoin.
+
+### C8 · Exploiter
+
+`skills/fiabilite-sre.md`, `correctif-securite.md`, `support-trois-lignes.md`,
+`deploiement-progressif.md` ; porte `exploitation` et routage des signaux (`pilote/signaux.md`).
+
+- **État** :
+  - la méthode est écrite, la porte `exploitation` est en v0 ;
+  - les kits exposent `/api/health` seulement : pas de métriques, ni de gate `rolling`, ni de journal d'accès ;
+  - côté Sluis, la supervision et la disponibilité relèvent du socle E (Sluis #111), et le retour arrière automatique de Sluis #5.
+- **H1** :
+  - #10, recaler la porte `exploitation` sur la première mise en production réelle ;
+  - un objectif de service écrit par produit.
+- **H2** : #60, gate `rolling`, métriques et gate `e2e-tracabilite`.
+
+### C9 · Cycle de vie des données
+
+`skills/export-donnees.md`, `skills/decommissionnement.md`, portes `export` et
+`decommissionnement` (`pilote/ADR-cycle-de-vie.md`).
+
+- **État** :
+  - l'effacement est prouvé dans kit-actix ;
+  - l'export et le décommissionnement sont conçus (ADR-006 de kit-actix), pas codés.
+- **H1** : #61, export par personne et décommissionnement dans les kits.
+- **Restent [à compléter] par le PO** : les durées de conservation, les détenteurs de la clé d'archive, la notification aux autorités.
+
+### C10 · Conformité
+
+`skills/conformite.md` : CyFun 2025 Essential par défaut, les gates comme producteurs de preuves,
+l'autoévaluation en gate review. Cibles régulées : FAPI 2.0, SecNumCloud, HDS (ADR-003 de
+kit-actix).
+
+- **État** :
+  - la méthode est écrite et appliquée ;
+  - le palier régulé est conçu, avec des choix ouverts : prestataire qualifié, DPoP ou mTLS, coût du PASSI et d'EBIOS RM ;
+  - côté Sluis : socle sécurité A à F (Sluis #107 à #112, PR #106) et épopée CyFun (Sluis #10, étape 7).
+- **H1** : la première autoévaluation CyFun d'un produit en service.
+- **H3** : le palier régulé, s'il est déclenché par un client qui l'exige.
+
+### C11 · Prototyper
+
+`skills/prototypage-atelier.md`, `tools/atelier/` : un agent dans un terminal web, le hot reload
+du front et du back, l'hexagonale imposée dès le premier fichier.
+
+- **État** : `atelier/compose.yml` existe dans kit-actix, sans gate.
+- **H1** : #62, un gate `atelier`.
+
+### C12 · Piloter et cockpit
+
+Le pilote (`pilote/`) : six portes, un registre partagé, l'arbitrage des points irréversibles, un
+sous-agent par rôle, et le persona et le skill choisis par le signal. L'UI Foyer et le cockpit
+sont conçus dans les ADR-005 et 007 de kit-actix.
+
+- **État** :
+  - le pilote est prouvé sur des projets réels ;
+  - l'arbitre de promotion reste **provisoire** (#7) ;
+  - l'UI Foyer et le cockpit sont proposés, pas construits.
+- **H0** : le PO tranche les ADR-005 à 007.
+- **H1** :
+  - #7, relever les métriques de l'arbitre de promotion ;
+  - l'UI Foyer, derrière une authentification à second facteur (dépend de C4).
+- **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
+
+### C13 · Agents et workflows
+
+Des agents et des workflows **dans les solutions générées**, exposés par des serveurs MCP.
+Décision du PO du 2026-11-29 : une **bibliothèque native par kit** :
+
+- Python LangChain et LangGraph pour kit-fastapi ;
+- `rmcp` et `rig` pour kit-actix ;
+- `mcp/sdk` et LLPhant pour kit-php.
+
+- **Principes** :
+  - l'agent est un adaptateur : il passe par les ports, jamais par la base ;
+  - la règle de séparation de `skills/enforcement.md` s'applique ;
+  - le gate d'évaluation tourne en CI sur un **modèle simulé**.
+- **H1** (épopée #63), dans cet ordre :
+  1. #64, l'ADR et le skill ;
+  2. #65, kit-fastapi : serveur MCP des todos, agent LangGraph, gate `agents` ;
+  3. #66, kit-actix et kit-php.
+- **Avant adoption** : vérifier les licences de LangChain et de `rig` dans leurs dépôts.
+
+### C14 · Supports pédagogiques
+
+29 decks sourcés dans `decks/`, rendus sans CDN (`scripts/gen_decks.py`). Les vidéos, podcasts et
+infographies sont archivés dans `archives/`.
+
+- **Suite** : un deck par capacité nouvelle, toujours tiré d'une source du dépôt. Le prochain sera le deck des agents (#64).
+
+---
+
+*Tenue par l'Architecte Solution. Dérivé du Manifeste Maury (CC BY-SA 4.0).*

@@ -124,6 +124,7 @@ Manifeste-Foyer.md          Identité positive de l'agent (+ annexe sagesses↔i
 Methode-Foyer.md            Vue d'ensemble opérationnelle
 Boucle-de-retroaction.md   LA PRIMITIVE — le cercle dont tout hérite
 Gouvernance-emboitee.md    TOGAF · SAFe · Scrum/Nexus · ITIL, et chaque persona dans sa phase
+ROADMAP.md                 roadmap par capacité : état prouvé, horizons H0 à H3, issues rattachées
 
 bmad/                      PHASE 1 · Conception (vision → backlog)
   BMAD-Conception.md         orchestrateur (pipeline TOGAF A-F)
