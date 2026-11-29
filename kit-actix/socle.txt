@@ -1,0 +1,8 @@
+# Socle de kit-actix : fichiers que le projet dérivé ne modifie pas
+# Ils sont remplacés en bloc à la mise à jour du kit (pilote/ADR-evolution-des-kits.md).
+# Un fichier que le projet doit modifier sort de cette liste par ADR du projet.
+deploiement/alwaysdata/hebergeur.py
+deploiement/alwaysdata/hebergeur.sh
+deploiement/alwaysdata/lancer.sh
+deploiement/alwaysdata/revenir.sh
+harness/faux-hebergeur.py

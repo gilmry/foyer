@@ -194,6 +194,17 @@ trois** (le gate `deploiement` le vérifie).
 Guide, retour arrière et tableau de ce qui est prouvé : [`deploiement/alwaysdata/README.md`](deploiement/alwaysdata/README.md).
 Séquence du rôle : `pilote/roles/deployeur-heberge.md`.
 
+## Socle et évolutions du kit
+
+- Les fichiers de `socle.txt` appartiennent au kit : un projet dérivé **ne les modifie pas**. Ils
+  sont remplacés en bloc à la mise à jour du kit. Un fichier qu'il faut changer sort de la liste
+  par ADR du projet.
+- `EVOLUTIONS.md` classe chaque changement du kit qui compte pour un projet dérivé : correctif de
+  sécurité, amélioration facultative, changement cassant avec sa conduite. Une PR qui change le kit
+  y ajoute son entrée dans le même commit.
+- Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
+  (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
 ## Règles de l'agent
 
 - **Respecter l'ordre des couches** ; ne pas mettre de logique métier dans un adaptateur HTTP ni

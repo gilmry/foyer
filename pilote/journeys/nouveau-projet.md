@@ -38,7 +38,7 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 3. **Sinon, scaffolder** un squelette minimal conforme à l'archétype (couches + harnais + un gate
    plancher qui passe « à vide »).
 4. **Choisir le substrat** (cf. `../parcours.md` 0bis) : si le runtime du kit n'est pas installé,
-   exécuter les gates via conteneur. Inscrire kit + substrat au registre, **en une phrase au PO**
+   exécuter les gates via conteneur. Inscrire kit (avec son origine, geste 1 de la phase B) + substrat au registre, **en une phrase au PO**
    (défaut annoncé, cf. [`../defaults.md`](../defaults.md)), puis continuer sans attendre.
 
 > La pile concrète est un **défaut annoncé**, pas une question au PO (friction F1/F2 du dogfood n°1).
@@ -46,7 +46,11 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 ## Phase B — Bootstrap du kit (les 7 gestes)
 - **Rôle** : conception-bmad → puis extracteur-couche / frontend-ilots pour le 1er domaine.
 - **Gestes** (`../../skills/bootstrap-nouveau-projet.md`) :
-  1. Kit résolu en B0 → poser le squelette correspondant.
+  1. Kit résolu en B0 → poser le squelette correspondant, et noter au registre son **origine** :
+     `kit-<nom> @ <commit Foyer> (date)`, lue par `git -C <dépôt Foyer> rev-parse --short HEAD`.
+     Le socle du kit (`socle.txt`) ne se modifie pas dans le projet ; son journal
+     (`EVOLUTIONS.md`) dira ce qu'il faudra reporter
+     ([`../ADR-evolution-des-kits.md`](../ADR-evolution-des-kits.md)).
   2. **Reproductibilité** en une commande (`../../skills/bootstrap-delivrabilite.md`).
   3. **Vérifier le kit** (gates verts « à vide ») — [`../gates/README.md`](../gates/README.md).
   4. **Premier domaine** : Domaine pur → cas d'usage → adaptateurs → contrat (ordre des couches).

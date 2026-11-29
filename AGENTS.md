@@ -93,6 +93,11 @@ This is a methodology repository for the Foyer framework. Key directories:
   `deploiement/alwaysdata/` (script rejouable et guide ; gate `deploiement` = répétition locale
   sur une cible jetable). kit-php et kit-fastapi portent une authentification avec cloisonnement
   par propriétaire (`docs/adr/ADR-001-authentification.md`). Voir `KITS.md`.
+  Each kit also carries `socle.txt` (files a derived project never edits, replaced as a block on a
+  kit update) and `EVOLUTIONS.md` (every change classified: security fix, optional improvement,
+  breaking change with its conduct). A PR that changes a kit adds its entry there. The state
+  register records the kit's origin (`kit-<name> @ <Foyer commit>`). Decision:
+  `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
   experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,

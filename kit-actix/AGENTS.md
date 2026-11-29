@@ -147,6 +147,17 @@ trois** (le gate `deploiement` le vérifie).
   réservé à la mesure ; la cible est un jeton court délivré à l'application (ADR-042 de Sluis,
   point 6). Index aveugles, rotation et effacement par destruction de clé : ADR-002, points 6 à 12.
 
+## Socle et évolutions du kit
+
+- Les fichiers de `socle.txt` appartiennent au kit : un projet dérivé **ne les modifie pas**. Ils
+  sont remplacés en bloc à la mise à jour du kit. Un fichier qu'il faut changer sort de la liste
+  par ADR du projet.
+- `EVOLUTIONS.md` classe chaque changement du kit qui compte pour un projet dérivé : correctif de
+  sécurité, amélioration facultative, changement cassant avec sa conduite. Une PR qui change le kit
+  y ajoute son entrée dans le même commit.
+- Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
+  (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).
 - Migrations `*.up.sql` + `*.down.sql` réversibles, SQL portable (pas de `SERIAL`) ; ne jamais modifier une migration déjà appliquée.
