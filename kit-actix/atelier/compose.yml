@@ -1,10 +1,11 @@
-# Atelier de vibe coding du kit-actix : on parle à l'agent, l'application change sous ses yeux.
+# Atelier de retouche UX du kit-actix : on parle à l'agent, l'îlot change sous ses yeux.
 #
 #   back       cargo watch : le serveur actix se recompile et redémarre à chaque sauvegarde
 #   front      l'îlot Svelte servi par Vite en dev (HMR), mobile first ; /api relayé vers le back
 #   agent      Claude Code (ou OpenCode) dans un terminal web (ttyd)
 #   journaux   Dozzle, derrière un proxy de socket Docker en LECTURE SEULE
-#   garde      le voyant d'architecture : rejoue harness/verify.sh à chaque sauvegarde
+#   garde      le voyant : rejoue verify et architecture à chaque sauvegarde, et tient le périmètre
+#              de la retouche UX (harness/perimetre.sh : contrat et domaine touchés = arbitrage)
 #   pilotage   la page qui réunit terminal, application, journaux et voyant
 #
 # Mêmes standards que la production : identité interne, protection par personne (une clé par
@@ -87,7 +88,9 @@ services:
     image: atelier-kit-actix-agent:local
     volumes:
       - ..:/workspace        # le kit seulement : ni socket Docker, ni clés, ni $HOME de l'hôte
+      - ./etat:/workspace/atelier/etat:ro   # le verdict et l'empreinte d'entrée : lus, jamais réécrits
     environment:
+      FOYER_ATELIER: "1"     # les hooks Stop et pre-commit tiennent alors le périmètre de la retouche
       CLAUDE_CODE_OAUTH_TOKEN:   # injecté par « sops exec-env », jamais écrit sur disque
       TTYD_USER: ${TTYD_USER:?TTYD_USER manquant (secrets.sops.env)}
       TTYD_PASS: ${TTYD_PASS:?TTYD_PASS manquant (secrets.sops.env)}

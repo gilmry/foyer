@@ -239,7 +239,7 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
   - kit-actix : l'atelier n'avait jamais démarré (front vers un dossier absent, lanceur absent,
     aucune consigne chargée par l'agent). Réparé sur `dev` le 2026-11-29 : îlot servi par Vite en
     rechargement à chaud, back sous `cargo watch`, voyant d'architecture (`verify.sh` à chaque
-    sauvegarde), bandeau prototype, formats mobile, tablette et bureau, `atelier/lancer.sh` (#73).
+    sauvegarde), bandeau « retouche UX », formats mobile, tablette et bureau, `atelier/lancer.sh` (#73).
   - Gate `atelier` (`harness/e2e-atelier.sh`, #62) **vert le 2026-11-29** sur une copie jetable :
     terminal à identifiants, socket Docker en lecture seule, `/api` par Vite, rechargement du front
     et du back, voyant rouge sur une dépendance interdite puis vert.
@@ -253,11 +253,15 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
   - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate), le réseau sortant borné
     (#74).
   - Méthode écrite le 2026-11-29 : skill `retouche-ux`, ADR, phase U, routage de la doléance
-    d'ergonomie dans `pilote/signaux.md` (#77). Reste : le périmètre dans l'atelier (état
-    « arbitrage » du voyant, hooks qui refusent un changement de contrat ou de domaine, #73), les
-    decks pour les associés.
+    d'ergonomie dans `pilote/signaux.md` (#77). Reste : les decks pour les associés.
+  - Le **périmètre de la retouche est tenu**, prouvé par le gate `atelier` le 2026-11-29 :
+    `harness/perimetre.sh` compare le contrat, le domaine, l'application et les migrations à leur
+    empreinte d'entrée en session ; le voyant passe à « arbitrage », la fin de tour et le commit de
+    ces fichiers sont refusés depuis l'atelier (`FOYER_ATELIER=1`) ; modèle de demande de
+    changement de domaine dans `docs/demandes-domaine/`. Non prouvé par le gate : la lecture seule
+    de l'empreinte pour l'agent (déclarée dans la composition).
   - kit-fastapi et kit-php : pas d'atelier (#75, #76).
-- **Priorité** : #73, #62, #74, #77, puis #75 et #76.
+- **Priorité** : #74, les decks (#77), puis #75 et #76.
 
 ### C12 · Piloter et cockpit
 

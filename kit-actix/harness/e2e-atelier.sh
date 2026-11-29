@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Gate `atelier` (foyer#62) : l'atelier de vibe coding démarre et fait ce qu'il promet.
+# Gate `atelier` (foyer#62, #73) : l'atelier de retouche UX démarre et fait ce qu'il promet.
 # Joué sur une COPIE jetable du kit (il modifie un fichier du front et un du back), sous un nom de
 # projet compose à lui (jamais celui d'un atelier en cours), détruit à la fin, volumes compris.
 #
 # Prouve :
-#   1. la page de pilotage répond et porte le bandeau « prototype » ;
+#   1. la page de pilotage répond et porte le bandeau « retouche UX : données fictives » ;
 #   2. le terminal de l'agent refuse sans identifiants (401) et répond avec (200) ;
 #   3. les journaux répondent, et le proxy du socket Docker refuse toute écriture ;
 #   4. l'application répond par Vite, et /api passe au back (/api/health) ;
 #   5. le front : une sauvegarde dans l'îlot est servie par Vite sans redémarrage ;
 #   6. le back : une sauvegarde dans src/ relance le serveur (cargo watch), qui répond de nouveau ;
 #   7. le voyant d'architecture : vert, rouge quand une couche pure importe sqlx (verify) ou quand
-#      le domaine dépend de HTTP (architecture), vert après retrait ;
-#   8. l'agent ne termine pas son tour en rouge (hook Stop, harness/hooks/fin-de-tour.sh : code 2) ;
-#   9. rien ne se committe en rouge (hook pre-commit, core.hooksPath=harness/hooks).
+#      le domaine dépend de HTTP (architecture), vert après retrait ; « arbitrage » quand la retouche
+#      touche le contrat (perimetre), vert quand il revient à son état d'entrée ;
+#   8. l'agent ne termine pas son tour en rouge, ni hors du périmètre dans l'atelier (hook Stop,
+#      harness/hooks/fin-de-tour.sh : code 2) ; hors atelier, le périmètre ne s'applique pas ;
+#   9. rien ne se committe en rouge, ni hors du périmètre depuis l'atelier (hook pre-commit,
+#      core.hooksPath=harness/hooks).
 # Ne prouve pas : l'agent lui-même (aucun jeton de modèle dans un gate), ni la poussée HMR par
 # websocket jusqu'au navigateur (on vérifie que Vite sert le module modifié).
 set -euo pipefail
@@ -56,7 +59,7 @@ A="http://127.0.0.1:$PORT_APP"
 
 # 1. Page de pilotage et bandeau.
 attendre 120 "page de pilotage injoignable" curl -sf "$P/"
-curl -sf "$P/" | grep -q "Prototype : données fictives uniquement" || echec "bandeau « prototype » absent"
+curl -sf "$P/" | grep -q "Retouche UX : données fictives uniquement" || echec "bandeau « retouche UX » absent"
 echo "  ✓ page de pilotage et bandeau"
 
 # 2. Terminal : identifiants exigés.
@@ -107,17 +110,31 @@ printf 'use crate::http::routes;\n' > "$COPIE/src/domain/essai_atelier.rs"
 attendre 30 "voyant pas rouge quand le domaine dépend de HTTP" statut rouge
 rm -f "$COPIE/src/domain/essai_atelier.rs"
 attendre 30 "voyant pas revenu au vert" statut vert
-echo "  ✓ voyant : rouge sur une crate d'infrastructure et sur une couche à rebours, vert après retrait"
+[ -f "$COPIE/atelier/etat/perimetre-base.txt" ] || echec "le garde n'a pas posé l'empreinte d'entrée du périmètre"
+CONTRAT="$COPIE/openapi/todos.openapi.json"
+cp "$CONTRAT" "$COPIE/contrat.orig"
+printf '\n' >> "$CONTRAT"
+attendre 30 "voyant pas en arbitrage quand la retouche touche le contrat" statut arbitrage
+cp "$COPIE/contrat.orig" "$CONTRAT"
+attendre 30 "voyant pas revenu au vert quand le contrat revient à son état d'entrée" statut vert
+echo "  ✓ voyant : rouge sur une crate d'infrastructure et sur une couche à rebours, arbitrage sur le contrat, vert après retrait"
 
 # 8. Hook Stop : la fin de tour est refusée en rouge, acceptée en vert.
 fin_de_tour() { echo '{}' | TMPDIR="$COPIE" CLAUDE_PROJECT_DIR="$COPIE" bash "$COPIE/harness/hooks/fin-de-tour.sh" 2>/dev/null; }
+grep -q 'FOYER_ATELIER: "1"' "$COPIE/atelier/compose.yml" || echec "FOYER_ATELIER absent de l'agent (atelier/compose.yml)"
 grep -q 'harness/hooks/fin-de-tour.sh' "$COPIE/.claude/settings.json" || echec "hook Stop absent de .claude/settings.json"
 printf 'use crate::adapter::identity;\n' > "$COPIE/src/application/essai_atelier.rs"
 set +e; fin_de_tour; code=$?; set -e
 [ "$code" = 2 ] || echec "fin de tour acceptée en rouge (code $code au lieu de 2)"
 rm -f "$COPIE/src/application/essai_atelier.rs"
 fin_de_tour || echec "fin de tour refusée en vert"
-echo "  ✓ agent : fin de tour refusée en rouge (code 2), acceptée en vert"
+printf 'touche le domaine\n' > "$COPIE/src/domain/essai_atelier.txt"
+set +e; FOYER_ATELIER=1 fin_de_tour; code=$?; set -e
+[ "$code" = 2 ] || echec "fin de tour acceptée dans l'atelier alors que la retouche touche le domaine (code $code)"
+fin_de_tour || echec "hors atelier, le périmètre ne devrait pas s'appliquer"
+rm -f "$COPIE/src/domain/essai_atelier.txt"
+FOYER_ATELIER=1 fin_de_tour || echec "fin de tour refusée dans l'atelier alors que la retouche reste dans l'îlot"
+echo "  ✓ agent : fin de tour refusée en rouge et hors du périmètre dans l'atelier (code 2), acceptée sinon"
 
 # 9. Hook pre-commit : un commit rouge est refusé, un commit vert passe.
 g() { git -C "$COPIE" -c user.name=gate -c user.email=gate@exemple.invalid -c commit.gpgsign=false "$@"; }
@@ -128,6 +145,11 @@ g add -A
 if g commit -qm "rouge" >/dev/null 2>&1; then echec "commit accepté avec une architecture rouge"; fi
 rm -f "$COPIE/src/domain/essai_atelier.rs"; g add -A
 g commit -qm "vert" --allow-empty >/dev/null 2>&1 || echec "commit refusé avec une architecture verte"
-echo "  ✓ commit : refusé en rouge, accepté en vert"
+printf '\n' >> "$CONTRAT"; g add -A
+if FOYER_ATELIER=1 g commit -qm "contrat depuis l'atelier" >/dev/null 2>&1; then echec "commit du contrat accepté depuis l'atelier"; fi
+g reset -q; cp "$COPIE/contrat.orig" "$CONTRAT"
+printf '\n<!-- retouche -->\n' >> "$COPIE/frontend-todos/src/Todos.svelte"; g add frontend-todos/src/Todos.svelte
+FOYER_ATELIER=1 g commit -qm "retouche de l'îlot" >/dev/null 2>&1 || echec "commit d'une retouche de l'îlot refusé depuis l'atelier"
+echo "  ✓ commit : refusé en rouge et, depuis l'atelier, hors du périmètre ; accepté en vert dans l'îlot"
 
-echo "atelier: 🟢 l'atelier démarre, recharge le front et le back, et garde l'architecture (voyant, fin de tour, commit)."
+echo "atelier: 🟢 l'atelier démarre, recharge le front et le back, garde l'architecture et le périmètre de la retouche (voyant, fin de tour, commit)."

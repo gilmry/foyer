@@ -39,6 +39,8 @@
     #voyant[data-statut="vert"] .pastille { background: #2e8b57; }
     #voyant[data-statut="rouge"] .pastille { background: #c0392b; }
     #voyant[data-statut="rouge"] summary { border-color: #c0392b; }
+    #voyant[data-statut="arbitrage"] .pastille { background: #c27c0e; }
+    #voyant[data-statut="arbitrage"] summary { border-color: #c27c0e; }
     #voyant pre { position: absolute; z-index: 2; top: 2.2rem; left: 0; margin: 0; min-width: 22rem; max-width: 80vw;
       padding: .6rem .75rem; white-space: pre-wrap; font-size: .8rem; background: var(--fond);
       border: 1px solid var(--trait); border-radius: .4rem; }
@@ -67,7 +69,7 @@
     <h1>Atelier kit-actix</h1>
     <details id="voyant" data-statut="inconnu">
       <summary><span class="pastille" aria-hidden="true"></span><span id="voyant-texte">Architecture : en attente</span></summary>
-      <pre id="voyant-rapport">Le voyant attend le premier passage du gate verify.</pre>
+      <pre id="voyant-rapport">Le voyant attend le premier passage des gates verify, architecture et perimetre.</pre>
     </details>
     <nav aria-label="Panneaux">
       <button type="button" data-cible="terminal" aria-pressed="true">Agent</button>
@@ -75,8 +77,9 @@
       <button type="button" data-cible="journaux" aria-pressed="false">Journaux</button>
     </nav>
   </header>
-  <p class="bandeau">Prototype : données fictives uniquement. Ce qui est fait ici n'est pas en production ;
-    on y passe par les gates et la livraison du pilote.</p>
+  <p class="bandeau">Retouche UX : données fictives uniquement. On retouche l'îlot ; le contrat et le
+    domaine ne changent pas ici, ils passent par une demande de changement de domaine. Rien n'est en
+    production : on y passe par les gates et la livraison du pilote.</p>
   <main>
     <section id="terminal" class="visible">
       <h2>Agent</h2>
@@ -116,8 +119,11 @@
         if (!r.ok) throw new Error(String(r.status));
         const v = await r.json();
         voyant.dataset.statut = v.statut;
-        document.getElementById('voyant-texte').textContent =
-          v.statut === 'vert' ? 'Architecture : verte' : 'Architecture : rouge, à corriger';
+        document.getElementById('voyant-texte').textContent = {
+          vert: 'Architecture : verte, retouche dans l\'îlot',
+          rouge: 'Architecture : rouge, à corriger',
+          arbitrage: 'Arbitrage : la retouche touche le contrat ou le domaine',
+        }[v.statut] ?? `Voyant : ${v.statut}`;
         document.getElementById('voyant-rapport').textContent =
           `${v.commande}  (${new Date(v.quand).toLocaleTimeString('fr')})\n\n${v.rapport}`;
       } catch {

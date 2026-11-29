@@ -34,7 +34,7 @@ else
   non_joues+=(k8s)
 fi
 if [ "$KIT_ATELIER" = 1 ]; then
-  run bash "$ROOT/harness/e2e-atelier.sh"        # atelier de vibe coding : rechargements et voyant (#62)
+  run bash "$ROOT/harness/e2e-atelier.sh"        # atelier de retouche UX : rechargements, voyant et périmètre (#62, #73)
 else
   echo ""; echo "⏭ atelier non joué (KIT_ATELIER=0)."
   non_joues+=(atelier)

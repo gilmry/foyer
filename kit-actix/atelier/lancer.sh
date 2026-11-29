@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lance l'atelier de vibe coding du kit-actix, puis donne l'adresse de la page de pilotage.
+# Lance l'atelier de retouche UX du kit-actix, puis donne l'adresse de la page de pilotage.
 #
 #   bash atelier/lancer.sh              démarre (construit les images à la première fois)
 #   bash atelier/lancer.sh --arreter    arrête, garde la base et les caches de compilation
@@ -30,6 +30,9 @@ esac
 
 # Le voyant écrit ici ; créé par le poste pour qu'il appartienne à l'utilisateur, pas à root.
 mkdir -p atelier/etat
+# Nouvelle session de retouche : le service garde repose l'empreinte d'entrée du contrat et du
+# domaine (harness/perimetre.sh) ; ce qui y changera ensuite sera un arbitrage.
+rm -f atelier/etat/perimetre-base.txt
 
 # Rien ne se committe en rouge : hook pre-commit du kit (gates verify et architecture). Posé
 # seulement quand le kit est la racine de son dépôt (projet dérivé), jamais dans un dépôt parent.

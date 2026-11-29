@@ -35,6 +35,15 @@ Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la P
   - *Code du projet*. Conduite : copier ces fichiers, lancer `bash harness/architecture.sh` ; un
     projet qui a fait évoluer ses couches liste ses écarts actuels dans
     `harness/architecture-ecarts.txt`, puis les résorbe, sans en ajouter.
+- ➕ **Le périmètre de la retouche UX est tenu** (#73, décision du PO : `skills/ADR-retouche-ux.md`
+  de Foyer). L'atelier retouche l'îlot ; toucher le contrat, le domaine, l'application ou les
+  migrations est un arbitrage. `harness/perimetre.sh` compare ces zones à leur empreinte d'entrée
+  en session ; le voyant passe à « arbitrage », et dans l'atelier (`FOYER_ATELIER=1`) le hook `Stop`
+  refuse la fin de tour et le hook `pre-commit` refuse le commit. Modèle de demande :
+  `docs/demandes-domaine/MODELE.md`. Bandeau de la page : « Retouche UX ».
+  - *Code du projet* : `harness/perimetre.sh`, `harness/hooks/`, `atelier/` (garde, composition,
+    lanceur, page), `docs/demandes-domaine/`. Conduite : reprendre ces fichiers avec l'atelier ;
+    hors atelier, rien ne change (le périmètre ne s'applique pas).
 - ➕ **`KIT_K8S=0` saute le gate `k8s` dans `harness/ci.sh`** (*socle* : non ; *code du projet* :
   `harness/ci.sh`, `AGENTS.md`). Sur un poste sans k3d, la CI s'achève alors en « k8s non joué »,
   jamais en vert complet. Défaut inchangé : le gate est joué. Un projet qui vise Sluis le garde.

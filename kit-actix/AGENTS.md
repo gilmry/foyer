@@ -47,7 +47,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
 | `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
 | `architecture` (sens des dépendances : domaine ← application ← adaptateurs, HTTP sans adaptateur concret, un test par cas d'usage ; cliquet sur les écarts hérités de `harness/architecture-ecarts.txt`) | `bash harness/architecture.sh` | — |
-| `atelier` (l'atelier de vibe coding démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant d'architecture rouge puis vert ; sur une copie jetable du kit, #62) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
+| `atelier` (l'atelier de retouche UX démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant rouge, arbitrage puis vert, hooks Stop et pre-commit qui tiennent l'architecture et le périmètre ; sur une copie jetable du kit, #62, #73) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
 | **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
@@ -171,15 +171,19 @@ qui a émergé du domaine (`../skills/retouche-ux.md`).
   écrans). Si la retouche demande de toucher `openapi/`, `src/domain/`, `src/application/` ou
   `database/migrations/`, **ne le fais pas** : écris une demande de changement de domaine (la
   phrase de l'utilisateur, l'écran, le changement de contrat pressenti, ce que l'îlot a déjà
-  essayé) dans `docs/demandes-domaine/`, et arrête-toi. Elle repart en conception.
+  essayé) dans `docs/demandes-domaine/` (modèle : `MODELE.md`), et arrête-toi. Elle repart en
+  conception. Ce périmètre est tenu, pas seulement dit : `bash harness/perimetre.sh` compare ces
+  zones à leur empreinte d'entrée en session (posée par le service `garde`, effacée à chaque
+  `lancer.sh`, montée en lecture seule pour l'agent) ; le voyant passe alors à **arbitrage**, la
+  fin de tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
 
-- **Voyant d'architecture** : le service `garde` rejoue `bash harness/verify.sh` et
-  `bash harness/architecture.sh` à chaque sauvegarde et écrit leur verdict dans
+- **Voyant** : le service `garde` rejoue `bash harness/verify.sh`,
+  `bash harness/architecture.sh` et `bash harness/perimetre.sh` à chaque sauvegarde et écrit leur verdict dans
   `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran
   marche.
-- **Trois verrous, pas une consigne** : le voyant rouge se voit ; un tour de l'agent ne se termine
-  pas en rouge (hook `Stop` de `.claude/settings.json`, trois refus au plus, puis l'humain
-  tranche) ; rien ne se committe en rouge (hook `pre-commit`, posé par `atelier/lancer.sh` quand
+- **Trois verrous, pas une consigne** : le voyant rouge (ou en arbitrage) se voit ; un tour de
+  l'agent ne se termine pas en rouge ni hors du périmètre (hook `Stop` de `.claude/settings.json`, trois refus au plus, puis l'humain
+  tranche) ; rien ne se committe en rouge, ni hors du périmètre depuis l'atelier (hook `pre-commit`, posé par `atelier/lancer.sh` quand
   le kit est la racine du dépôt). OpenCode n'a pas encore son équivalent du hook `Stop`.
 - **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
   de la règle. On en retire, on n'en ajoute jamais sans ADR.
