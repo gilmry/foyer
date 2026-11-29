@@ -278,12 +278,20 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
 - **État** :
   - le pilote est prouvé sur des projets réels ;
   - l'arbitre de promotion reste **provisoire** (#7) ;
-  - l'UI Foyer et le cockpit sont proposés, pas construits ;
+  - **UI Foyer v0** dans l'atelier de kit-actix, prouvée par le gate `ui-foyer` le 2026-11-29 (#78) :
+    journal d'événements `.foyer/evenements.jsonl` à liste fermée, sans texte libre, écrit par les
+    hooks de Claude Code, les gates de la CI et l'agent ; validé par le service `garde` ; panneau du
+    pilote (registre, rôle, skills, gates, arbitrages) et boutons qui écrivent les commandes Foyer
+    dans le terminal, vérifiés dans Chromium ; cœur Foyer monté en lecture seule, commandes et
+    sous-agents du projet en pointeurs. Non prouvé : les champs des hooks sur un vrai tour de
+    Claude Code. Écart nommé avec l'ADR-005 : ni Traefik, ni back FastAPI, ni SSE dans la v0 ;
+  - le cockpit est conçu, pas construit ;
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
     registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
     (#70).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
-- **Priorité** : #78, l'UI Foyer v0 (un projet, en local), puis #79, le cockpit v0.
+- **Priorité** : #79, le cockpit v0, qui lit le journal posé par l'UI Foyer v0 ; puis le reste de
+  l'ADR-005 (Traefik et authentification commune, back FastAPI, SSE).
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
   - #70, le gate du socle et le parcours « mise à jour du kit », rejoué sur un projet dérivé réel ;

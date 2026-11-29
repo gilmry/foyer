@@ -3,7 +3,14 @@
 # construites à froid par ensure-images.sh. « Clone → bash docker/build.sh → bash harness/ci.sh ».
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-run() { echo ""; echo "▶ $*"; "$@"; }
+# Chaque gate rend son statut au journal du pilote (harness/evenement.sh), que lit l'UI Foyer :
+# nom du script (e2e-smoke…), vert ou rouge. Un rouge arrête la CI, comme avant.
+run() {
+  echo ""; echo "▶ $*"
+  local nom; nom="$(basename "${!#}" .sh | tr -c 'a-z0-9\n-' '-')"
+  if "$@"; then bash "$ROOT/harness/evenement.sh" gate "$nom" vert 2>/dev/null || true
+  else local code=$?; bash "$ROOT/harness/evenement.sh" gate "$nom" rouge 2>/dev/null || true; return "$code"; fi
+}
 # KIT_K8S=0 : le gate k8s n'est pas joué (poste sans k3d, kubectl, kustomize, helm, ou sans les
 # ~2,5 Go qu'il demande). Il est alors écrit « non joué », jamais vert. Défaut : 1, joué.
 # Un projet qui vise Sluis le joue toujours (AGENTS.md, section des gates).
@@ -36,9 +43,10 @@ fi
 if [ "$KIT_ATELIER" = 1 ]; then
   run bash "$ROOT/harness/e2e-atelier.sh"        # atelier de retouche UX : rechargements, voyant et périmètre (#62, #73)
   run bash "$ROOT/harness/e2e-maquette.sh"       # maquette cliquable : front seul sur le contrat simulé
+  run bash "$ROOT/harness/e2e-ui-foyer.sh"       # UI Foyer v0 : journal du pilote, page, commandes (#78)
 else
-  echo ""; echo "⏭ atelier et maquette non joués (KIT_ATELIER=0)."
-  non_joues+=(atelier maquette)
+  echo ""; echo "⏭ atelier, maquette et ui-foyer non joués (KIT_ATELIER=0)."
+  non_joues+=(atelier maquette ui-foyer)
 fi
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh" # déploiement répété sur une cible jetable (Debian 12, sans compilateur)

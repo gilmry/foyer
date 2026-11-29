@@ -20,6 +20,9 @@
 # Accès AppRole de l’application à OpenBao (coffre-serveur.sh) : jamais versionné.
 /.secrets/
 
+# Pilote : journal d'événements lu par l'UI Foyer (harness/evenement.sh), jamais versionné.
+/.foyer/
+
 # Atelier : verdict du voyant (régénéré à chaque sauvegarde) et secrets en clair.
 /atelier/etat/*
 !/atelier/etat/.gitkeep

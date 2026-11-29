@@ -30,6 +30,18 @@
     .bandeau { margin: 0; padding: .3rem .75rem; font-size: .8rem; background: #fff4d6; color: #5c4200;
       border-bottom: 1px solid #e8d49a; }
     @media (prefers-color-scheme: dark) { .bandeau { background: #3a3018; color: #f0dca8; border-color: #5c4a20; } }
+    /* Pilote Foyer (UI Foyer v0, #78) : registre, qui pilote, gates, et les commandes Foyer. */
+    #pilote { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; padding: .4rem .75rem;
+      border-bottom: 1px solid var(--trait); font-size: .85rem; }
+    #pilote dl { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: 0; }
+    #pilote dt { display: inline; font-weight: 600; }
+    #pilote dd { display: inline; margin: 0 0 0 .3rem; }
+    #pilote .gate-rouge { color: #c0392b; font-weight: 600; }
+    #pilote .commandes { display: flex; gap: .3rem; margin-left: auto; }
+    #pilote .commandes button { font: inherit; padding: .3rem .6rem; border: 1px solid var(--accent);
+      background: transparent; color: var(--accent); border-radius: .4rem; cursor: pointer; }
+    #pilote-message { flex-basis: 100%; margin: 0; color: #c0392b; }
+    #pilote-message:empty { display: none; }
     /* Voyant d'architecture : le verdict du gate verify, rejoué à chaque sauvegarde. */
     #voyant { position: relative; }
     #voyant summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .4rem;
@@ -80,10 +92,26 @@
   <p class="bandeau"><strong id="mode">Mode : en attente du voyant</strong>. Retouche UX : données fictives uniquement. On retouche l'îlot ; le contrat et le
     domaine ne changent pas ici, ils passent par une demande de changement de domaine. Rien n'est en
     production : on y passe par les gates et la livraison du pilote.</p>
+  <aside id="pilote" aria-label="Pilote Foyer">
+    <dl>
+      <div><dt>Registre</dt><dd id="pilote-registre">aucun</dd></div>
+      <div><dt>Pilote</dt><dd id="pilote-qui">personne encore</dd></div>
+      <div><dt>Rôle</dt><dd id="pilote-role">aucun</dd></div>
+      <div><dt>Skills</dt><dd id="pilote-skills">aucun</dd></div>
+      <div><dt>Gates</dt><dd id="pilote-gates">aucun statut</dd></div>
+      <div><dt>Arbitrages</dt><dd id="pilote-arbitrages">aucun</dd></div>
+    </dl>
+    <div class="commandes" role="group" aria-label="Commandes Foyer">
+      <button type="button" data-commande="foyer-status">État</button>
+      <button type="button" data-commande="foyer-next">Étape suivante</button>
+      <button type="button" data-commande="foyer-bascule">Point irréversible</button>
+    </div>
+    <p id="pilote-message" role="status"></p>
+  </aside>
   <main>
     <section id="terminal" class="visible">
       <h2>Agent</h2>
-      <iframe src="/terminal/" title="Terminal de l'agent"></iframe>
+      <iframe id="cadre-terminal" src="/terminal/" title="Terminal de l'agent"></iframe>
     </section>
     <section id="app" data-format="mobile">
       <h2>Application (mobile first)</h2>
@@ -100,7 +128,7 @@
     </section>
   </main>
   <script>
-    // L'application tourne sur son propre port (HMR d'Astro) ; même hôte que cette page.
+    // L'application tourne sur son propre port (HMR de Vite) ; même hôte que cette page.
     const port = new URLSearchParams(location.search).get('port-app') || '4321';
     document.getElementById('cadre-app').src = `${location.protocol}//${location.hostname}:${port}/`;
     for (const b of document.querySelectorAll('#formats button')) {
@@ -134,6 +162,57 @@
       }
     }
     lireVoyant(); setInterval(lireVoyant, 2000);
+
+    // Pilote : /etat/pilote.json, produit et validé par le service garde depuis le journal
+    // .foyer/evenements.jsonl et le registre. Tout s'affiche en texte (textContent), jamais en HTML :
+    // la page partage son origine avec le terminal de l'agent.
+    const texte = (id, valeur) => { document.getElementById(id).textContent = valeur; };
+    async function lirePilote() {
+      try {
+        const r = await fetch('/etat/pilote.json', {cache: 'no-store'});
+        if (!r.ok) throw new Error(String(r.status));
+        const e = await r.json();
+        const reg = e.registre;
+        texte('pilote-registre', reg ? `${reg.fichier} · porte ${reg.porte ?? 'inconnue'}${reg.phase ? ' · ' + reg.phase : ''}` : 'aucun');
+        texte('pilote-qui', e.pilote ? `${e.pilote}${e.harnais ? ' (' + e.harnais + ')' : ''}` : 'personne encore');
+        texte('pilote-role', e.role ? e.role.nom : 'aucun');
+        texte('pilote-skills', e.skills?.length ? e.skills.map((s) => s.nom).join(', ') : 'aucun');
+        const gates = Object.values(e.gates ?? {}).sort((a, b) => (a.statut === 'rouge' ? -1 : 1) - (b.statut === 'rouge' ? -1 : 1));
+        const dd = document.getElementById('pilote-gates');
+        dd.replaceChildren();
+        if (!gates.length) dd.textContent = 'aucun statut';
+        for (const [i, g] of gates.entries()) {
+          const span = document.createElement('span');
+          span.textContent = `${i ? ', ' : ''}${g.nom} ${g.statut}`;
+          if (g.statut === 'rouge') span.className = 'gate-rouge';
+          dd.append(span);
+        }
+        const enAttente = (reg?.arbitrages ?? 0) + (e.arbitrages?.length ?? 0);
+        texte('pilote-arbitrages', enAttente ? `${enAttente} en attente` : 'aucun');
+      } catch {
+        texte('pilote-registre', 'état du pilote injoignable');
+      }
+    }
+    lirePilote(); setInterval(lirePilote, 2000);
+
+    // Commandes Foyer : écrites dans le terminal de l'agent, comme si on les tapait. L'UI ne fait
+    // jamais elle-même ce que fait une commande. Liste fermée : rien de lu ailleurs n'est envoyé.
+    const COMMANDES = new Set(['foyer-status', 'foyer-next', 'foyer-bascule']);
+    for (const b of document.querySelectorAll('#pilote [data-commande]')) {
+      b.addEventListener('click', () => {
+        const nom = b.dataset.commande;
+        if (!COMMANDES.has(nom)) return;
+        const term = document.getElementById('cadre-terminal').contentWindow?.term;
+        if (!term || typeof term.input !== 'function') {
+          texte('pilote-message', 'Terminal pas encore prêt : ouvre-le, puis réessaie.');
+          return;
+        }
+        texte('pilote-message', '');
+        term.input(`/${nom}`);
+        term.input('\r');
+        document.querySelector('nav button[data-cible="terminal"]')?.click();
+      });
+    }
     for (const b of document.querySelectorAll('nav button')) {
       b.addEventListener('click', () => {
         for (const autre of document.querySelectorAll('nav button')) {

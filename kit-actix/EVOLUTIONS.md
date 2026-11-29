@@ -35,6 +35,18 @@ Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la P
   - *Code du projet*. Conduite : copier ces fichiers, lancer `bash harness/architecture.sh` ; un
     projet qui a fait évoluer ses couches liste ses écarts actuels dans
     `harness/architecture-ecarts.txt`, puis les résorbe, sans en ajouter.
+- ➕ **UI Foyer v0 : piloter le pilote depuis la page de l'atelier** (#78, gate `ui-foyer`). Journal
+  d'événements `.foyer/evenements.jsonl` (`harness/evenement.sh`, liste fermée, sans texte libre),
+  écrit par les hooks de Claude Code (`harness/hooks/journal-claude.sh`), par les gates de
+  `harness/ci.sh` et par l'agent ; validé par le service `garde` (`atelier/pilote-etat.mjs`) en
+  `atelier/etat/pilote.json` ; panneau du pilote et boutons de commande dans la page. Le dépôt
+  Foyer est monté en lecture seule sur `/foyer` (`FOYER_DEPOT`, trouvé par `lancer.sh`) ; commandes
+  `/foyer-*` et sous-agents `foyer-*` du projet en fins pointeurs. `AGENT_HARNAIS=shell` pour un
+  terminal sans modèle.
+  - *Code du projet* : `.claude/`, `harness/evenement.sh`, `harness/hooks/journal-claude.sh`,
+    `harness/ci.sh`, `harness/e2e-ui-foyer.sh`, `harness/visual/ui-foyer.mjs`, `atelier/`,
+    `.gitignore`. Conduite : reprendre ces fichiers avec l'atelier ; garder le dépôt Foyer à côté
+    du projet (`../foyer`) ou le désigner par `FOYER_DEPOT`.
 - ➕ **La maquette cliquable : front seul, sur le contrat simulé** (`bash atelier/lancer.sh
   --maquette`, gate `maquette`). Profils compose `complet` (base et back réels) et `maquette`
   (service `simulation`, Prism 5.15.10 épinglé, qui sert le contrat et ses exemples). Le relais de

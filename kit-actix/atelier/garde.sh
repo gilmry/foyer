@@ -21,8 +21,17 @@ ecrire() {  # statut, rapport : écriture atomique, la page ne lit jamais un fic
     "$1" "$2" "$MODE" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
 }
 
-precedente=""
+# État du pilote pour l'UI Foyer (atelier/pilote-etat.mjs) : le journal .foyer/evenements.jsonl et
+# le registre, validés ici, rendus dans /etat/pilote.json ; la page ne lit que ce fichier.
+empreinte_pilote() { find .foyer PROJET.md RELEASE.md RETROFIT.md -maxdepth 1 -type f -printf '%T@ %s %p\n' 2>/dev/null | sort | md5sum; }
+
+precedente=""; precedente_pilote=""
 while :; do
+  p="$(empreinte_pilote)"
+  if [ "$p" != "$precedente_pilote" ]; then
+    precedente_pilote="$p"
+    node /workspace/atelier/pilote-etat.mjs /workspace "$SORTIE/pilote.json" || echo "[garde] état du pilote illisible"
+  fi
   # Empreinte d'entrée : posée au premier passage de la session (lancer.sh l'efface à chaque lancement).
   [ -f "$SORTIE/perimetre-base.txt" ] || PERIMETRE_BASE="$SORTIE/perimetre-base.txt" bash harness/perimetre.sh --base
   e="$(empreinte)"

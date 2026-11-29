@@ -49,6 +49,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `architecture` (sens des dépendances : domaine ← application ← adaptateurs, HTTP sans adaptateur concret, un test par cas d'usage ; cliquet sur les écarts hérités de `harness/architecture-ecarts.txt`) | `bash harness/architecture.sh` | — |
 | `atelier` (l'atelier de retouche UX démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant rouge, arbitrage puis vert, hooks Stop et pre-commit qui tiennent l'architecture et le périmètre ; sur une copie jetable du kit, #62, #73) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image Prism épinglée, projet compose à lui (auto, détruit en fin) |
+| `ui-foyer` (UI Foyer v0 : le journal refuse ce qui n'a pas sa forme, les hooks ne gardent que le nom d'une commande `/foyer-*`, le garde écarte les lignes piégées, la page affiche qui pilote en texte, le bouton « État » écrit `/foyer-status` dans le terminal et le soumet ; Chromium sur une copie jetable, agent shell, #78) | `bash harness/e2e-ui-foyer.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image du gate visuel, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
 | **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
@@ -185,6 +186,14 @@ réussie. Le contrat vient de la conception : la maquette ne le change pas (mêm
   `lancer.sh`, montée en lecture seule pour l'agent) ; le voyant passe alors à **arbitrage**, la
   fin de tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
 
+- **Pilote Foyer (UI Foyer v0)** : la page montre le registre (porte, phase, arbitrages), qui
+  pilote, sous quel rôle, avec quels skills, et le dernier statut des gates ; ses boutons écrivent
+  `/foyer-status`, `/foyer-next` ou `/foyer-bascule` dans ton terminal. Le dépôt Foyer est monté en
+  lecture seule sur `/foyer` : les commandes `.claude/commands/foyer-*.md` et les sous-agents
+  `.claude/agents/foyer-*.md` de ce projet y renvoient. Tes hooks (`.claude/settings.json`)
+  journalisent commandes, rôles et skills ; pour un événement que rien n'écrit (un arbitrage), lance
+  `bash harness/evenement.sh <type> <nom> [statut]`. Jamais de texte libre dans le journal : la
+  commande refuse ce qui n'a pas sa forme.
 - **Voyant** : le service `garde` rejoue `bash harness/verify.sh`,
   `bash harness/architecture.sh` et `bash harness/perimetre.sh` à chaque sauvegarde et écrit leur verdict dans
   `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran

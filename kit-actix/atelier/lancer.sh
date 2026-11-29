@@ -38,6 +38,20 @@ case "${1:-}" in
   *) arret "option inconnue : $1 (--maquette, --arreter ou --nettoyer)" ;;
 esac
 
+# Le cœur Foyer (commandes /foyer-*, sous-agents, skills) : le dépôt parent si le kit y vit encore,
+# sinon le dépôt voisin ../foyer, sinon FOYER_DEPOT. Sans lui, l'atelier marche, pas le pilote.
+if [ -z "${FOYER_DEPOT:-}" ]; then
+  for candidat in "$KIT/.." "$KIT/../foyer"; do
+    [ -f "$candidat/pilote/BOOTSTRAP.md" ] && { FOYER_DEPOT="$(cd "$candidat" && pwd)"; break; }
+  done
+fi
+if [ -n "${FOYER_DEPOT:-}" ] && [ -f "$FOYER_DEPOT/pilote/BOOTSTRAP.md" ]; then
+  export FOYER_DEPOT
+else
+  unset FOYER_DEPOT
+  echo "atelier : dépôt Foyer introuvable (FOYER_DEPOT) ; les commandes /foyer-* ne serviront pas." >&2
+fi
+
 # Le voyant écrit ici ; créé par le poste pour qu'il appartienne à l'utilisateur, pas à root.
 mkdir -p atelier/etat
 # Nouvelle session de retouche : le service garde repose l'empreinte d'entrée du contrat et du

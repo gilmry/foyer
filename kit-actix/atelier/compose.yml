@@ -20,7 +20,9 @@
 # uniquement avec TODO_ENV=development. Pour OpenBao, voir harness/e2e-coffre-serveur.sh.
 #
 # Lancement (depuis kit-actix/) : bash atelier/lancer.sh   — ou à la main :
-#   sops exec-env atelier/secrets.sops.env 'docker compose -f atelier/compose.yml up --build'
+#   COMPOSE_PROFILES=complet sops exec-env atelier/secrets.sops.env \
+#     'docker compose -f atelier/compose.yml up --build'
+# (sans profil, ni base ni back ne démarrent ; FOYER_DEPOT désigne le dépôt Foyer, voir lancer.sh)
 # Tous les ports sont liés à 127.0.0.1 : un accès distant passe par un reverse proxy HTTPS avec
 # une vraie authentification, jamais par une ouverture directe.
 name: atelier-kit-actix
@@ -113,8 +115,11 @@ services:
     volumes:
       - ..:/workspace        # le kit seulement : ni socket Docker, ni clés, ni $HOME de l'hôte
       - ./etat:/workspace/atelier/etat:ro   # le verdict et l'empreinte d'entrée : lus, jamais réécrits
+      - ${FOYER_DEPOT:-./sans-foyer}:/foyer:ro   # le cœur Foyer (pilote/, skills/…) : lu, jamais écrit
     environment:
       FOYER_ATELIER: "1"     # les hooks Stop et pre-commit tiennent alors le périmètre de la retouche
+      FOYER_DEPOT: /foyer
+      FOYER_PILOTE: ${TTYD_USER:-}   # qui pilote : la personne authentifiée par le terminal (ADR-005)
       CLAUDE_CODE_OAUTH_TOKEN:   # injecté par « sops exec-env », jamais écrit sur disque
       TTYD_USER: ${TTYD_USER:?TTYD_USER manquant (secrets.sops.env)}
       TTYD_PASS: ${TTYD_PASS:?TTYD_PASS manquant (secrets.sops.env)}
