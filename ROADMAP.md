@@ -9,6 +9,23 @@ commit. Une case n'avance que **sur preuve** : un gate qui passe, ou une preuve 
 « Écrit » n'est pas « prouvé ». Chaque issue ouverte porte une étiquette `capacité:<slug>` et un
 jalon d'horizon ; une issue sans capacité est à rattacher ou à fermer.
 
+## Priorité du PO : l'atelier et le cockpit d'abord
+
+Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
+
+1. **L'atelier de vibe coding de kit-actix** (C11) : on vibe code **directement dans
+   l'architecture du kit**, objectivée par un voyant qui rejoue le gate structurel à chaque
+   sauvegarde (#73, gate `atelier` #62), puis le réseau sortant de l'agent borné (#74).
+2. **La décision de méthode** : l'atelier est un mode de chaque kit, pas un squelette jetable à
+   rétrofiter ; ADR, skill et decks alignés (#77).
+3. **Le même atelier dans kit-fastapi** (#75), puis **kit-php** (#76).
+4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
+   (#78, ADR-005 de kit-actix).
+5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007).
+
+Le reste suit ses horizons ci-dessous. Une exposition sur internet de l'atelier ou de l'UI attend
+toujours le second facteur (#46).
+
 ## Les horizons : des déclencheurs, pas des dates
 
 On ne promet pas de calendrier. Chaque horizon s'ouvre sur un **événement**, comme les paliers de
@@ -24,7 +41,6 @@ la plateforme (ADR-044 de Sluis) : on ne construit pas avant que le déclencheur
 ## Vue d'ensemble
 
 Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ absent · — sans objet.
-« actix » désigne l'état de la branche de la PR #55, en revue.
 
 | # | Capacité | Méthode | actix | fastapi | php | Sluis | Prochain pas |
 |---|---|---|---|---|---|---|---|
@@ -38,8 +54,8 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
 | C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
-| C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
-| C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | H0, H1 |
+| C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | **priorité** |
+| C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | **priorité**, H1 |
 | C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
 
@@ -216,8 +232,20 @@ kit-actix).
 `skills/prototypage-atelier.md`, `tools/atelier/` : un agent dans un terminal web, le hot reload
 du front et du back, l'hexagonale imposée dès le premier fichier.
 
-- **État** : `atelier/compose.yml` existe dans kit-actix, sans gate.
-- **H1** : #62, un gate `atelier`.
+- **État** :
+  - kit-actix : l'atelier n'avait jamais démarré (front vers un dossier absent, lanceur absent,
+    aucune consigne chargée par l'agent). Réparé sur `dev` le 2026-11-29 : îlot servi par Vite en
+    rechargement à chaud, back sous `cargo watch`, voyant d'architecture (`verify.sh` à chaque
+    sauvegarde), bandeau prototype, formats mobile, tablette et bureau, `atelier/lancer.sh` (#73).
+  - Gate `atelier` (`harness/e2e-atelier.sh`, #62) **vert le 2026-11-29** sur une copie jetable :
+    terminal à identifiants, socket Docker en lecture seule, `/api` par Vite, rechargement du front
+    et du back, voyant rouge sur une dépendance interdite puis vert.
+  - Le voyant **signale**, il ne **garantit** pas encore : contrôle des couches limité aux crates
+    d'infrastructure, ni l'agent ni le commit bloqués en rouge (suite de #73).
+  - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate), le réseau sortant borné
+    (#74).
+  - kit-fastapi et kit-php : pas d'atelier (#75, #76).
+- **Priorité** : #73, #62, #74, #77, puis #75 et #76.
 
 ### C12 · Piloter et cockpit
 
@@ -232,11 +260,12 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
     registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
     (#70).
-- **H0** : le PO tranche les ADR-005 à 007.
+- **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
+- **Priorité** : #78, l'UI Foyer v0 (un projet, en local), puis #79, le cockpit v0.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
   - #70, le gate du socle et le parcours « mise à jour du kit », rejoué sur un projet dérivé réel ;
-  - l'UI Foyer, derrière une authentification à second facteur (dépend de C4).
+  - l'UI Foyer exposée sur internet, derrière le second facteur (dépend de C4).
 - **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
 
 ### C13 · Agents et workflows

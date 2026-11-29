@@ -46,8 +46,9 @@ Volumes de cache cargo → compilations rapides après la première.
 | `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
 | `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
+| `atelier` (l'atelier de vibe coding démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant d'architecture rouge puis vert ; sur une copie jetable du kit, #62) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
-| **tous** | `bash harness/ci.sh` (`KIT_K8S=0` : tous sauf `k8s`) | PostgreSQL + OpenBao + Keycloak dev (auto) |
+| **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
 **Reconstruction totale** (OpenBao, base métier et coffre de clés perdus) : il suffit du dépôt (`secrets/cle-maitresse.sops.yaml` : clé maîtresse toutes versions et clé d'index), des deux sauvegardes (`pg_dump` métier, `pg_dump` des clés) et d'**une** clé age de secours. Sur un OpenBao neuf : `coffre-serveur.sh reconstruire`, `coffre-serveur.sh relever-version N`, `pg_restore` des deux bases, `accounts replay-journal`, puis report de `.secrets/openbao-app.env`. Les clés age ne sont jamais dans une sauvegarde (ADR-002, point 12 ; prouvé par `effacement`, étape 6).
 
@@ -157,6 +158,20 @@ trois** (le gate `deploiement` le vérifie).
   y ajoute son entrée dans le même commit.
 - Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
   (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
+## Dans l'atelier (vibe coding)
+
+`bash atelier/lancer.sh` monte l'atelier : l'agent dans un terminal web, l'îlot servi par Vite en
+rechargement à chaud, le back recompilé par `cargo watch`, les journaux, et une page de pilotage
+sur `127.0.0.1:3000` qui montre l'application au format mobile. On y développe **directement dans
+l'architecture du kit** : la loi des couches ci-dessus vaut dès le premier fichier.
+
+- **Voyant d'architecture** : le service `garde` rejoue `bash harness/verify.sh` à chaque
+  sauvegarde et écrit son verdict dans `atelier/etat/architecture.json`. Après chaque modification,
+  **lis ce fichier**. Un rouge se corrige avant toute autre demande, même si l'écran marche.
+- **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
+- L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
+- `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).
 
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).

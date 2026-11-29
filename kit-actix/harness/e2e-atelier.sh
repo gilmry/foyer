@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Gate `atelier` (foyer#62) : l'atelier de vibe coding démarre et fait ce qu'il promet.
+# Joué sur une COPIE jetable du kit (il modifie un fichier du front et un du back), sous un nom de
+# projet compose à lui (jamais celui d'un atelier en cours), détruit à la fin, volumes compris.
+#
+# Prouve :
+#   1. la page de pilotage répond et porte le bandeau « prototype » ;
+#   2. le terminal de l'agent refuse sans identifiants (401) et répond avec (200) ;
+#   3. les journaux répondent, et le proxy du socket Docker refuse toute écriture ;
+#   4. l'application répond par Vite, et /api passe au back (/api/health) ;
+#   5. le front : une sauvegarde dans l'îlot est servie par Vite sans redémarrage ;
+#   6. le back : une sauvegarde dans src/ relance le serveur (cargo watch), qui répond de nouveau ;
+#   7. le voyant d'architecture : vert, rouge quand une couche pure importe sqlx, vert après retrait.
+# Ne prouve pas : l'agent lui-même (aucun jeton de modèle dans un gate), ni la poussée HMR par
+# websocket jusqu'au navigateur (on vérifie que Vite sert le module modifié).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJET="atelier-gate-$$"
+PORT_PILOTAGE="${ATELIER_GATE_PORT:-23000}"
+PORT_APP="${ATELIER_GATE_PORT_APP:-24321}"
+DELAI_BACK="${ATELIER_GATE_DELAI_BACK:-1500}"   # première compilation du back, en secondes
+COPIE="$(mktemp -d)"
+NODE_IMAGE="node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
+
+export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
+
+fin() {
+  local code=$?
+  if [ "$code" != 0 ]; then echo "--- derniers journaux ---"; dc logs --tail 30 2>/dev/null || true; fi
+  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$COPIE"
+  exit "$code"
+}
+trap fin EXIT
+echec() { echo "atelier: 🔴 $*"; exit 1; }
+attendre() {  # secondes, description, commande…
+  local n="$1" quoi="$2"; shift 2
+  for _ in $(seq 1 "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done
+  echec "$quoi (après ${n} s)"
+}
+
+# Copie du kit tel qu'il est sur le poste (fichiers versionnés et nouveaux, sans les ignorés).
+( cd "$ROOT" && git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "$COPIE" )
+mkdir -p "$COPIE/atelier/etat"
+
+echo "▶ démarrage ($PROJET, pilotage :$PORT_PILOTAGE, application :$PORT_APP)"
+dc up --build -d --quiet-pull >"$COPIE/demarrage.log" 2>&1 || { tail -20 "$COPIE/demarrage.log"; echec "la composition ne démarre pas"; }
+
+P="http://127.0.0.1:$PORT_PILOTAGE"
+A="http://127.0.0.1:$PORT_APP"
+
+# 1. Page de pilotage et bandeau.
+attendre 120 "page de pilotage injoignable" curl -sf "$P/"
+curl -sf "$P/" | grep -q "Prototype : données fictives uniquement" || echec "bandeau « prototype » absent"
+echo "  ✓ page de pilotage et bandeau"
+
+# 2. Terminal : identifiants exigés.
+attendre 60 "terminal injoignable" curl -sf -u "$TTYD_USER:$TTYD_PASS" "$P/terminal/"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$P/terminal/")
+[ "$code" = 401 ] || echec "terminal sans identifiants : $code au lieu de 401"
+echo "  ✓ terminal : 401 sans identifiants, 200 avec"
+
+# 3. Journaux, et socket Docker en lecture seule.
+attendre 60 "journaux injoignables" curl -sf "$P/journaux/"
+ecriture=$(docker run --rm --network "${PROJET}_journaux" "$NODE_IMAGE" node -e '
+  fetch("http://socket:2375/containers/create", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({Image: "alpine"})}).then(r => console.log(r.status)).catch(() => console.log("erreur"))')
+[ "$ecriture" = 403 ] || echec "le proxy du socket accepte une écriture (réponse : $ecriture)"
+echo "  ✓ journaux ; écriture sur le socket Docker refusée (403)"
+
+# 4. Application par Vite, /api relayé au back (première compilation : longue).
+attendre 120 "Vite ne sert pas l'application" curl -sf "$A/"
+curl -sf "$A/" | grep -q 'id="todoSection"' || echec "la page de l'îlot n'est pas servie"
+echo "  … compilation du back (jusqu'à ${DELAI_BACK} s la première fois)"
+attendre "$DELAI_BACK" "le back ne répond pas sur /api/health par Vite" curl -sf "$A/api/health"
+echo "  ✓ application par Vite, /api/health par le relais"
+
+# 5. Front : une sauvegarde est servie sans redémarrage.
+MARQUE="marque-atelier-$$"
+printf '\n<p hidden>%s</p>\n' "$MARQUE" >> "$COPIE/frontend-todos/src/Todos.svelte"
+module_marque() { curl -sf "$A/src/Todos.svelte?t=$(date +%s%N)" | grep -q "$MARQUE"; }
+attendre 30 "Vite ne sert pas la modification de l'îlot" module_marque
+echo "  ✓ front : la modification de l'îlot est servie"
+
+# 6. Back : une sauvegarde relance le serveur.
+relances() { dc logs back 2>/dev/null | grep -c '\[Running' || true; }
+avant=$(relances)
+printf '\n// %s\n' "$MARQUE" >> "$COPIE/src/main.rs"
+relance_vue() { [ "$(relances)" -gt "$avant" ]; }
+attendre 300 "cargo watch n'a pas relancé le serveur" relance_vue
+attendre 300 "le back ne répond plus après la relance" curl -sf "$A/api/health"
+echo "  ✓ back : relancé par cargo watch, répond de nouveau"
+
+# 7. Voyant d'architecture.
+statut() { node_statut=$(curl -sf "$P/etat/architecture.json" | grep -o '"statut":"[a-z]*"' || true); [ "$node_statut" = "\"statut\":\"$1\"" ]; }
+attendre 30 "voyant pas vert au départ" statut vert
+printf 'use sqlx::PgPool;\n' > "$COPIE/src/domain/essai_atelier.rs"
+attendre 30 "voyant pas rouge quand le domaine importe sqlx" statut rouge
+rm -f "$COPIE/src/domain/essai_atelier.rs"
+attendre 30 "voyant pas revenu au vert" statut vert
+echo "  ✓ voyant : vert, rouge sur une dépendance interdite, vert après retrait"
+
+echo "atelier: 🟢 l'atelier démarre, recharge le front et le back, et objective l'architecture."

@@ -15,6 +15,14 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
+- ➕ **L'atelier démarre enfin, et il objective l'architecture** (#73, gate `atelier` #62). Il
+  n'avait jamais tourné : le front visait `frontend-site/` (absent) avec `astro dev`, le lanceur
+  était cité sans exister, `node_modules` appartenait à root, l'agent ne chargeait aucune consigne.
+  - *Code du projet* : `atelier/` (composition, `lancer.sh`, `garde.sh`, image du front, page de
+    pilotage), `frontend-todos/index.html` et `vite.atelier.config.mjs` (le build de production ne
+    change pas), `CLAUDE.md` (pointeur vers `AGENTS.md`), section « Dans l'atelier » d'`AGENTS.md`,
+    `harness/e2e-atelier.sh`.
+  - Conduite : un projet dérivé qui utilise son atelier reprend ces fichiers ; sinon, rien à faire.
 - ➕ **`KIT_K8S=0` saute le gate `k8s` dans `harness/ci.sh`** (*socle* : non ; *code du projet* :
   `harness/ci.sh`, `AGENTS.md`). Sur un poste sans k3d, la CI s'achève alors en « k8s non joué »,
   jamais en vert complet. Défaut inchangé : le gate est joué. Un projet qui vise Sluis le garde.

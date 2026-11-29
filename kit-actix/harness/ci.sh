@@ -8,7 +8,12 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 # ~2,5 Go qu'il demande). Il est alors écrit « non joué », jamais vert. Défaut : 1, joué.
 # Un projet qui vise Sluis le joue toujours (AGENTS.md, section des gates).
 KIT_K8S="${KIT_K8S:-1}"
-case "$KIT_K8S" in 0|1) ;; *) echo "KIT_K8S doit valoir 0 ou 1 (reçu : $KIT_K8S)" >&2; exit 2 ;; esac
+# KIT_ATELIER=0 : le gate atelier (trois images, une compilation complète du back) n'est pas joué.
+KIT_ATELIER="${KIT_ATELIER:-1}"
+for reglage in KIT_K8S KIT_ATELIER; do
+  case "${!reglage}" in 0|1) ;; *) echo "$reglage doit valoir 0 ou 1 (reçu : ${!reglage})" >&2; exit 2 ;; esac
+done
+non_joues=()
 
 run bash "$ROOT/harness/verify.sh"          # plancher + structurel (G1/G2/H1/C1)
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
@@ -25,13 +30,20 @@ if [ "$KIT_K8S" = 1 ]; then
   run bash "$ROOT/harness/e2e-k8s.sh"            # k3s jetable comme Sluis : zones, réseau fermé, reconstruction (ADR-004)
 else
   echo ""; echo "⏭ k8s non joué (KIT_K8S=0) : architecture Sluis non prouvée par cette CI."
+  non_joues+=(k8s)
+fi
+if [ "$KIT_ATELIER" = 1 ]; then
+  run bash "$ROOT/harness/e2e-atelier.sh"        # atelier de vibe coding : rechargements et voyant (#62)
+else
+  echo ""; echo "⏭ atelier non joué (KIT_ATELIER=0)."
+  non_joues+=(atelier)
 fi
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh" # déploiement répété sur une cible jetable (Debian 12, sans compilateur)
 
 echo ""
-if [ "$KIT_K8S" = 1 ]; then
+if [ "${#non_joues[@]}" = 0 ]; then
   echo "CI: 🟢 tous les gates bloquants sont verts."
 else
-  echo "CI: 🟢 tous les gates joués sont verts ; ⏭ k8s non joué (KIT_K8S=0)."
+  echo "CI: 🟢 tous les gates joués sont verts ; ⏭ non joués : ${non_joues[*]}."
 fi

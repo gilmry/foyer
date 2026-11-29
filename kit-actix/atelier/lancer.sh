@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Lance l'atelier de vibe coding du kit-actix, puis donne l'adresse de la page de pilotage.
+#
+#   bash atelier/lancer.sh              démarre (construit les images à la première fois)
+#   bash atelier/lancer.sh --arreter    arrête, garde la base et les caches de compilation
+#   bash atelier/lancer.sh --nettoyer   arrête et rend le disque : volumes (base, cache cargo,
+#                                       cible de compilation, node_modules) et images de l'atelier
+#
+# Secrets : atelier/secrets.sops.env (chiffré par SOPS et age, voir secrets.env.example). Il est
+# déchiffré en mémoire au lancement, jamais écrit en clair. sops vient du poste s'il y est, sinon
+# de l'image todo-kit-secrets:local du kit (harness/secrets/Dockerfile).
+# Sans fichier de secrets, TTYD_USER et TTYD_PASS doivent être dans l'environnement ; l'agent
+# demandera alors « /login » à chaque démarrage, puisque rien n'est gardé sur disque.
+set -euo pipefail
+ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT="$(cd "$ICI/.." && pwd)"
+cd "$KIT"
+COMPOSE=(docker compose -f atelier/compose.yml)
+arret() { echo "atelier : $*" >&2; exit 1; }
+
+command -v docker >/dev/null || arret "docker introuvable"
+docker compose version >/dev/null 2>&1 || arret "docker compose introuvable"
+
+case "${1:-}" in
+  --arreter)  "${COMPOSE[@]}" down; exit 0 ;;
+  --nettoyer) "${COMPOSE[@]}" down -v --rmi local; exit 0 ;;
+  "") ;;
+  *) arret "option inconnue : $1 (--arreter ou --nettoyer)" ;;
+esac
+
+# Le voyant écrit ici ; créé par le poste pour qu'il appartienne à l'utilisateur, pas à root.
+mkdir -p atelier/etat
+
+SECRETS=atelier/secrets.sops.env
+if [ -f "$SECRETS" ]; then
+  if command -v sops >/dev/null; then
+    dechiffrer() { sops decrypt --output-type dotenv "$SECRETS"; }
+  else
+    docker image inspect todo-kit-secrets:local >/dev/null 2>&1 \
+      || docker build -q -t todo-kit-secrets:local "$KIT/harness/secrets" >/dev/null
+    CLE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
+    [ -f "$CLE" ] || arret "clé age introuvable ($CLE) ; la désigner par SOPS_AGE_KEY_FILE"
+    dechiffrer() {
+      docker run --rm -v "$CLE:/cle:ro" -v "$KIT/atelier:/atelier:ro" -e SOPS_AGE_KEY_FILE=/cle \
+        todo-kit-secrets:local sops decrypt --output-type dotenv "/atelier/secrets.sops.env"
+    }
+  fi
+  # Lecture par substitution de processus : le clair passe en mémoire, jamais par un fichier.
+  set -a
+  # shellcheck disable=SC1090
+  source <(dechiffrer)
+  set +a
+else
+  [ -n "${TTYD_USER:-}" ] && [ -n "${TTYD_PASS:-}" ] \
+    || arret "$SECRETS absent : le créer (voir atelier/secrets.env.example), ou exporter TTYD_USER et TTYD_PASS"
+  echo "atelier : pas de $SECRETS ; l'agent demandera « /login » dans le terminal." >&2
+fi
+
+"${COMPOSE[@]}" up --build -d
+echo ""
+echo "Atelier prêt (la première compilation du back prend plusieurs minutes) :"
+echo "  page de pilotage  http://127.0.0.1:${ATELIER_PORT:-3000}/?port-app=${ATELIER_PORT_APP:-4321}"
+echo "  application seule http://127.0.0.1:${ATELIER_PORT_APP:-4321}/"
+echo "  arrêter           bash atelier/lancer.sh --arreter"
+echo "  rendre le disque  bash atelier/lancer.sh --nettoyer"

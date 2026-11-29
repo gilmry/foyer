@@ -19,3 +19,8 @@
 
 # Accès AppRole de l’application à OpenBao (coffre-serveur.sh) : jamais versionné.
 /.secrets/
+
+# Atelier : verdict du voyant (régénéré à chaque sauvegarde) et secrets en clair.
+/atelier/etat/*
+!/atelier/etat/.gitkeep
+/atelier/secrets.env
