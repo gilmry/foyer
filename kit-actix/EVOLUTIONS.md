@@ -11,7 +11,9 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
-## En attente de fusion (PR #69)
+## Sur `dev`, pas encore sur `main`
+
+Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 - 🔒 **Sonde de vie du gate `k8s` sur `/api/health`, mémoire portée à 256 Mi** (#57).
   - **Zone** : code du projet (`deploiement/k8s/`, `harness/e2e-k8s.sh`).
