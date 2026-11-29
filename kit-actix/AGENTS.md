@@ -45,9 +45,9 @@ Volumes de cache cargo → compilations rapides après la première.
 | `restauration-cle` (perte d'OpenBao, clé maîtresse SOPS/age du dépôt, ADR-002) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev (auto) |
 | `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
-| `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste) | k3d (auto, détruit en fin) |
+| `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
-| **tous** | `bash harness/ci.sh` | PostgreSQL + OpenBao + Keycloak dev (auto) |
+| **tous** | `bash harness/ci.sh` (`KIT_K8S=0` : tous sauf `k8s`) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
 **Reconstruction totale** (OpenBao, base métier et coffre de clés perdus) : il suffit du dépôt (`secrets/cle-maitresse.sops.yaml` : clé maîtresse toutes versions et clé d'index), des deux sauvegardes (`pg_dump` métier, `pg_dump` des clés) et d'**une** clé age de secours. Sur un OpenBao neuf : `coffre-serveur.sh reconstruire`, `coffre-serveur.sh relever-version N`, `pg_restore` des deux bases, `accounts replay-journal`, puis report de `.secrets/openbao-app.env`. Les clés age ne sont jamais dans une sauvegarde (ADR-002, point 12 ; prouvé par `effacement`, étape 6).
 

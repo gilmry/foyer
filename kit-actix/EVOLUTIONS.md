@@ -15,6 +15,10 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
+- ➕ **`KIT_K8S=0` saute le gate `k8s` dans `harness/ci.sh`** (*socle* : non ; *code du projet* :
+  `harness/ci.sh`, `AGENTS.md`). Sur un poste sans k3d, la CI s'achève alors en « k8s non joué »,
+  jamais en vert complet. Défaut inchangé : le gate est joué. Un projet qui vise Sluis le garde.
+
 - 🔒 **Sonde de vie du gate `k8s` sur `/api/health`, mémoire portée à 256 Mi** (#57).
   - **Zone** : code du projet (`deploiement/k8s/`, `harness/e2e-k8s.sh`).
   - **Pourquoi** : à 128 Mi, le pod était tué pendant l'effacement (hachage Argon2id sur 8 workers).
