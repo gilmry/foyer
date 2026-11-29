@@ -13,6 +13,7 @@ final class ResolveAccessToken
     public function __construct(
         private readonly AccessTokenRepository $tokens,
         private readonly Clock $clock,
+        private readonly TokenFingerprint $fingerprint,
     ) {
     }
 
@@ -22,6 +23,6 @@ final class ResolveAccessToken
             return null;
         }
 
-        return $this->tokens->findAccountId(IssueAccessToken::fingerprint($token), $this->clock->now());
+        return $this->tokens->findAccountId($this->fingerprint->of($token), $this->clock->now());
     }
 }

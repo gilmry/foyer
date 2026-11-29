@@ -37,7 +37,7 @@ for up in (ROOT / "database" / "migrations" / "pending").glob("*.up.sql"):
 
 # --- H1 : domaine + application ne dépendent d'aucune infra ---
 FORBIDDEN = ("fastapi", "pydantic", "psycopg", "sqlalchemy", "uvicorn", "starlette", "argon2", "a2wsgi",
-             "secrets", "os")
+             "secrets", "os", "mcp", "langgraph", "langchain_core")
 for layer in ("domain", "application"):
     for py in (ROOT / "app" / layer).rglob("*.py"):
         tree = ast.parse(py.read_text(encoding="utf-8"))
@@ -104,17 +104,22 @@ def _locked(name: str) -> dict[str, str]:
             for m in re.finditer(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)", text, re.MULTILINE)}
 
 
-for req, lock in (("requirements.txt", "requirements.lock"), ("requirements-dev.txt", "requirements-dev.lock")):
+for req, lock in (("requirements.txt", "requirements.lock"), ("requirements-dev.txt", "requirements-dev.lock"),
+                  ("requirements-agents.txt", "requirements-agents.lock")):
     if not (ROOT / lock).exists():
         failures.append(f"D1: {lock} absent (lancer docker/verrouiller.sh)")
         continue
     locked = _locked(lock)
     wanted = _pins(req) | (_pins("requirements.txt") if req != "requirements.txt" else {})
+    if req == "requirements-agents.txt":
+        wanted |= _pins("requirements-dev.txt")
     for package, version in wanted.items():
         if locked.get(package) != version:
             failures.append(f"D1: {lock} désynchronisé pour {package} (lancer docker/verrouiller.sh)")
 if {"pytest", "httpx"} & set(_locked("requirements.lock")):
     failures.append("D1: une dépendance de test est entrée dans le verrou d'exécution")
+if {"mcp", "langgraph", "langchain-core"} & set(_locked("requirements.lock")):
+    failures.append("D1: une dépendance de l'agent est entrée dans le verrou d'exécution (ADR-002)")
 
 if failures:
     sys.stderr.write("verify: 🔴\n - " + "\n - ".join(failures) + "\n")

@@ -146,6 +146,7 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
   support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
   prototypage-atelier.md     agent + hot reload front/back, hexagonale imposée dès le premier fichier
+  agents-workflows.md        agents dans le produit : adaptateur par les ports, MCP cloisonné par personne, gate agents sur modèle simulé (ADR-agents-workflows.md)
   deploiement-heberge-infogere.md  serveur que l'on n'administre pas : sonde jetable, login sans privilège, reprise prouvée
   abaque-cout-capacite.md    estimation prospective TCO + ROI + empreinte mémoire
   arbitrage-hybride.md       grille de souveraineté pour tout choix hybride (cloud/on-prem, proprio/OSS, support, IA)

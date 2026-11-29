@@ -1,0 +1,6 @@
+# Dépendances de l'adaptateur MCP et de l'agent (skills/agents-workflows.md, ADR-002 du kit).
+# Verrou SÉPARÉ : requirements-agents.lock. Elles ne partent pas chez l'hébergeur tant qu'un
+# projet ne l'a pas décidé : construire.sh ne lit que requirements.lock.
+-r requirements-dev.txt
+mcp==1.12.4
+langgraph==1.2.24

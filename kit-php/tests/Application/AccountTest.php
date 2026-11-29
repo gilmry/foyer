@@ -9,6 +9,7 @@ use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Domain\Account\AccountValidationException;
 use TodoApp\Domain\Account\EmailAlreadyUsedException;
 use TodoApp\Tests\Fakes\FakeAccountStore;
@@ -18,6 +19,8 @@ use TodoApp\Tests\Fakes\FakeTokenStore;
 
 final class AccountTest extends TestCase
 {
+    private const SECRET = 'secret-de-test-de-l-instance-32-caracteres';
+
     private FakeAccountStore $store;
     private FakeClock $clock;
     private RegisterAccount $register;
@@ -66,14 +69,16 @@ final class AccountTest extends TestCase
     {
         $tokens = new FakeTokenStore();
         $account = $this->register->execute('alice@exemple.test', 'un-mot-de-passe-long');
-        $issued = (new IssueAccessToken($tokens, $this->store, $this->clock))->execute($account->id());
+        $fingerprint = new TokenFingerprint(self::SECRET);
+        $issued = (new IssueAccessToken($tokens, $this->store, $this->clock, $fingerprint))->execute($account->id());
         $token = $issued['token'];
 
         self::assertStringStartsWith(IssueAccessToken::PREFIX, $token);
         self::assertStringNotContainsString($token, serialize($tokens->tokens));
-        self::assertArrayHasKey(hash('sha256', $token), $tokens->tokens);
+        self::assertArrayHasKey($fingerprint->of($token), $tokens->tokens);
+        self::assertArrayNotHasKey(hash('sha256', $token), $tokens->tokens, 'empreinte HMAC, jamais SHA-256 nu');
 
-        $resolve = new ResolveAccessToken($tokens, $this->clock);
+        $resolve = new ResolveAccessToken($tokens, $this->clock, $fingerprint);
         self::assertSame($account->id(), $resolve->execute($token));
         self::assertNull($resolve->execute($token . 'x'));
         self::assertNull($resolve->execute('pas-un-jeton'));
@@ -83,9 +88,28 @@ final class AccountTest extends TestCase
         self::assertNull($resolve->execute($token));
 
         // Révocation.
-        $fresh = (new IssueAccessToken($tokens, $this->store, $this->clock))->execute($account->id())['token'];
+        $fresh = (new IssueAccessToken($tokens, $this->store, $this->clock, $fingerprint))->execute($account->id())['token'];
         self::assertSame($account->id(), $resolve->execute($fresh));
-        (new RevokeAccessToken($tokens))->execute($fresh);
+        (new RevokeAccessToken($tokens, $fingerprint))->execute($fresh);
         self::assertNull($resolve->execute($fresh));
+    }
+
+    /** @security — une empreinte calculée avec la clé d'une autre instance ne résout rien */
+    public function testTokenFromAnotherInstanceKeyIsRefused(): void
+    {
+        $tokens = new FakeTokenStore();
+        $account = $this->register->execute('alice@exemple.test', 'un-mot-de-passe-long');
+        $ailleurs = new TokenFingerprint(str_repeat('b', 32));
+        $token = (new IssueAccessToken($tokens, $this->store, $this->clock, $ailleurs))->execute($account->id())['token'];
+
+        self::assertNull((new ResolveAccessToken($tokens, $this->clock, new TokenFingerprint(self::SECRET)))->execute($token));
+        self::assertSame($account->id(), (new ResolveAccessToken($tokens, $this->clock, $ailleurs))->execute($token));
+    }
+
+    /** @security — sans secret d'instance (ou trop court), pas d'empreinte : l'instance refuse de démarrer */
+    public function testFingerprintRequiresAnInstanceSecret(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        new TokenFingerprint(str_repeat('a', 31));
     }
 }
