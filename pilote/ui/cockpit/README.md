@@ -114,9 +114,8 @@ Deux produits jetables, agents en `AGENT_HARNAIS=shell` : aucun modèle, aucun j
 ## Écarts avec l'ADR-007, nommés
 
 - **Un seul membre, sans authentification de la page** : la page et l'API sont liées à
-  `127.0.0.1` ; seuls les terminaux ont leur mot de passe (ttyd). Keycloak, les cercles, le
-  cloisonnement (`cockpit-cloisonnement`) et la couverture (`cockpit-couverture`) viennent avec le
-  VPS. L'arrêt d'une instance n'est protégé que contre une requête d'un site tiers (en-tête propre).
+  `127.0.0.1` ; seuls les terminaux ont leur mot de passe (ttyd). Keycloak, les cercles et le
+  cloisonnement (`cockpit-cloisonnement`) viennent avec le VPS. L'arrêt d'une instance n'est protégé que contre une requête d'un site tiers (en-tête propre).
 - **Ni vue Coopérative, ni cercles** : la couverture se lit dans les `astreintes` de `produits.json`,
   pas encore dans un modèle Membre, Cercle, Astreinte. Le portefeuille n'a ni coût et capacité, ni
   priorisation WSJF : le registre n'en porte pas encore la source.

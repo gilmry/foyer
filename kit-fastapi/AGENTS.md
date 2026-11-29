@@ -112,6 +112,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | Gate | Commande | Dépendance |
 |---|---|---|
 | `verify`/`plancher` (G1/G2/H1/C1/D1) | `bash harness/run-verify.sh` | — |
+| `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | — |
 | `contrat` (client `api.ts` à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |
 | `agents` (serveur MCP + workflow LangGraph sur modèle simulé, sans réseau ; ADR-002) | `bash harness/run-agents.sh` | — |
@@ -120,6 +121,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
 | `doc-vivante` (preuve de valeur) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
+| `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
 | **tous** | `bash harness/ci.sh` | PostgreSQL (auto) |
 
 Un seul test : `bash harness/run-pytest.sh -k test_toggle`.
@@ -215,8 +217,49 @@ VISUAL_MODE=capture bash harness/run-visual.sh   # si le rendu a changé volonta
 - Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
   (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
 
+## Dans l'atelier (retouche UX)
+
+`bash atelier/lancer.sh` monte l'atelier : l'agent dans un terminal web, l'îlot servi par Vite en
+rechargement à chaud, le back relancé par `uvicorn --reload`, sa propre base, les journaux, et une
+page de pilotage sur `127.0.0.1:3001` qui montre l'application au format mobile (application
+seule : `127.0.0.1:4322`). On y **retouche l'UX** d'un écran qui a émergé du domaine
+(`../skills/retouche-ux.md`).
+
+- **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
+  écrans). Si la retouche demande de toucher `openapi/`, `app/domain/`, `app/application/` ou
+  `database/migrations/`, **ne le fais pas** : écris une demande de changement de domaine (la
+  phrase de l'utilisateur, l'écran, le changement de contrat pressenti, ce que l'îlot a déjà
+  essayé) dans `docs/demandes-domaine/` (modèle : `MODELE.md`), et arrête-toi. Elle repart en
+  conception. Ce périmètre est tenu, pas seulement dit : `bash harness/perimetre.sh` compare ces
+  zones à leur empreinte d'entrée en session (posée par le service `garde`, effacée à chaque
+  `lancer.sh`, montée en lecture seule pour toi) ; le voyant passe alors à **arbitrage**, la fin de
+  tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
+- **Le contrat se génère depuis `app/http/`** : changer un schéma Pydantic ou une route change le
+  contrat. Un voyant rouge sur **C1** dans l'atelier ne se règle donc pas par
+  `harness/dump_openapi.py` : régénérer le contrat le ferait passer à « arbitrage ». C'est une
+  demande de changement de domaine ; remets le schéma en l'état.
+- **Voyant** : le service `garde` rejoue `bash harness/structure.sh` (gates `verify` et
+  `architecture`) et `bash harness/perimetre.sh` à chaque sauvegarde, et écrit leur verdict dans
+  `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran
+  marche.
+- **Trois verrous, pas une consigne** : le voyant rouge (ou en arbitrage) se voit ; un tour de
+  l'agent ne se termine pas en rouge ni hors du périmètre (hook `Stop` de `.claude/settings.json`,
+  trois refus au plus, puis l'humain tranche) ; rien ne se committe en rouge, ni hors du périmètre
+  depuis l'atelier (hook `pre-commit`, posé par `atelier/lancer.sh` quand le kit est la racine du
+  dépôt). L'agent a le Python du kit et ses dépendances : ses hooks jouent `verify` sans Docker.
+  OpenCode n'a pas encore son équivalent du hook `Stop`.
+- **Pilote** : le dépôt Foyer est monté en lecture seule sur `/foyer` ; les commandes
+  `.claude/commands/foyer-*.md` et les sous-agents `.claude/agents/foyer-*.md` y renvoient.
+- **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
+  de la règle (la composition faite dans `app/http/`, `GetAccount` sans test). On en retire, on
+  n'en ajoute jamais sans ADR.
+- **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
+- L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
+- `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).
+
 ## Règles de l'agent
-- Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).
+- Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1), jamais une
+  couche à rebours (gate `architecture`).
 - Toute lecture et écriture d'une donnée d'utilisateur passe par un port qui **prend le
   propriétaire** ; le cloisonnement ne repose jamais sur la seule couche HTTP.
 - Migrations `*.up.sql` + `*.down.sql` réversibles, SQL portable (pas de `NOW()`/`SERIAL`) ;

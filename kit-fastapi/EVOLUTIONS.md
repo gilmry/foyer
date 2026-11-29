@@ -22,6 +22,21 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
   - **À faire** : remplacer les fichiers du socle. Aucune migration.
 - **Agents et MCP** (#65) : **en pause**, sa forme va changer. Ne pas reporter.
+- ➕ **Atelier de retouche UX** (#75), même contrat que celui de kit-actix.
+  - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,
+    `harness/hooks/`, `harness/e2e-atelier.sh`, `.claude/`, `CLAUDE.md`, `frontend-todos/index.html`
+    et `vite.atelier.config.mjs`, `docs/demandes-domaine/MODELE.md`.
+  - **Pourquoi** : retoucher l'îlot avec un agent, l'application rechargée à chaud, sans que
+    l'architecture ni le domaine ne bougent : voyant, fin de tour et commit refusés en rouge ou hors
+    du périmètre.
+  - **À faire** : facultatif ; copier ces fichiers, puis `bash harness/e2e-atelier.sh`.
+- ➕ **Gate `architecture`** (#75) : sens des dépendances entre couches et un test par cas d'usage,
+  en Python standard (`harness/architecture.py`, `harness/run-architecture.sh`), ajouté à `ci.sh`.
+  - **Zone** : code du projet.
+  - **À faire** : avant de l'ajouter à sa CI, le jouer, et lister ses propres écarts hérités dans
+    `harness/architecture-ecarts.txt` avec leur motif ; sinon la CI passe au rouge. import-linter,
+    nommé par l'issue, n'est retenu par aucune décision d'outillage de la méthode : le gate s'en
+    passe, sans dépendance nouvelle.
 
 ## 2026-11-18
 

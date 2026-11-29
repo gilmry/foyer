@@ -19,7 +19,8 @@ Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
    réseau sortant de l'agent borné (#74).
 2. **La décision de méthode** : pas de vibe coding en amont ; la retouche UX vient à la fin, une
    exploration entre par le rétrofit ; ADR, skill et decks alignés (#77).
-3. **Le même atelier dans kit-fastapi** (#75), puis **kit-php** (#76).
+3. **Le même atelier dans kit-fastapi** (#75, prouvé par son gate `atelier` le 2026-11-30), puis
+   **kit-php** (#76).
 4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
    (#78, ADR-005 de kit-actix).
 5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007) ;
@@ -57,7 +58,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
 | C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
-| C11 | Retoucher l'UX | ✍️ | 🟡 | ⬜ | ⬜ | — | **priorité** |
+| C11 | Retoucher l'UX | ✍️ | 🟡 | 🟡 | ⬜ | — | **priorité** |
 | C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | **priorité**, H1 |
 | C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
@@ -268,8 +269,16 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
     `maquette` le 2026-11-29 : ni base ni back, l'îlot par Vite sur l'API simulée depuis le contrat
     (Prism, réponses tirées des exemples du contrat), 404 hors contrat, session fictive, voyant en
     arbitrage si le contrat change. Sans état, par construction.
-  - kit-fastapi et kit-php : pas d'atelier (#75, #76).
-- **Priorité** : #74, les decks (#77), puis #75 et #76.
+  - **kit-fastapi** : atelier de retouche UX prouvé par son gate `atelier` le 2026-11-30 (#75) :
+    îlot par Vite, back sous `uvicorn --reload`, base à lui, inscription, connexion et tâche par le
+    relais de Vite ; voyant sur `verify` et un gate `architecture` en Python standard (sens des
+    couches, un test par cas d'usage, cliquet sur 12 écarts hérités : la composition dans
+    `app/http/`, `GetAccount` sans test) ; périmètre, sur le chemin réel du contrat (un schéma
+    changé sans contrat régénéré est rouge, le contrat régénéré est un arbitrage) ; hook `Stop`
+    prouvé dans le conteneur de l'agent, qui a le Python du kit ; hook `pre-commit`. Sans maquette
+    cliquable ni panneau du pilote (UI Foyer), à reprendre de kit-actix.
+  - kit-php : pas d'atelier (#76).
+- **Priorité** : #74, les decks (#77), puis #76.
 
 ### C12 · Piloter et cockpit
 

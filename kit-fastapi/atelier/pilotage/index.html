@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atelier — kit-fastapi</title>
+  <style>
+    :root { --fond: #f6f5f2; --trait: #d9d6cf; --texte: #1f1d1a; --accent: #2d5b8c; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fond: #1b1a18; --trait: #3a3833; --texte: #ece9e3; --accent: #8db6e3; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+      font: 15px/1.4 system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem;
+      border-bottom: 1px solid var(--trait); }
+    header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+    nav { display: flex; gap: .25rem; margin-left: auto; }
+    nav button { font: inherit; padding: .4rem .7rem; border: 1px solid var(--trait);
+      background: transparent; color: inherit; border-radius: .4rem; cursor: pointer; }
+    nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    main { flex: 1; display: grid; min-height: 0; }
+    section { display: none; min-height: 0; min-width: 0; flex-direction: column; }
+    section.visible { display: flex; }
+    section h2 { font-size: .8rem; font-weight: 600; margin: 0; padding: .3rem .75rem;
+      border-bottom: 1px solid var(--trait); text-transform: uppercase; letter-spacing: .04em; }
+    iframe { border: 0; flex: 1; width: 100%; background: #fff; }
+    /* Bandeau : l'atelier n'est pas la production. */
+    .bandeau { margin: 0; padding: .3rem .75rem; font-size: .8rem; background: #fff4d6; color: #5c4200;
+      border-bottom: 1px solid #e8d49a; }
+    @media (prefers-color-scheme: dark) { .bandeau { background: #3a3018; color: #f0dca8; border-color: #5c4a20; } }
+    /* Voyant d'architecture : le verdict du gate verify, rejoué à chaque sauvegarde. */
+    #voyant { position: relative; }
+    #voyant summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .4rem;
+      padding: .3rem .6rem; border: 1px solid var(--trait); border-radius: .4rem; font-size: .85rem; }
+    #voyant summary::-webkit-details-marker { display: none; }
+    #voyant .pastille { width: .7rem; height: .7rem; border-radius: 50%; background: #9a958c; }
+    #voyant[data-statut="vert"] .pastille { background: #2e8b57; }
+    #voyant[data-statut="rouge"] .pastille { background: #c0392b; }
+    #voyant[data-statut="rouge"] summary { border-color: #c0392b; }
+    #voyant[data-statut="arbitrage"] .pastille { background: #c27c0e; }
+    #voyant[data-statut="arbitrage"] summary { border-color: #c27c0e; }
+    #voyant pre { position: absolute; z-index: 2; top: 2.2rem; left: 0; margin: 0; min-width: 22rem; max-width: 80vw;
+      padding: .6rem .75rem; white-space: pre-wrap; font-size: .8rem; background: var(--fond);
+      border: 1px solid var(--trait); border-radius: .4rem; }
+    #formats { display: flex; gap: .25rem; padding: .3rem .75rem; border-bottom: 1px solid var(--trait); }
+    #formats button { font: inherit; font-size: .8rem; padding: .2rem .5rem; border: 1px solid var(--trait);
+      background: transparent; color: inherit; border-radius: .3rem; cursor: pointer; }
+    #formats button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    /* L'application est montrée dans un cadre de téléphone : on développe mobile first. */
+    #app .ecran { flex: 1; display: flex; justify-content: center; align-items: flex-start;
+      padding: .75rem; overflow: auto; }
+    #app iframe { flex: none; width: 390px; max-width: 100%; height: 844px; max-height: 100%;
+      border: 1px solid var(--trait); border-radius: 1.5rem; }
+    #app[data-format="tablette"] iframe { width: 820px; height: 1180px; border-radius: 1rem; }
+    #app[data-format="bureau"] iframe { width: 100%; height: 100%; border-radius: .3rem; }
+    /* Petit écran : un panneau à la fois, choisi par les onglets. Grand écran : les trois. */
+    @media (min-width: 1100px) {
+      nav { display: none; }
+      main { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); }
+      section { display: flex; border-right: 1px solid var(--trait); }
+      #app .ecran { padding: .75rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Atelier kit-fastapi</h1>
+    <details id="voyant" data-statut="inconnu">
+      <summary><span class="pastille" aria-hidden="true"></span><span id="voyant-texte">Architecture : en attente</span></summary>
+      <pre id="voyant-rapport">Le voyant attend le premier passage des gates verify, architecture et perimetre.</pre>
+    </details>
+    <nav aria-label="Panneaux">
+      <button type="button" data-cible="terminal" aria-pressed="true">Agent</button>
+      <button type="button" data-cible="app" aria-pressed="false">Application</button>
+      <button type="button" data-cible="journaux" aria-pressed="false">Journaux</button>
+    </nav>
+  </header>
+  <p class="bandeau"><strong id="mode">Mode : en attente du voyant</strong>. Retouche UX : données fictives uniquement. On retouche l'îlot ; le contrat et le
+    domaine ne changent pas ici, ils passent par une demande de changement de domaine. Rien n'est en
+    production : on y passe par les gates et la livraison du pilote.</p>
+  <main>
+    <section id="terminal" class="visible">
+      <h2>Agent</h2>
+      <iframe id="cadre-terminal" src="/terminal/" title="Terminal de l'agent"></iframe>
+    </section>
+    <section id="app" data-format="mobile">
+      <h2>Application (mobile first)</h2>
+      <div id="formats" role="group" aria-label="Format d'affichage">
+        <button type="button" data-format="mobile" aria-pressed="true">Mobile</button>
+        <button type="button" data-format="tablette" aria-pressed="false">Tablette</button>
+        <button type="button" data-format="bureau" aria-pressed="false">Bureau</button>
+      </div>
+      <div class="ecran"><iframe id="cadre-app" title="Application en développement"></iframe></div>
+    </section>
+    <section id="journaux">
+      <h2>Journaux des conteneurs</h2>
+      <iframe src="/journaux/" title="Journaux des conteneurs"></iframe>
+    </section>
+  </main>
+  <script>
+    // L'application tourne sur son propre port (HMR de Vite) ; même hôte que cette page.
+    const port = new URLSearchParams(location.search).get('port-app') || '4322';
+    document.getElementById('cadre-app').src = `${location.protocol}//${location.hostname}:${port}/`;
+    for (const b of document.querySelectorAll('#formats button')) {
+      b.addEventListener('click', () => {
+        document.getElementById('app').dataset.format = b.dataset.format;
+        for (const autre of document.querySelectorAll('#formats button')) {
+          autre.setAttribute('aria-pressed', String(autre === b));
+        }
+      });
+    }
+    // Voyant : relu toutes les deux secondes ; le service garde le réécrit à chaque sauvegarde.
+    const voyant = document.getElementById('voyant');
+    async function lireVoyant() {
+      try {
+        const r = await fetch('/etat/architecture.json', {cache: 'no-store'});
+        if (!r.ok) throw new Error(String(r.status));
+        const v = await r.json();
+        voyant.dataset.statut = v.statut;
+        document.getElementById('voyant-texte').textContent = {
+          vert: 'Architecture : verte, retouche dans l\'îlot',
+          rouge: 'Architecture : rouge, à corriger',
+          arbitrage: 'Arbitrage : la retouche touche le contrat ou le domaine',
+        }[v.statut] ?? `Voyant : ${v.statut}`;
+        document.getElementById('mode').textContent = 'Retouche : base et back réels';
+        document.getElementById('voyant-rapport').textContent =
+          `${v.commande}  (${new Date(v.quand).toLocaleTimeString('fr')})\n\n${v.rapport}`;
+      } catch {
+        voyant.dataset.statut = 'inconnu';
+        document.getElementById('voyant-texte').textContent = 'Architecture : voyant injoignable';
+      }
+    }
+    lireVoyant(); setInterval(lireVoyant, 2000);
+
+    for (const b of document.querySelectorAll('nav button')) {
+      b.addEventListener('click', () => {
+        for (const autre of document.querySelectorAll('nav button')) {
+          const actif = autre === b;
+          autre.setAttribute('aria-pressed', String(actif));
+          document.getElementById(autre.dataset.cible).classList.toggle('visible', actif);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
