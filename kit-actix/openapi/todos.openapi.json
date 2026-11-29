@@ -708,6 +708,13 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+          "title": "Relire la proposition de la coopérative",
+          "done": false,
+          "createdAt": "2026-11-28T09:15:00Z",
+          "updatedAt": "2026-11-28T09:15:00Z"
         }
       },
       "TodoList": {
@@ -722,6 +729,24 @@
               "$ref": "#/components/schemas/TodoView"
             }
           }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+              "title": "Relire la proposition de la coopérative",
+              "done": false,
+              "createdAt": "2026-11-28T09:15:00Z",
+              "updatedAt": "2026-11-28T09:15:00Z"
+            },
+            {
+              "id": "6a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+              "title": "Appeler le fournisseur",
+              "done": true,
+              "createdAt": "2026-11-27T16:40:00Z",
+              "updatedAt": "2026-11-28T08:02:00Z"
+            }
+          ]
         }
       },
       "TodoCreateInput": {
@@ -779,6 +804,10 @@
           "email": {
             "type": "string"
           }
+        },
+        "example": {
+          "id": "0b7c2f0e-3d1a-4c55-9a8e-1f2d3c4b5a69",
+          "email": "camille@exemple.invalid"
         }
       },
       "TokenView": {
@@ -837,6 +866,10 @@
           "registration": {
             "type": "boolean"
           }
+        },
+        "example": {
+          "mode": "interne",
+          "registration": true
         }
       },
       "Health": {

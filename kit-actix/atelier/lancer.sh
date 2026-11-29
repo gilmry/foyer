@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Lance l'atelier de retouche UX du kit-actix, puis donne l'adresse de la page de pilotage.
 #
-#   bash atelier/lancer.sh              démarre (construit les images à la première fois)
+#   bash atelier/lancer.sh              démarre la retouche UX : base et back réels (construit les
+#                                       images à la première fois)
+#   bash atelier/lancer.sh --maquette   démarre la maquette cliquable : front seul, sur l'API simulée
+#                                       depuis le contrat (ni base, ni back, ni compilation)
 #   bash atelier/lancer.sh --arreter    arrête, garde la base et les caches de compilation
 #   bash atelier/lancer.sh --nettoyer   arrête et rend le disque : volumes (base, cache cargo,
 #                                       cible de compilation, node_modules) et images de l'atelier
@@ -16,16 +19,23 @@ ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT="$(cd "$ICI/.." && pwd)"
 cd "$KIT"
 COMPOSE=(docker compose -f atelier/compose.yml)
+TOUS=(env COMPOSE_PROFILES=complet,maquette docker compose -f atelier/compose.yml)
 arret() { echo "atelier : $*" >&2; exit 1; }
 
 command -v docker >/dev/null || arret "docker introuvable"
 docker compose version >/dev/null 2>&1 || arret "docker compose introuvable"
 
 case "${1:-}" in
-  --arreter)  "${COMPOSE[@]}" down; exit 0 ;;
-  --nettoyer) "${COMPOSE[@]}" down -v --rmi local; exit 0 ;;
-  "") ;;
-  *) arret "option inconnue : $1 (--arreter ou --nettoyer)" ;;
+  --arreter)  "${TOUS[@]}" down; exit 0 ;;
+  --nettoyer) "${TOUS[@]}" down -v --rmi local; exit 0 ;;
+  --maquette)
+    # Changer de mode : on arrête l'autre profil, pour ne pas laisser un back tourner pour rien.
+    "${TOUS[@]}" stop base back >/dev/null 2>&1 || true
+    export COMPOSE_PROFILES=maquette ATELIER_MODE=maquette ATELIER_API=http://simulation:4010 ;;
+  "")
+    "${TOUS[@]}" stop simulation >/dev/null 2>&1 || true
+    export COMPOSE_PROFILES=complet ATELIER_MODE=complet ATELIER_API=http://back:8080 ;;
+  *) arret "option inconnue : $1 (--maquette, --arreter ou --nettoyer)" ;;
 esac
 
 # Le voyant écrit ici ; créé par le poste pour qu'il appartienne à l'utilisateur, pas à root.
@@ -70,7 +80,11 @@ fi
 
 "${COMPOSE[@]}" up --build -d
 echo ""
-echo "Atelier prêt (la première compilation du back prend plusieurs minutes) :"
+if [ "$ATELIER_MODE" = maquette ]; then
+  echo "Maquette prête : l'îlot sur l'API simulée depuis openapi/ (exemples du contrat, sans état) :"
+else
+  echo "Atelier prêt (la première compilation du back prend plusieurs minutes) :"
+fi
 echo "  page de pilotage  http://127.0.0.1:${ATELIER_PORT:-3000}/?port-app=${ATELIER_PORT_APP:-4321}"
 echo "  application seule http://127.0.0.1:${ATELIER_PORT_APP:-4321}/"
 echo "  arrêter           bash atelier/lancer.sh --arreter"

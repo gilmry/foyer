@@ -8,6 +8,12 @@
 #              de la retouche UX (harness/perimetre.sh : contrat et domaine touchés = arbitrage)
 #   pilotage   la page qui réunit terminal, application, journaux et voyant
 #
+# Deux modes (profils compose, choisis par atelier/lancer.sh) :
+#   complet    base et back réels : la retouche UX d'un écran qui a émergé du domaine
+#   maquette   ni base ni back : « simulation » (Prism) sert le contrat OpenAPI et ses exemples,
+#              l'îlot devient une maquette cliquable, front seul. Le contrat vient de la conception
+#              (BMAD) ; la maquette ne le change pas, elle en fait une demande (périmètre).
+#
 # Mêmes standards que la production : identité interne, protection par personne (une clé par
 # personne, coffre de clés dans une base séparée), migrations jouées au démarrage. Seule
 # différence assumée : CHIFFREMENT=local (clé maîtresse en mémoire du processus), admis
@@ -25,6 +31,7 @@ x-durci: &durci
 
 services:
   base:
+    profiles: [complet]
     image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       POSTGRES_PASSWORD: atelier
@@ -39,6 +46,7 @@ services:
 
   back:
     <<: *durci
+    profiles: [complet]
     build: {context: images, dockerfile: back.Dockerfile}
     image: atelier-kit-actix-back:local
     # -w : ne surveiller que ce qui compile (pas public/ ni le front, servis à part).
@@ -77,9 +85,25 @@ services:
       - front_modules:/workspace/frontend-todos/node_modules
     environment:
       HOME: /tmp
-      ATELIER_API: http://back:8080
+      ATELIER_API: ${ATELIER_API:-http://back:8080}
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
     ports:
       - "127.0.0.1:${ATELIER_PORT_APP:-4321}:4321"
+    networks: [application]
+
+  simulation:
+    <<: *durci
+    profiles: [maquette]
+    # L'API simulée depuis le contrat : réponses tirées des exemples, requête hors contrat refusée
+    # (404 sur un chemin absent ; sur un corps invalide, l'erreur que le contrat déclare). Sans état : une création ne s'ajoute pas
+    # à la liste. -m false : le mode multiprocessus de Prism 5.15 ne démarre pas.
+    image: stoplight/prism:5.15.10@sha256:586d1f0f94f8d0eaf20b26b8b41f985f2a2d494bea297bd3988c3de3eb87094e
+    command: ["mock", "/contrat/todos.openapi.json", "-h", "0.0.0.0", "-p", "4010", "-m", "false"]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ../openapi:/contrat:ro
     networks: [application]
 
   agent:
@@ -105,6 +129,8 @@ services:
     user: "1000:1000"
     read_only: true
     command: ["bash", "/workspace/atelier/garde.sh"]
+    environment:
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
     volumes:
       - ..:/workspace:ro     # il lit le code, il n'y écrit jamais
       - ./etat:/etat         # seul endroit où il écrit : le verdict

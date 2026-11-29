@@ -10,14 +10,15 @@
 set -u
 cd /workspace
 SORTIE="${GARDE_SORTIE:-/etat}"
+MODE="${ATELIER_MODE:-complet}"   # complet (base et back réels) ou maquette (API simulée)
 INTERVALLE="${GARDE_INTERVALLE:-2}"
 
 empreinte() { find src tests database openapi harness/architecture-ecarts.txt -type f -printf '%T@ %s %p\n' 2>/dev/null | sort | md5sum; }
 
 ecrire() {  # statut, rapport : écriture atomique, la page ne lit jamais un fichier à moitié écrit
-  node -e 'process.stdout.write(JSON.stringify({statut: process.argv[1], gate: "verify + architecture + perimetre",
+  node -e 'process.stdout.write(JSON.stringify({statut: process.argv[1], mode: process.argv[3], gate: "verify + architecture + perimetre",
     commande: "bash harness/verify.sh && bash harness/architecture.sh && bash harness/perimetre.sh", quand: new Date().toISOString(), rapport: process.argv[2]}))' \
-    "$1" "$2" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
+    "$1" "$2" "$MODE" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
 }
 
 precedente=""

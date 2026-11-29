@@ -31,6 +31,21 @@
   partir d'un **vert connu**. Rouge → corriger la cause **avant** d'empiler la release.
 - **Sortie** : socle 🟢 documenté au registre.
 
+## Phase M — Maquette cliquable (facultative, avant le back)
+- **Déclencheur** : le contrat issu de la conception existe, et l'écran gagne à être vu avant que
+  le back soit construit (un parcours nouveau, un écran dense, un utilisateur à convaincre). Sinon,
+  la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md) (§ La maquette), dans le mode
+  maquette de l'atelier du kit : front seul, API simulée depuis le contrat et ses exemples.
+- **Faire** : construire et montrer l'îlot à un utilisateur ; vibe coding libre dans l'îlot.
+  L'écran ne peut montrer que ce que le contrat offre ; s'il lui manque un champ ou une règle :
+  **arrêt**, demande de changement de domaine, retour à la conception. Le contrat ne change pas
+  dans la maquette.
+- **Sortie** : l'îlot commité, construit sur le client généré, qui servira tel quel sur le vrai
+  back ; les demandes de changement de domaine au backlog.
+
 ## Phase C — Cycle-dev de la release
 - **Rôle** : extracteur-couche (back) + [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md) (front)
 - **Faire** : dérouler les stories en rouge/vert/bleu, dans l'ordre des couches ; **contrat**

@@ -230,8 +230,10 @@ kit-actix).
 
 ### C11 · Retoucher l'UX
 
-`skills/retouche-ux.md` (décision `skills/ADR-retouche-ux.md`) : quand l'UI qui émerge du domaine
-gêne l'utilisateur, l'atelier du kit la retouche dans le périmètre de l'îlot ; un changement de
+`skills/retouche-ux.md` (décision `skills/ADR-retouche-ux.md`, amendée le 2026-11-29) : une fois
+le domaine posé par BMAD, une **maquette cliquable** (phase M) montre l'îlot sur le contrat simulé,
+avant le back ; quand l'UI gêne l'utilisateur, l'atelier du kit la retouche (phase U) dans le
+périmètre de l'îlot ; un changement de
 contrat ou de domaine est arbitré et repart en conception. Pas de vibe coding en amont : une
 exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau` et `release`.
 
@@ -260,6 +262,10 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
     ces fichiers sont refusés depuis l'atelier (`FOYER_ATELIER=1`) ; modèle de demande de
     changement de domaine dans `docs/demandes-domaine/`. Non prouvé par le gate : la lecture seule
     de l'empreinte pour l'agent (déclarée dans la composition).
+  - La **maquette cliquable** (`bash atelier/lancer.sh --maquette`), prouvée par le gate
+    `maquette` le 2026-11-29 : ni base ni back, l'îlot par Vite sur l'API simulée depuis le contrat
+    (Prism, réponses tirées des exemples du contrat), 404 hors contrat, session fictive, voyant en
+    arbitrage si le contrat change. Sans état, par construction.
   - kit-fastapi et kit-php : pas d'atelier (#75, #76).
 - **Priorité** : #74, les decks (#77), puis #75 et #76.
 

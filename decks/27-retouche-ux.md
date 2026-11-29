@@ -1,11 +1,11 @@
 ---
-titre: La retouche UX, quand l'écran qui émerge du domaine gêne
-resume: Le domaine d'abord, l'écran ensuite, la retouche à la fin. Libre dans l'îlot, arbitrée à la frontière du domaine, gardée par trois verrous. Une exploration en amont entre par le rétrofit.
+titre: La maquette et la retouche UX, une fois le domaine posé
+resume: Le domaine d'abord (BMAD), l'écran ensuite. Une maquette cliquable sur le contrat simulé avant le back, une retouche à la fin. Libre dans l'îlot, arbitrée à la frontière du domaine, gardée par trois verrous. Une exploration en amont entre par le rétrofit.
 sources: skills/retouche-ux.md, skills/ADR-retouche-ux.md, skills/migration-projet-existant.md
 ---
-# La retouche UX
+# La maquette et la retouche UX
 
-Le domaine d'abord, l'écran ensuite, **la retouche à la fin**.
+Le domaine d'abord, l'écran ensuite : **une maquette avant le back**, **une retouche à la fin**.
 
 Les outils qui objectivent : l'**utilisateur réel devant l'écran**, et les **gates du kit** rejoués à chaque sauvegarde.
 
@@ -14,11 +14,21 @@ Les outils qui objectivent : l'**utilisateur réel devant l'écran**, et les **g
 
 1. **Le domaine** : conception BMAD, avec le chercheur UX en phase A.
 2. **Le contrat** OpenAPI, qui en découle.
-3. **L'UI émerge** : un îlot mobile first, sur le client généré ; le gate `contrat` garantit qu'elle ne contredit pas le contrat.
-4. **La retouche UX**, si cet écran gêne l'utilisateur.
-5. **Les gates**, puis la livraison.
+3. **La maquette cliquable**, facultative : l'îlot sur le contrat **simulé**, sans back.
+4. **L'UI émerge** : le back est construit contre le contrat, l'îlot de la maquette sert tel quel ; le gate `contrat` garantit qu'il ne contredit pas le contrat.
+5. **La retouche UX**, si cet écran gêne l'utilisateur.
+6. **Les gates**, puis la livraison.
 
 Pas de vibe coding **en amont** : l'écran ne façonne pas le domaine.
+
+---
+## La maquette : front seul, contrat simulé
+
+- chaque réponse est un **exemple du contrat**, écrit en conception ;
+- un chemin absent répond 404 : l'écran ne montre que ce que le contrat offre ;
+- aucune règle métier dans l'écran, il n'y a pas de back où la cacher ;
+- **ce qui est fait reste** : sur le vrai back, les écrans servent tels quels ;
+- sans état, et léger : ni base, ni back, ni compilation.
 
 ---
 ## Libre dans l'îlot, arbitrée à la frontière
@@ -34,7 +44,7 @@ Pas de vibe coding **en amont** : l'écran ne façonne pas le domaine.
 ## L'atelier : un mode de chaque kit
 
 - l'**agent** dans un terminal web ;
-- le **front** en rechargement à chaud, le **back** sous surveillance ;
+- le **front** en rechargement à chaud ; le **back** sous surveillance, ou **simulé** en maquette ;
 - un **voyant** qui rejoue les gates structurels à chaque sauvegarde ;
 - la page de pilotage : terminal, application en **mobile**, tablette ou bureau, journaux.
 

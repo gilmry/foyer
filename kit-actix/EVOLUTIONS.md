@@ -35,6 +35,14 @@ Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la P
   - *Code du projet*. Conduite : copier ces fichiers, lancer `bash harness/architecture.sh` ; un
     projet qui a fait évoluer ses couches liste ses écarts actuels dans
     `harness/architecture-ecarts.txt`, puis les résorbe, sans en ajouter.
+- ➕ **La maquette cliquable : front seul, sur le contrat simulé** (`bash atelier/lancer.sh
+  --maquette`, gate `maquette`). Profils compose `complet` (base et back réels) et `maquette`
+  (service `simulation`, Prism 5.15.10 épinglé, qui sert le contrat et ses exemples). Le relais de
+  Vite tient une session fictive en maquette. Le contrat gagne des exemples fictifs (`example` sur
+  `AuthConfig`, `AccountView`, `TodoView`, `TodoList`) ; le client généré ne change pas.
+  - *Code du projet* : `atelier/` (composition, lanceur, garde, page), `frontend-todos/vite.atelier.config.mjs`,
+    `openapi/`, `harness/e2e-maquette.sh`, `harness/ci.sh`. Conduite : reprendre ces fichiers avec
+    l'atelier, et écrire les exemples de son propre contrat en conception (données fictives).
 - ➕ **Le périmètre de la retouche UX est tenu** (#73, décision du PO : `skills/ADR-retouche-ux.md`
   de Foyer). L'atelier retouche l'îlot ; toucher le contrat, le domaine, l'application ou les
   migrations est un arbitrage. `harness/perimetre.sh` compare ces zones à leur empreinte d'entrée

@@ -77,7 +77,7 @@
       <button type="button" data-cible="journaux" aria-pressed="false">Journaux</button>
     </nav>
   </header>
-  <p class="bandeau">Retouche UX : données fictives uniquement. On retouche l'îlot ; le contrat et le
+  <p class="bandeau"><strong id="mode">Mode : en attente du voyant</strong>. Retouche UX : données fictives uniquement. On retouche l'îlot ; le contrat et le
     domaine ne changent pas ici, ils passent par une demande de changement de domaine. Rien n'est en
     production : on y passe par les gates et la livraison du pilote.</p>
   <main>
@@ -124,6 +124,8 @@
           rouge: 'Architecture : rouge, à corriger',
           arbitrage: 'Arbitrage : la retouche touche le contrat ou le domaine',
         }[v.statut] ?? `Voyant : ${v.statut}`;
+        document.getElementById('mode').textContent = v.mode === 'maquette'
+          ? 'Maquette : API simulée depuis le contrat, sans état' : 'Retouche : base et back réels';
         document.getElementById('voyant-rapport').textContent =
           `${v.commande}  (${new Date(v.quand).toLocaleTimeString('fr')})\n\n${v.rapport}`;
       } catch {

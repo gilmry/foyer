@@ -35,9 +35,10 @@ else
 fi
 if [ "$KIT_ATELIER" = 1 ]; then
   run bash "$ROOT/harness/e2e-atelier.sh"        # atelier de retouche UX : rechargements, voyant et périmètre (#62, #73)
+  run bash "$ROOT/harness/e2e-maquette.sh"       # maquette cliquable : front seul sur le contrat simulé
 else
-  echo ""; echo "⏭ atelier non joué (KIT_ATELIER=0)."
-  non_joues+=(atelier)
+  echo ""; echo "⏭ atelier et maquette non joués (KIT_ATELIER=0)."
+  non_joues+=(atelier maquette)
 fi
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh" # déploiement répété sur une cible jetable (Debian 12, sans compilateur)

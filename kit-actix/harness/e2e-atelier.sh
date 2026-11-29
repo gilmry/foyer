@@ -29,6 +29,7 @@ COPIE="$(mktemp -d)"
 NODE_IMAGE="node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
 
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP"
+export COMPOSE_PROFILES=complet ATELIER_MODE=complet ATELIER_API=http://back:8080
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
 

@@ -64,6 +64,21 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 - **Sortie** : squelette exécutable, **tous les gates 🟢 jusqu'à la preuve de valeur** (E2E +
   visuel + vitrine), 1re story livrée. La preuve de valeur (vitrine) est produite, pas différée.
 
+## Phase M — Maquette cliquable (facultative, avant le back)
+- **Déclencheur** : le contrat issu de la conception existe, et l'écran gagne à être vu avant que
+  le back soit construit (un parcours nouveau, un écran dense, un utilisateur à convaincre). Sinon,
+  la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md) (§ La maquette), dans le mode
+  maquette de l'atelier du kit : front seul, API simulée depuis le contrat et ses exemples.
+- **Faire** : construire et montrer l'îlot à un utilisateur ; vibe coding libre dans l'îlot.
+  L'écran ne peut montrer que ce que le contrat offre ; s'il lui manque un champ ou une règle :
+  **arrêt**, demande de changement de domaine, retour à la conception. Le contrat ne change pas
+  dans la maquette.
+- **Sortie** : l'îlot commité, construit sur le client généré, qui servira tel quel sur le vrai
+  back ; les demandes de changement de domaine au backlog.
+
 ## Phase C — Cycle-dev sur le backlog
 - **Rôle** : extracteur-couche + frontend-ilots, boucle `../../skills/cycle-dev.md` (rouge/vert/bleu).
 - **Faire** : dérouler les stories « Agent IA Ready », un commit par étape conclusive, la doc

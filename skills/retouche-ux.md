@@ -1,4 +1,4 @@
-# Skill — Retouche UX (quand l'UI qui émerge du domaine gêne l'utilisateur)
+# Skill — Maquette et retouche UX (l'écran, une fois le domaine posé)
 
 *Skill enfant de la primitive `../Boucle-de-retroaction.md`, placé **après** le cycle de fabrication, quand une UI existe. L'outil qui objective est double : l'**utilisateur réel devant l'écran** dit ce qui gêne ; les **gates du kit**, rejoués à chaque sauvegarde, disent que la retouche n'a rien cassé. Le comment exécutable est le mode atelier de chaque kit (`kit-actix/atelier/` d'abord). Décision : [`ADR-retouche-ux.md`](ADR-retouche-ux.md).*
 
@@ -10,7 +10,14 @@ Dans Foyer, tout part du domaine. Le métier est modélisé en conception (BMAD,
 
 Cette UI est juste, mais elle peut gêner : un ordre d'écrans qui ne suit pas le travail réel, un libellé que personne ne comprend, une action trop loin du doigt. La retouche UX corrige **cela**, et seulement cela : le domaine ne change pas en retouchant un écran.
 
-Il n'y a pas de vibe coding **en amont**. Une exploration avant le domaine, faite avec n'importe quel outil, est un **projet existant** : elle entre par le rétrofit (`migration-projet-existant.md`, § Point d'entrée : une exploration), avec le diagnostic, le golden master, l'extracteur de couches et le strangler.
+Le vibe coding a sa place, **après** le domaine : dans l'îlot, jamais dans le contrat ni dans le domaine. Il sert deux moments, avec le même atelier, le même périmètre et les mêmes verrous :
+
+| Moment | Back | Pour quoi |
+|---|---|---|
+| **M · Maquette cliquable**, avant le back | **simulé depuis le contrat** et ses exemples | voir et faire essayer l'écran avant de construire le back |
+| **U · Retouche UX**, à la fin | réel | corriger un écran qui gêne l'utilisateur |
+
+Il n'y a pas de vibe coding **en amont** du domaine. Une exploration avant le domaine, faite avec n'importe quel outil, est un **projet existant** : elle entre par le rétrofit (`migration-projet-existant.md`, § Point d'entrée : une exploration), avec le diagnostic, le golden master, l'extracteur de couches et le strangler.
 
 ## Le périmètre : libre dans l'îlot, arbitré à la frontière du domaine
 
@@ -28,13 +35,24 @@ Il n'y a pas de vibe coding **en amont**. Une exploration avant le domaine, fait
 
 Cette demande repart en conception : le Product Manager et l'Architecte BMAD l'arbitrent, elle devient une story « Agent IA Ready », puis passe par `cycle-dev` (rouge, vert, bleu) et par tous les gates. **Le domaine change toujours par le chemin normal.**
 
+## La maquette : front seul, sur le contrat simulé
+
+Le contrat sort de la conception BMAD : c'est là que le domaine se modélise. La maquette le prend tel quel et le simule (Prism dans kit-actix) : chaque réponse est un **exemple du contrat**, écrit en conception avec des données fictives ; un chemin absent répond 404, un corps invalide reçoit l'erreur que le contrat déclare. L'îlot est construit sur le **client généré**, comme en production.
+
+- **L'écran ne montre que ce que le contrat offre.** S'il lui manque un champ, une règle, un cas d'usage, c'est une demande de changement de domaine, comme pour la retouche : elle repart en BMAD.
+- **Aucune règle métier dans l'écran.** Il n'y a pas de back où la cacher ; une règle que l'écran voudrait calculer est une demande.
+- **Ce qui est fait reste.** L'îlot de la maquette est l'îlot du produit : quand le vrai back remplace la simulation, les écrans servent tels quels, et le gate `contrat` désigne ceux à reprendre si l'arbitrage a changé le contrat. Pas de rétrofit.
+- **Sans état, par construction** : une création ne s'ajoute pas à la liste. La maquette montre des écrans et des enchaînements, pas une persistance.
+- **Léger** : ni base, ni back, ni compilation ; un atelier de maquette tient sur un poste modeste.
+
 ## L'atelier : un mode de chaque kit
 
 | Pièce | Rôle |
 |---|---|
 | **Agent** (Claude Code ou OpenCode dans un terminal web) | retouche l'îlot à la demande de la personne |
 | **Front** (Vite) | rechargement à chaud : la retouche apparaît sans recharger la page |
-| **Back** (sous surveillance : `cargo watch`, `uvicorn --reload`…) | reste disponible, l'îlot parle à la vraie API |
+| **Back** (sous surveillance : `cargo watch`, `uvicorn --reload`…) | en retouche : reste disponible, l'îlot parle à la vraie API |
+| **API simulée** (Prism, depuis le contrat) | en maquette : remplace la base et le back |
 | **Voyant** | rejoue les gates structurels du kit à chaque sauvegarde |
 | **Page de pilotage** | terminal, application aux formats mobile, tablette et bureau, journaux, voyant |
 
@@ -63,7 +81,7 @@ Hors garantie, et nommé : la qualité de la retouche elle-même. Un écran conf
 
 ## Quand on y entre, quand on en sort
 
-- **Entrée** : une doléance d'ergonomie (le testeur exploratoire, le support, un utilisateur : « je n'y arrive pas », pas « c'est faux »), routée par `../pilote/signaux.md` vers le chercheur UX ; ou, en fin de cycle-dev, la revue de l'écran par un utilisateur réel. Dans les parcours `nouveau` et `release`, c'est la phase **U**, facultative, entre le cycle-dev et la livraison.
+- **Entrée** : une doléance d'ergonomie (le testeur exploratoire, le support, un utilisateur : « je n'y arrive pas », pas « c'est faux »), routée par `../pilote/signaux.md` vers le chercheur UX ; ou, en fin de cycle-dev, la revue de l'écran par un utilisateur réel. Dans les parcours `nouveau` et `release`, c'est la phase **U**, facultative, entre le cycle-dev et la livraison. La maquette est la phase **M**, facultative, entre le kit et le cycle-dev, quand le contrat existe et que l'écran gagne à être vu avant le back.
 - **Sortie** : l'utilisateur revoit l'écran retouché ; les retouches de l'îlot sont commitées, gates verts ; les demandes de changement de domaine sont au backlog. La phase L livre.
 
 ## Coût

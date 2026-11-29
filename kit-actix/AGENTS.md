@@ -48,6 +48,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
 | `architecture` (sens des dépendances : domaine ← application ← adaptateurs, HTTP sans adaptateur concret, un test par cas d'usage ; cliquet sur les écarts hérités de `harness/architecture-ecarts.txt`) | `bash harness/architecture.sh` | — |
 | `atelier` (l'atelier de retouche UX démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant rouge, arbitrage puis vert, hooks Stop et pre-commit qui tiennent l'architecture et le périmètre ; sur une copie jetable du kit, #62, #73) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
+| `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image Prism épinglée, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
 | **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
@@ -166,6 +167,13 @@ trois** (le gate `deploiement` le vérifie).
 rechargement à chaud, le back recompilé par `cargo watch`, les journaux, et une page de pilotage
 sur `127.0.0.1:3000` qui montre l'application au format mobile. On y **retouche l'UX** d'un écran
 qui a émergé du domaine (`../skills/retouche-ux.md`).
+
+`bash atelier/lancer.sh --maquette` monte la **maquette cliquable** : le même atelier, sans base
+ni back. `/api` est l'API simulée depuis `openapi/todos.openapi.json` (Prism) : chaque réponse est
+un exemple du contrat, un chemin absent répond 404. On y construit et montre l'îlot avant que le
+back existe ; il servira tel quel sur le vrai back. Elle est sans état (une création ne s'ajoute
+pas à la liste), et le relais de Vite tient une seule session fictive, ouverte par une connexion
+réussie. Le contrat vient de la conception : la maquette ne le change pas (même périmètre).
 
 - **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
   écrans). Si la retouche demande de toucher `openapi/`, `src/domain/`, `src/application/` ou
