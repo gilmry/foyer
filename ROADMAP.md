@@ -40,7 +40,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
 | C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | H0, H1 |
-| C13 | Agents et workflows | ⬜ | ⬜ | ⬜ | ⬜ | — | H1 |
+| C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
 
 ## H0 en une liste : ce qui est ouvert maintenant
@@ -49,7 +49,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 
 - Fusions : l'ADR d'alignement k3d / K3s (Foyer #54, Sluis #116), puis la PR kit-actix #55 (ferme #32), puis cette roadmap.
 - ADR-002 à 007 du kit-actix : **acceptés**, palier régulé compris.
-- ADR-001 de kit-fastapi : **accepté** avec ses amendements. ADR-001 de kit-php : **accepté**, empreinte des jetons à aligner sur le HMAC de kit-fastapi (#68, H1).
+- ADR-001 de kit-fastapi : **accepté** avec ses amendements. ADR-001 de kit-php : **accepté**, puis amendé le 2026-11-29 : empreinte des jetons en HMAC avec clé d'instance, comme kit-fastapi (#68).
 - Côté Sluis : l'ADR-046 est confirmée ; les PR #106 (socle sécurité) et #115 (plateforme du palier 2) passent en revue.
 
 **Reste ouvert côté PO** : le renouvellement de l'ADR-007 de Sluis (dérogation des bacs à sable, fenêtre close le 2026-11-27), à approuver par la voie Tier 1. Aucun bail de bac à sable n'est accordé avant.
@@ -57,9 +57,8 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 **Travail d'agent.**
 
 - #57 : fait le 2026-11-29. Le pod était tué par manque de mémoire (OOMKilled à 128 Mi : 8 workers, 19 MiB par hachage Argon2) ; limite à 256 Mi, sonde de vie sur `/api/health`, gate `k8s` vert sans aucun redémarrage.
-- #41 : jouer chez l'hébergeur ce qui n'est prouvé qu'en répétition locale :
-  - les créations par l'API et `revenir.sh` ;
-  - la phase L de bout en bout sur un projet réel.
+- #41 : les créations par l'API et `revenir.sh` sont prouvées chez l'hébergeur le 2026-11-29. Reste
+  la phase L de bout en bout sur un projet réel.
 - #9 et #25 : rejouer le plancher aligné dans la sandbox, et faire de `harness/ci.sh` une condition de sortie du rétrofit.
 - `KITS.md` : la ligne d'authentification de kit-actix change à la fusion de #55.
 
@@ -105,7 +104,7 @@ OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skill
 - **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
 - **H0** :
   - #32 se ferme avec la fusion de #55 ;
-  - ADR-001 acceptés le 2026-11-29 ; l'alignement de l'empreinte de kit-php est #68.
+  - ADR-001 acceptés le 2026-11-29 ; kit-php aligné sur kit-fastapi le même jour (#68) : empreinte HMAC-SHA-256 des jetons, clé dérivée du secret de l'instance, exigé désormais par les deux adaptateurs.
 - **H1** (#46 et ses filles #47, #48) :
   - second facteur TOTP avec refus du rejeu ;
   - codes de récupération ;
@@ -136,9 +135,10 @@ Skill `deploiement-heberge-infogere`, rôle `deployeur-heberge`, phase L des par
 - **État** :
   - les trois kits sont déployés et prouvés chez l'hébergeur depuis le 2026-11-18 (PR #40) ;
   - la phase L et le redéploiement autonome sont écrits et livrés (#42, #43, #44, #45, fermées).
-- **H0** : #41, jouer chez l'hébergeur ce qui n'a été joué qu'en répétition locale :
-  - les créations par l'API ;
-  - `revenir.sh` ;
+- **Prouvé chez l'hébergeur le 2026-11-29** (kit-php, #41) : création du site par l'API, deux
+  passes, `revenir.sh` qui rend la version précédente, site supprimé ensuite. `deployer.sh` refuse
+  désormais un numéro de site (`ALWAYSDATA_SITE`) qui n'existe pas, avant toute création.
+- **H0** : #41, reste à jouer chez l'hébergeur :
   - les pannes provoquées ;
   - l'arrêt pour inactivité ;
   - la phase L de bout en bout sur un projet réel.
@@ -252,14 +252,26 @@ Décision du PO du 2026-11-29 : une **bibliothèque native par kit** :
   1. #64, l'ADR et le skill ;
   2. #65, kit-fastapi : serveur MCP des todos, agent LangGraph, gate `agents` ;
   3. #66, kit-actix et kit-php.
-- **Avant adoption** : vérifier les licences de LangChain et de `rig` dans leurs dépôts.
+- **Écrit le 2026-11-29** (#64) : `skills/agents-workflows.md` et `skills/ADR-agents-workflows.md`
+  (proposé). L'agent est un adaptateur d'entrée ; MCP est le contrat exposé, cloisonné par le jeton
+  de la personne ; le modèle est un port ; aucun geste irréversible n'est donné au modèle ; le gate
+  `agents` tourne sur modèle simulé ; le premier envoi de données réelles à un fournisseur est un
+  point d'arbitrage (`pilote/arbitrage.md`).
+- **Partiel dans kit-fastapi le 2026-11-29** (#65, `kit-fastapi/docs/adr/ADR-002-agents-mcp.md`, proposé) :
+  - serveur MCP (SDK officiel) ouvert par le jeton porteur de la personne, outils = cas d'usage ;
+  - workflow LangGraph borné, au-dessus de ce serveur ;
+  - gate `agents` sur modèle simulé, conteneur sans réseau : dix scénarios verts, dont le cloisonnement entre deux personnes et le texte piégé ;
+  - verrou de dépendances séparé : rien de neuf ne part chez l'hébergeur ;
+  - licences relevées : MIT pour `mcp`, LangGraph et `langchain-core`, transitives permissives.
+- **Reste pour kit-fastapi** : transport HTTP « streamable » derrière l'authentification de l'API, adaptateur d'un fournisseur réel (après arbitrage), interface de confirmation d'une proposition.
+- **Avant adoption dans kit-actix** : vérifier la licence de `rig` dans son dépôt (#66).
 
 ### C14 · Supports pédagogiques
 
-29 decks sourcés dans `decks/`, rendus sans CDN (`scripts/gen_decks.py`). Les vidéos, podcasts et
+30 decks sourcés dans `decks/`, rendus sans CDN (`scripts/gen_decks.py`). Les vidéos, podcasts et
 infographies sont archivés dans `archives/`.
 
-- **Suite** : un deck par capacité nouvelle, toujours tiré d'une source du dépôt. Le prochain sera le deck des agents (#64).
+- **Suite** : un deck par capacité nouvelle, toujours tiré d'une source du dépôt. Le deck des agents est le 29 (#64).
 
 ---
 

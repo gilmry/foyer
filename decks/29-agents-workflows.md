@@ -78,5 +78,6 @@ On les rejoue **en gate review**, contre le vrai modèle, et on archive les rés
 ## Où on en est
 
 - L'ADR et le skill sont écrits (#64).
-- Ensuite viennent kit-fastapi (#65), puis kit-actix et kit-php (#66).
+- kit-fastapi est partiel (#65) : serveur MCP, workflow LangGraph et gate `agents` vert sur modèle simulé. Il reste le transport HTTP et un fournisseur réel.
+- Viennent ensuite kit-actix et kit-php (#66).
 - La capacité C13 de la roadmap suit l'état réel, kit par kit.

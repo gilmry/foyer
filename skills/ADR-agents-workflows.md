@@ -86,7 +86,7 @@ Un agent dans un produit pose trois problèmes que l'architecture hexagonale des
 - Le contrat de l'API devient aussi celui des outils MCP. Changer un schéma change les deux, dans la même PR.
 - Les dépendances nouvelles entrent dans le SBOM et la SCA du kit.
 - Le registre d'état d'un projet porte, à la cible de déploiement, le **fournisseur de modèle retenu** (sans clé) et la décision d'arbitrage du §6.
-- **Écart actuel, nommé** : à la date de cet ADR, aucun kit n'a de serveur MCP ni d'agent (C13 de `ROADMAP.md` à ⬜). L'ordre est kit-fastapi (#65), puis kit-actix et kit-php (#66).
+- **Écart actuel, nommé** : à la date de cet ADR, seul kit-fastapi a un serveur MCP, un agent et un gate `agents` (#65, son ADR-002), sans transport HTTP ni fournisseur réel. kit-actix et kit-php n'en ont pas encore (#66).
 
 ---
 
