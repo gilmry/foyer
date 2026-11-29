@@ -1,6 +1,6 @@
 # ADR-005 — L'UI Foyer : un poste de pilotage web, derrière Traefik, qui sait qui pilote et avec quoi
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Date** : 2026-11-28
 - **Périmètre** : `kit-actix/atelier/` (premier projet cible), puis `pilote/` du dépôt Foyer
 - **S'articule avec** : ADR-002 (protection par personne), ADR-004 (Kubernetes par zone), mémoire

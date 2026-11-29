@@ -1,6 +1,6 @@
 # ADR-003 — Palier « régulé » : FAPI 2.0, traçabilité compatible HDS et SecNumCloud
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Déjà tranché par le superviseur** (2026-11-28) : la cible est **FAPI 2.0**, avec une
   **traçabilité compatible HDS et SecNumCloud**.
 - **Décisions de l'auteur de cet ADR, à valider** : points 1 à 5 ci-dessous.

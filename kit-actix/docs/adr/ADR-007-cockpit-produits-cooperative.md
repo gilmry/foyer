@@ -1,6 +1,6 @@
 # ADR-007 — Le cockpit Foyer : tous les produits déployés et la coopérative depuis une seule UI
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Date** : 2026-11-28
 - **Périmètre** : l'UI Foyer (ADR-005), puis `pilote/ui/` du dépôt Foyer
 - **S'articule avec** : ADR-002 (protection par personne), ADR-005 (UI Foyer, journal

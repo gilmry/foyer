@@ -1,6 +1,6 @@
 # ADR-002 — Protection des données par personne : effacement cryptographique, compromission, restauration
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Déjà tranché par le superviseur** (2026-11-28) — le cadre seulement :
   - le chiffrement par personne vit **dans le domaine** du kit, et le kit sert deux standards :
     les applications rétrofitées aux **anciens standards Foyer** (données en clair) et les

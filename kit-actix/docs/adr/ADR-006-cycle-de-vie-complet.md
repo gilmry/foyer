@@ -1,6 +1,6 @@
 # ADR-006 — Le cycle de vie complet d'un produit, de l'idée à l'archivage légal, piloté depuis l'UI Foyer
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Date** : 2026-11-28
 - **Périmètre** : `pilote/` du dépôt Foyer (parcours, registre, arbitrage) et l'UI Foyer (ADR-005)
 - **S'articule avec** : ADR-002 (protection par personne, crypto-shredding), ADR-004 (Kubernetes

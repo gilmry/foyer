@@ -1,6 +1,6 @@
 # ADR-004 — Kubernetes : Kustomize par zone pour l'application, Helm pour les briques tierces
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté par le superviseur le 2026-11-29**
 - **Date** : 2026-11-28
 - **Périmètre** : `kit-actix/deploiement/k8s/`, gate `harness/e2e-k8s.sh`
 - **S'articule avec** : ADR-002 (protection par personne, reconstruction totale) ; ADR-003 (palier
