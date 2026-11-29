@@ -11,6 +11,7 @@
 - **Archétype** : stateless | stateful | api-first | full-stack  <!-- défaut inféré, cf. defaults.md -->
 - **Niveau CyFun® visé** : Basic | Important | Essential  <!-- défaut inféré, cf. defaults.md ; abaissement sous Essential = ADR -->
 - **Substrat d'exécution** : runtime local | conteneur (Docker) | …  <!-- sonde 0bis, cf. parcours.md -->
+- **Kit d'origine** : kit-<nom> @ <commit Foyer> (AAAA-MM-JJ) | reconstitué | aucun  <!-- écrit en phase B, geste 1 ; réécrit après une mise à jour du kit, gates verts ; ni jeton, ni compte, ni chemin local (pilote/ADR-evolution-des-kits.md) -->
 - **Démarré le** : AAAA-MM-JJ
 - **Dernière mise à jour** : AAAA-MM-JJ (par : <agent/humain>)
 

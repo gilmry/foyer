@@ -204,6 +204,17 @@ docker run --rm -v "$PWD":/app -w /app/frontend-todos todo-kit-visual:local bash
 VISUAL_MODE=capture bash harness/run-visual.sh   # si le rendu a changé volontairement
 ```
 
+## Socle et évolutions du kit
+
+- Les fichiers de `socle.txt` appartiennent au kit : un projet dérivé **ne les modifie pas**. Ils
+  sont remplacés en bloc à la mise à jour du kit. Un fichier qu'il faut changer sort de la liste
+  par ADR du projet.
+- `EVOLUTIONS.md` classe chaque changement du kit qui compte pour un projet dérivé : correctif de
+  sécurité, amélioration facultative, changement cassant avec sa conduite. Une PR qui change le kit
+  y ajoute son entrée dans le même commit.
+- Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
+  (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).
 - Toute lecture et écriture d'une donnée d'utilisateur passe par un port qui **prend le

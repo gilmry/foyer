@@ -228,10 +228,14 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
 - **État** :
   - le pilote est prouvé sur des projets réels ;
   - l'arbitre de promotion reste **provisoire** (#7) ;
-  - l'UI Foyer et le cockpit sont proposés, pas construits.
+  - l'UI Foyer et le cockpit sont proposés, pas construits ;
+  - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
+    registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
+    (#70).
 - **H0** : le PO tranche les ADR-005 à 007.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
+  - #70, le gate du socle et le parcours « mise à jour du kit », rejoué sur un projet dérivé réel ;
   - l'UI Foyer, derrière une authentification à second facteur (dépend de C4).
 - **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
 

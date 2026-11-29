@@ -1,0 +1,79 @@
+# Journal des évolutions — kit-actix
+
+Ce journal dit ce qu'un projet dérivé de ce kit doit faire de chaque changement. La décision est
+dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md).
+
+- **Catégories** : 🔒 **correctif de sécurité** (à reporter, par `skills/correctif-securite.md`) ·
+  ➕ **amélioration facultative** · ⚠️ **changement cassant** (avec sa conduite).
+- **Zone** : *socle* (fichier de [`socle.txt`](socle.txt), remplacé en bloc) ou *code du projet*
+  (proposition, que le projet adopte, adapte ou refuse).
+- Une PR qui change le kit ajoute ici son entrée si le changement compte pour un projet dérivé.
+- Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
+  ancienne.
+
+## En attente de fusion (PR #69)
+
+- 🔒 **Sonde de vie du gate `k8s` sur `/api/health`, mémoire portée à 256 Mi** (#57).
+  - **Zone** : code du projet (`deploiement/k8s/`, `harness/e2e-k8s.sh`).
+  - **Pourquoi** : à 128 Mi, le pod était tué pendant l'effacement (hachage Argon2id sur 8 workers).
+    Un pod qui redémarre en boucle est une indisponibilité.
+  - **À faire** : reporter la limite et la sonde dans tout projet qui déploie sur k3s.
+- 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale
+    (`harness/repeter-deploiement.sh`) gagne aussi son scénario : code du projet.
+  - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
+    l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
+  - **À faire** : remplacer les fichiers du socle. Aucune migration.
+
+## 2026-11-29
+
+- ⚠️ **Comptes, protection par personne, gates de secrets, k3s par zone, atelier** (135e723,
+  ADR-002 à 007).
+  - **Zone** : code du projet.
+  - **Ce qui casse** : les migrations 0002 à 0004 ajoutent les comptes et le propriétaire de chaque
+    tâche, et élargissent les colonnes protégées. Le titre et le courriel deviennent chiffrés par
+    personne, et toute l'API demande une authentification.
+  - **Conduite** :
+    - avant : sauvegarde de la base, et décision du projet sur le propriétaire des données
+      existantes ;
+    - pendant : jouer les migrations par l'outil `migrate`, jamais à la main ;
+    - après : rejouer les gates `integration`, `e2e` et effacement ;
+    - retour arrière : par les migrations `.down.sql` et la sauvegarde.
+  - Un projet sans comptes peut ne reprendre que les gates de secrets et le déploiement k3s.
+
+## 2026-11-18
+
+- ➕ **Création de la base et du site par l'API de l'hébergeur, retour arrière par `revenir.sh`**
+  (aaaeada, #44).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `revenir.sh`, `faux-hebergeur.py`) et code du
+    projet (`deployer.sh`).
+  - **À faire** : remplacer le socle, puis reporter dans `deployer.sh` l'appel aux gestes communs.
+- ➕ **Smoke public allégé et espacé** (073a64d) : profil `E2E_PROFIL=public` du smoke. Code du
+  projet.
+- ⚠️ **Déploiement sur hébergement infogéré, migrations tracées, login sans privilège** (55673b6).
+  - **Zone** : code du projet.
+  - **Ce qui casse** :
+    - les migrations sont désormais embarquées et tracées (`sqlx::migrate!`), et aucun harnais
+      n'exécute plus de SQL à la main ;
+    - le serveur refuse de démarrer sans `DATABASE_URL` ;
+    - le gate `integration` échoue si le login est superutilisateur, `BYPASSRLS` ou `CREATEROLE`.
+  - **Conduite** :
+    - avant : créer un login sans privilège, et jouer `migrate up` sur une copie de la base
+      existante, pour vérifier que les migrations déjà appliquées à la main passent ;
+    - après : rejouer `integration` ;
+    - retour arrière : l'ancienne version du binaire, sans migration.
+
+## 2026-11-16
+
+- 🔒 **Ports du harnais sur `127.0.0.1`, serveur visuel arrêté** (7411cdd, #28).
+  - **Zone** : code du projet (harnais).
+  - **Pourquoi** : PostgreSQL et OpenBao en mode dev étaient publiés sur toutes les interfaces, avec
+    le mot de passe de test et le jeton racine.
+  - **À faire** : reporter dans tout projet qui joue le harnais sur une machine en réseau.
+
+## 2026-11-14
+
+- ➕ **Port `Chiffreur` et quatre variantes de mesure** (ca81ac2, #28). Module désactivé par défaut.
+  Code du projet.
+- ➕ **Ordre déterministe du gate visuel, port de PostgreSQL réglable** (83dee57, #28). Code du
+  projet.
