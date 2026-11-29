@@ -60,7 +60,7 @@ Chaque issue ouverte porte une étiquette `capacité:` et un jalon d'horizon.
 
 **Travail d'agent**
 
-- #57 : le pod redémarre, et la sonde de vie ne vérifie que le port.
+- #57 : fait. Le pod manquait de mémoire (256 Mi) ; sonde de vie sur `/api/health`.
 - #41 : jouer chez l'hébergeur les créations par l'API et `revenir.sh`.
 - #9 et #25 : le plancher rejoué, et `ci.sh` comme condition de sortie.
 

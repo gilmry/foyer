@@ -38,6 +38,9 @@ export KUBECONFIG="$T/kubeconfig" KIT_PROJET="$PROJET" CURL_HOME="$T"
 arreter_pf() { [ -n "$pf" ] && kill "$pf" 2>/dev/null; pf=""; return 0; }
 nettoyer() {
   local code=$?
+  # Le nettoyage va jusqu'au bout même si une commande échoue (sinon port-forward et cluster restent,
+  # et le port-forward garde le verrou des gates lourds qu'il a hérité).
+  set +e
   if [ "$code" -ne 0 ] && [ -s "$KUBECONFIG" ]; then
     local d="$DIAG"
     { kubectl get pods -A -o wide; kubectl get events -A --sort-by=.lastTimestamp | tail -40; } > "$d/cluster.txt" 2>&1
@@ -47,6 +50,7 @@ nettoyer() {
   fi
   [ "$code" -eq 0 ] && rm -rf "$DIAG"
   arreter_pf
+  pkill -f "port-forward pod/openbao-0 $PORT_BAO:8200" 2>/dev/null
   for _ in 1 2 3; do
     k3d cluster delete "$CLUSTER" >/dev/null 2>&1
     k3d cluster list -o json 2>/dev/null | jq -e --arg c "$CLUSTER" 'any(.[]; .name == $c)' >/dev/null || break
@@ -131,6 +135,19 @@ openssl x509 -req -in "$T/tls.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreates
 kubectl -n kit-production create secret tls kit-tls --cert="$T/tls.crt" --key="$T/tls.key" >/dev/null
 printf 'cacert = "%s"\n' "$T/ca.pem" > "$T/.curlrc"
 
+# Un pod de l'application qui a redémarré fait échouer le gate ; la cause (lastState, événements)
+# est conservée dans le diagnostic.
+controler_redemarrages() {
+  local etat
+  etat=$(kubectl -n kit-production get pods -l app.kubernetes.io/name=kit-actix -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[0].restartCount}{" "}{.status.containerStatuses[0].lastState.terminated.reason}{"\n"}{end}')
+  echo "$etat" > "$DIAG/redemarrages-$1.txt"
+  local fautifs; fautifs=$(awk '$2 > 0' <<<"$etat")
+  if [ -n "$fautifs" ]; then
+    kubectl -n kit-production describe pods -l app.kubernetes.io/name=kit-actix > "$DIAG/describe-$1.txt" 2>&1
+    kubectl -n kit-production logs deploy/kit-actix --previous --tail=50 > "$DIAG/precedent-$1.log" 2>&1
+  fi
+  verifier "aucun redémarrage de l'application ($1)" "" "$fautifs"
+}
 deployer_app() {
   kubectl -n kit-production delete job kit-actix-migration --ignore-not-found >/dev/null
   kubectl apply -k "$K/application/dev" > "$T/app.log" || { cat "$T/app.log"; return 1; }
@@ -253,6 +270,7 @@ verifier "A ne se reconnecte plus, B continue" "401 200" "$(session_passerelle a
 # Journaux du pod de l'étape 2 à 5, avant que l'étape 6 ne le remplace.
 kubectl -n kit-production logs deploy/kit-actix --tail=-1 > "$DIAG/application-etapes-2-5.log" 2>&1 || true
 kubectl -n kit-production get pods -o wide > "$DIAG/pods-etape-5.txt" 2>&1 || true
+controler_redemarrages "avant la perte totale"
 echo "[6. perte totale : tout se reconstruit depuis les sauvegardes et une seule clé age]"
 kubectl -n kit-production exec kit-pg-1 -c postgres -- pg_dump -U postgres -Fc kit_actix_app > "$T/metier.dump"
 kubectl -n kit-confiance exec kit-pg-cles-1 -c postgres -- pg_dump -U postgres -Fc kit_actix_cles > "$T/cles.dump"
@@ -281,6 +299,7 @@ verifier "B se reconnecte et relit son todo" "200 secret-b1" "$(session b) $(tit
 verifier "A, effacé, reste effacé" 401 "$(session a)"
 verifier "B écrit à nouveau" 201 "$(creer b secret-b2)"
 
+controler_redemarrages "après reconstruction"
 journaux=$(kubectl -n kit-production logs deploy/kit-actix --tail=-1 2>/dev/null; cat "$T"/*.log)
 for s in "$MDP_A" "$MDP_B" "secret-a1"; do
   if grep -qF -- "$s" <<<"$journaux"; then ko "un secret ou une donnée apparaît dans les journaux"; break; fi
