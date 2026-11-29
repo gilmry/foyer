@@ -99,6 +99,9 @@ This is a methodology repository for the Foyer framework. Key directories:
   support-trois-lignes, prototypage-atelier)
 - `Gouvernance-emboitee.md` - TOGAF, Essential SAFe, Scrum/Nexus and ITIL nested; every persona
   placed in its TOGAF phase
+- `ROADMAP.md` - roadmap by capability (method, the three kits, Sluis): proven, partial or absent,
+  horizons H0 to H3 opened by events; every open issue carries a `capacité:` label and a milestone.
+  A PR that changes a capability's state updates it in the same commit
 - `tools/` - Executable counterpart to the skills. `tools/gates/`:
   the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack;
   `tools/atelier/`: the hardened prototyping workshop (agent + hot reload front/back).

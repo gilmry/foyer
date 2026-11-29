@@ -1,6 +1,6 @@
 # ADR-001 — Authentification et cloisonnement par propriétaire
 
-- **Statut** : proposé, **à valider par le superviseur**. Le cadrage est le sien (2026-11-18 : cookie et jeton porteur, jetons opaques hachés, Argon2id, inscription pilotée, aucun compte par migration) ; les amendements et le détail tranchés ici ne le sont pas encore : empreinte HMAC avec clé d'instance au lieu de SHA-256 nu, préfixe `__Host-`, paramètres d'Argon2, todos antérieurs sans propriétaire, limite d'essais par courriel
+- **Statut** : **accepté par le superviseur le 2026-11-29**, cadrage du 2026-11-18 et amendements compris : empreinte HMAC avec clé d'instance au lieu de SHA-256 nu, préfixe `__Host-`, paramètres d'Argon2, todos antérieurs sans propriétaire, limite d'essais par courriel
 - **Date** : 2026-11-18
 - **Issues** : #33 (cette pile), #31 (issue sœur PHP, mêmes cinq scénarios)
 - **Couches touchées** : Domaine, Application, Adapter (persistance ×2, hachage, aléa), Http (FastAPI et Starlette), contrat OpenAPI, harnais
