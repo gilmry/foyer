@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Hook git pre-commit : rien ne se committe si l'architecture est rouge (gates verify et
+# architecture, purs, moins d'une seconde). Posé par atelier/lancer.sh quand le kit est la racine
+# du dépôt (core.hooksPath=harness/hooks). Contourner (--no-verify) ne sert à rien : la CI et la
+# phase L du pilote rejouent les mêmes gates.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+sortie="$(bash harness/verify.sh 2>&1)"; c1=$?
+sortie="$sortie"$'\n'"$(bash harness/architecture.sh 2>&1)"; c2=$?
+if [ "$c1" != 0 ] || [ "$c2" != 0 ]; then
+  echo "$sortie" >&2
+  echo "commit refusé : architecture rouge. Corriger, puis committer de nouveau." >&2
+  exit 1
+fi

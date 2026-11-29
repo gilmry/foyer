@@ -240,8 +240,13 @@ du front et du back, l'hexagonale imposée dès le premier fichier.
   - Gate `atelier` (`harness/e2e-atelier.sh`, #62) **vert le 2026-11-29** sur une copie jetable :
     terminal à identifiants, socket Docker en lecture seule, `/api` par Vite, rechargement du front
     et du back, voyant rouge sur une dépendance interdite puis vert.
-  - Le voyant **signale**, il ne **garantit** pas encore : contrôle des couches limité aux crates
-    d'infrastructure, ni l'agent ni le commit bloqués en rouge (suite de #73).
+  - L'architecture est **gardée par trois verrous**, prouvés par le gate `atelier` : le voyant
+    rejoue `verify` et le nouveau gate `architecture` (sens des dépendances entre couches, un test
+    par cas d'usage, cliquet sur 11 écarts hérités de la couche HTTP) ; l'agent ne termine pas son
+    tour en rouge (hook `Stop`) ; rien ne se committe en rouge (hook `pre-commit`).
+  - Hors garantie, nommé : la qualité du modèle métier (un domaine pur mais mal découpé passe les
+    règles) ; l'équivalent du hook `Stop` pour OpenCode ; les écarts hérités de la couche HTTP, à
+    résorber (composition hors de `http/`).
   - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate), le réseau sortant borné
     (#74).
   - kit-fastapi et kit-php : pas d'atelier (#75, #76).

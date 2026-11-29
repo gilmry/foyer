@@ -13,7 +13,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## Sur `dev`, pas encore sur `main`
 
-Les correctifs #41 et #57 partent vers `main` par la PR #72.
+Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
+
+- 🔒 **`verify.sh` laissait passer des violations** (G1 secret en dur, G2, G3 compte posé par
+  migration, H1 pureté des couches). Sous `pipefail`, `… | grep -q` faisait conclure à l'absence
+  selon le minutage. *Code du projet* : `harness/verify.sh`. Conduite : reprendre le fichier, ou
+  remplacer chaque `| grep -q…` par `| grep … >/dev/null`, puis rejouer le gate.
 
 - ➕ **L'atelier démarre enfin, et il objective l'architecture** (#73, gate `atelier` #62). Il
   n'avait jamais tourné : le front visait `frontend-site/` (absent) avec `astro dev`, le lanceur
@@ -23,6 +28,13 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     change pas), `CLAUDE.md` (pointeur vers `AGENTS.md`), section « Dans l'atelier » d'`AGENTS.md`,
     `harness/e2e-atelier.sh`.
   - Conduite : un projet dérivé qui utilise son atelier reprend ces fichiers ; sinon, rien à faire.
+- ➕ **Gate `architecture` et deux verrous** (#73). `harness/architecture.sh` vérifie le sens des
+  dépendances entre couches et un test par cas d'usage, avec un cliquet sur les écarts hérités
+  (`harness/architecture-ecarts.txt`) ; hook `Stop` de Claude Code (`.claude/settings.json`,
+  `harness/hooks/fin-de-tour.sh`) et hook `pre-commit` (`harness/hooks/`).
+  - *Code du projet*. Conduite : copier ces fichiers, lancer `bash harness/architecture.sh` ; un
+    projet qui a fait évoluer ses couches liste ses écarts actuels dans
+    `harness/architecture-ecarts.txt`, puis les résorbe, sans en ajouter.
 - ➕ **`KIT_K8S=0` saute le gate `k8s` dans `harness/ci.sh`** (*socle* : non ; *code du projet* :
   `harness/ci.sh`, `AGENTS.md`). Sur un poste sans k3d, la CI s'achève alors en « k8s non joué »,
   jamais en vert complet. Défaut inchangé : le gate est joué. Un projet qui vise Sluis le garde.

@@ -1,0 +1,19 @@
+# Écarts hérités du gate `architecture` (harness/architecture.sh), au 2026-11-29.
+# Un écart listé ici est toléré ; tout écart nouveau rend le gate rouge. On retire une ligne quand
+# l'écart est corrigé ; on n'en ajoute pas sans décision tracée dans un ADR du kit.
+#
+# A4 : la couche HTTP sert aussi de point de composition (AppState choisit et construit les
+# adaptateurs : persistance, chiffreur, coffre, identité, OIDC) et ses routes d'authentification et
+# de mesure appellent des adaptateurs concrets. Correction attendue : sortir la composition dans
+# main.rs (ou un module composition), et faire passer ces routes par des cas d'usage (foyer#73).
+A4 src/http/mod.rs crate::adapter
+A4 src/http/mod.rs crate::adapter::chiffrement
+A4 src/http/mod.rs crate::adapter::coffre
+A4 src/http/mod.rs crate::adapter::identity
+A4 src/http/mod.rs crate::adapter::oidc
+A4 src/http/auth.rs crate::adapter
+A4 src/http/auth.rs crate::adapter::identity
+A4 src/http/auth.rs crate::adapter::oidc
+A4 src/http/mesure.rs crate::adapter
+A4 src/http/mesure.rs crate::adapter::chiffrement
+A4 src/http/mesure.rs crate::adapter::personne

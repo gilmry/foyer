@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/harness/hooks/fin-de-tour.sh\"" }
+        ]
+      }
+    ]
+  }
+}

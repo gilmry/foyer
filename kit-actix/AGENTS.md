@@ -46,6 +46,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
 | `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
+| `architecture` (sens des dépendances : domaine ← application ← adaptateurs, HTTP sans adaptateur concret, un test par cas d'usage ; cliquet sur les écarts hérités de `harness/architecture-ecarts.txt`) | `bash harness/architecture.sh` | — |
 | `atelier` (l'atelier de vibe coding démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant d'architecture rouge puis vert ; sur une copie jetable du kit, #62) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
 | **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
@@ -166,9 +167,16 @@ rechargement à chaud, le back recompilé par `cargo watch`, les journaux, et un
 sur `127.0.0.1:3000` qui montre l'application au format mobile. On y développe **directement dans
 l'architecture du kit** : la loi des couches ci-dessus vaut dès le premier fichier.
 
-- **Voyant d'architecture** : le service `garde` rejoue `bash harness/verify.sh` à chaque
-  sauvegarde et écrit son verdict dans `atelier/etat/architecture.json`. Après chaque modification,
-  **lis ce fichier**. Un rouge se corrige avant toute autre demande, même si l'écran marche.
+- **Voyant d'architecture** : le service `garde` rejoue `bash harness/verify.sh` et
+  `bash harness/architecture.sh` à chaque sauvegarde et écrit leur verdict dans
+  `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran
+  marche.
+- **Trois verrous, pas une consigne** : le voyant rouge se voit ; un tour de l'agent ne se termine
+  pas en rouge (hook `Stop` de `.claude/settings.json`, trois refus au plus, puis l'humain
+  tranche) ; rien ne se committe en rouge (hook `pre-commit`, posé par `atelier/lancer.sh` quand
+  le kit est la racine du dépôt). OpenCode n'a pas encore son équivalent du hook `Stop`.
+- **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
+  de la règle. On en retire, on n'en ajoute jamais sans ADR.
 - **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
 - L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
 - `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).

@@ -31,6 +31,15 @@ esac
 # Le voyant écrit ici ; créé par le poste pour qu'il appartienne à l'utilisateur, pas à root.
 mkdir -p atelier/etat
 
+# Rien ne se committe en rouge : hook pre-commit du kit (gates verify et architecture). Posé
+# seulement quand le kit est la racine de son dépôt (projet dérivé), jamais dans un dépôt parent.
+if racine="$(git rev-parse --show-toplevel 2>/dev/null)" && [ "$racine" = "$KIT" ]; then
+  [ "$(git config core.hooksPath || true)" = harness/hooks ] || {
+    git config core.hooksPath harness/hooks
+    echo "atelier : hook pre-commit posé (core.hooksPath=harness/hooks)." >&2
+  }
+fi
+
 SECRETS=atelier/secrets.sops.env
 if [ -f "$SECRETS" ]; then
   if command -v sops >/dev/null; then
