@@ -24,6 +24,19 @@ Le cycle dev rouge/vert/bleu n'est qu'**une instance** de ce cercle (l'outil qui
 
 À grain constant, le cercle **itère** : story après story. Entre les grains, l'**Amélioration d'un grain alimente la Conception du grain au-dessus** — la fabrication nourrit le pilotage (CSI), qui nourrit l'architecture (ADM). Même forme à tous les grains : c'est l'auto-similarité.
 
+### Le même cercle dans l'organisation
+
+La spirale se lit aussi dans l'organisation qui porte les produits (`Gouvernance-emboitee.md`). Chaque grain a son outil qui objective et quelqu'un qui en répond :
+
+| Grain | L'outil qui objective | Qui en répond |
+|---|---|---|
+| Story | les tests rouge, vert, bleu | les gardiens de tags |
+| Produit | les gates, les sondes, l'usage réel | le chef produit |
+| Réseau | la santé du portefeuille, le WSJF, la démo du PI (`personas/rte.md`) | les porteurs réunis (Business Owners) |
+| Méthode | l'usage réel des projets (meta-grain, ci-dessous) | l'humain valide |
+
+Le **porteur indépendant** est un grain transversal : il tient plusieurs cercles (PO, SRE, sécurité, DPO…) sur plusieurs produits. Il répond de ses astreintes et des arbitrages qui l'attendent, tous produits confondus ; le cockpit les lui montre par personne (`kit-actix/docs/adr/ADR-007-cockpit-produits-cooperative.md`). Ici aussi, l'Amélioration d'un grain nourrit la Conception du grain au-dessus : un incident devient un élément du backlog, une dépendance entre produits remonte au PI Planning, un besoin commun fait évoluer le kit.
+
 ### Le meta-grain — la méthode elle-même comme artefact
 
 La spirale ne s'arrête pas à l'architecture. Il y a un **grain 4**, au-dessus du grain Architecture : la méthode elle-même est l'artefact évalué et amélioré. Sans ce meta-grain, la méthode devient un texte figé — une dette textuelle que personne ne maintient, exactement l'erreur que le Manifeste Maury décrit en section 1.2 (*« les logiciels qu'on déploie aujourd'hui dureront moins longtemps que ceux d'hier »*). Voir **Manifeste Maury §4.4.11** pour le développement philosophique complet.

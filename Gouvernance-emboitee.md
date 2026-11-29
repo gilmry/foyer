@@ -54,6 +54,8 @@ Découvrir une contrainte légale ou un faux besoin **après** l'architecture co
 4. **Réseau → standard** : un besoin commun à plusieurs produits fait évoluer le kit Foyer.
 5. **Télémétrie → tous** : l'usage réel de chaque produit nourrit chaque niveau (dogfooding).
 
+Ces boucles sont la spirale de la boucle de rétroaction lue dans l'organisation : story, produit, réseau, méthode, avec le porteur indépendant comme grain transversal (`Boucle-de-retroaction.md`, *Le même cercle dans l'organisation*).
+
 La gouvernance n'est pas une hiérarchie : c'est un système de boucles, où l'information remonte quand c'est nécessaire, et seulement à ce moment-là.
 
 ## Pourquoi des standards communs
