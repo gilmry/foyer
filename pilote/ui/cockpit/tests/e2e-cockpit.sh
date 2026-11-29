@@ -12,6 +12,10 @@
 #                          l'API ne voit pas le socket et n'écrit dans aucun dépôt
 #   cockpit-bascule-pilote dans un navigateur, un clic charge le terminal du bon produit
 #   cockpit-file           arrêter libère le produit, la file passe ; un arbitrage ouvert se voit
+#   cockpit-portefeuille   le collecteur lit l'en-tête machine de chaque registre : gabarit vierge sans
+#                          alerte, registre rempli avec les siennes, absent ou ambigu nommés ; le texte
+#                          libre d'un registre ne sort pas ; arbitrages ouverts et qui tranche
+#   cockpit-couverture     un produit en exploitation sans mainteneur sécurité ni astreinte SRE est rouge
 #
 # Lancement : bash pilote/ui/cockpit/tests/e2e-cockpit.sh (docker et l'image todo-kit-visual:local
 # du kit-actix pour le navigateur ; l'image d'agent atelier-kit-actix-agent:local est construite si absente).
@@ -42,6 +46,20 @@ for p in essai-a essai-b; do
   cp "$FOYER/kit-actix/harness/evenement.sh" "$T/$p/harness/"
 done
 mkdir -p "$T/sonde"   # sert /health en 404 : la sonde d'essai-b est rouge
+# Registre d'essai-b : le gabarit, en-tête rempli (exploitation, gate rouge depuis trois jours, export
+# à deux jours), et le texte piégé dans ses champs libres et dans une clé inconnue.
+python3 - "$FOYER/pilote/state.template.md" "$T/essai-b/PROJET.md" "$INJECTION" \
+  "$(date -u -d '3 days ago' +%F)" "$(date -u -d '2 days' +%F)" <<'PY'
+import re, sys
+gabarit, cible, piege, rouge, export = sys.argv[1:]
+t = open(gabarit, encoding="utf-8").read()
+entete = (f"```foyer-etat\nportes: release, exploitation\nphase: E1bis\ngates-rouges: verify\nrouge-depuis: {rouge}\n"
+          f"version: v1.4.0\nversion-precedente: v1.3.2\nprecedente-sur-serveur: oui\nbudget-erreur: restant\n"
+          f"echeance-vulnerabilite: —\necheance-export: {export}\necheance-destruction: —\nnote: {piege}\n```")
+t = re.sub(r"```foyer-etat\n.*?```", lambda _: entete, t, count=1, flags=re.S)
+t = t.replace("<une phrase — ce que `/foyer-next` ferait>", piege).replace("<NOM DU PROJET>", piege)
+open(cible, "w", encoding="utf-8").write(t)
+PY
 ecrire_config() {  # $1 : JSON de la source supplémentaire d'essai-a (ou rien), $2 : image, $3 : dépôt d'essai-b
   cat > "$COCKPIT_PRODUITS" <<EOF
 {"produits": [
@@ -169,4 +187,29 @@ attendre 30 "la file n'est pas passée après l'arrêt ($(pilotes) $(curl -s "$P
 [ "$(champ essai-a "p['ordre']['role']")" = gate-runner ] || echec "gate rouge : rôle inattendu"
 echo "  ✓ cockpit-file : arbitrage ouvert visible ; arrêt réservé au cockpit ; la file relance gate-runner"
 
-echo "cockpit: 🟢 un signal fait naître le bon pilote, la liste montre toutes les instances, un clic bascule."
+# 7. cockpit-portefeuille et cockpit-couverture
+ligne() {  # $1 produit, $2 expression python sur l (la ligne de portefeuille)
+  curl -sf "$P/api/portefeuille" | python3 -c "import json,sys; l=[x for x in json.load(sys.stdin)['portefeuille'] if x['produit']=='$1'][0]; print($2)"
+}
+[ "$(ligne essai-a "l['registre']")" = absent ] || echec "portefeuille : un dépôt sans registre n'est pas dit absent"
+cp "$FOYER/pilote/state.template.md" "$T/essai-a/PROJET.md"
+[ "$(ligne essai-a "l['registre']")" = lu ] || echec "portefeuille : le gabarit n'est pas lu"
+[ "$(ligne essai-a "len(l['alertes'])")" = 0 ] || echec "portefeuille : le gabarit vierge lève des alertes ($(ligne essai-a "l['alertes']"))"
+[ "$(ligne essai-a "l['arbitrages']['ouverts'], l['arbitrages']['tranche_par']")" = "1 gate-po" ] \
+  || echec "portefeuille : l'arbitrage ouvert d'essai-a ou qui le tranche manque"
+cp "$FOYER/pilote/state.template.md" "$T/essai-a/RELEASE.md"
+[ "$(ligne essai-a "l['registre']")" = ambigu ] || echec "portefeuille : deux registres ne sont pas dits ambigus"
+rm "$T/essai-a/RELEASE.md"
+[ "$(ligne essai-b "','.join(l['portes']), l['phase'], ','.join(l['gates_rouges']), l['version']")" = "release,exploitation E1bis verify v1.4.0" ] \
+  || echec "portefeuille : l'en-tête d'essai-b est mal lu ($(ligne essai-b l))"
+[ "$(ligne essai-b "','.join(sorted(l['alertes']))")" = "couverture,echeance-export,porte-bloquee,sonde-rouge" ] \
+  || echec "portefeuille : alertes d'essai-b inattendues ($(ligne essai-b "l['alertes']"))"
+curl -sf "$P/api/portefeuille" | grep "$INJECTION" >/dev/null && echec "le texte libre d'un registre sort par le portefeuille"
+grep -r "$INJECTION" "$COCKPIT_ETAT_DIR" >/dev/null && echec "le texte libre d'un registre est entré dans l'état du cockpit"
+echo "  ✓ cockpit-portefeuille : gabarit sans alerte, registre rempli et ses alertes, absent et ambigu nommés, texte libre retenu"
+[ "$(ligne essai-b "l['couverture']['etat'], l['couverture']['manquants']")" = "rouge ['mainteneur-securite']" ] \
+  || echec "couverture : essai-b en exploitation sans mainteneur sécurité n'est pas rouge"
+[ "$(ligne essai-a "l['couverture']['etat']")" = non-requise ] || echec "couverture : exigée avant l'exploitation"
+echo "  ✓ cockpit-couverture : un produit en exploitation sans mainteneur sécurité est rouge"
+
+echo "cockpit: 🟢 un signal fait naître le bon pilote, la liste montre toutes les instances, un clic bascule ; le portefeuille lit les registres."

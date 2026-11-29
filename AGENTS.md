@@ -38,7 +38,8 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
   signal's type and declared source, never its content; an unknown signal goes to the PO. The Foyer
   UI cockpit can instantiate a pilote by itself on a signal; no automatic instance passes an
   irreversible point. Cockpit v0: `pilote/ui/cockpit/` (one workstation, one member); it reads the
-  type and rank column of the routing table, so that column is a contract. Decision: `pilote/ADR-cycle-de-vie.md`.
+  type and rank column of the routing table, so that column is a contract; its portfolio reads the
+  « En-tête machine » block of each registre (`pilote/state.template.md`), another contract. Decision: `pilote/ADR-cycle-de-vie.md`.
 - Full lifecycle: rolling release (`skills/deploiement-progressif.md`, phase E1ter), data export
   (`pilote/journeys/export.md`), decommissioning with legal archive and proven destruction
   (`pilote/journeys/decommissionnement.md`).

@@ -11,6 +11,7 @@
       :root { --fond: #1b1a18; --trait: #3a3833; --texte: #ece9e3; --doux: #a29d93; --accent: #8db6e3; }
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
       font: 15px/1.4 system-ui, sans-serif; }
     body { display: grid; grid-template-columns: minmax(18rem, 24rem) 1fr; grid-template-rows: auto 1fr; }
@@ -44,6 +45,20 @@
       color: var(--accent); border-radius: .4rem; cursor: pointer; }
     #detail button.arreter { border-color: var(--rouge); color: var(--rouge); }
     iframe { border: 0; flex: 1; width: 100%; background: #000; }
+    #portefeuille { flex: 1; overflow: auto; padding: .75rem; }
+    #portefeuille table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+    #portefeuille th, #portefeuille td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--trait); vertical-align: top; }
+    #portefeuille th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); font-weight: 600; }
+    #portefeuille tbody tr { cursor: pointer; }
+    #portefeuille tbody tr:hover, #portefeuille tbody tr:focus { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
+    #portefeuille .rouge { color: var(--rouge); font-weight: 600; }
+    #portefeuille .ambre { color: var(--ambre); font-weight: 600; }
+    #portefeuille .vert { color: var(--vert); }
+    #portefeuille .doux { color: var(--doux); }
+    #portefeuille .note { color: var(--doux); font-size: .8rem; margin: .6rem 0 0; }
+    #vue-portefeuille { font: inherit; font-size: .85rem; margin: 0 .5rem .25rem; padding: .35rem .6rem; border: 1px solid var(--trait);
+      border-radius: .5rem; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+    #vue-portefeuille[aria-current="true"] { border-color: var(--accent); border-width: 2px; }
     #vide { flex: 1; display: grid; place-items: center; color: var(--doux); padding: 2rem; text-align: center; }
     .bandeau { grid-column: 1 / -1; margin: 0; padding: .3rem .75rem; font-size: .8rem; background: #fff4d6; color: #5c4200;
       border-bottom: 1px solid #e8d49a; }
@@ -58,6 +73,8 @@
   </header>
   <p class="bandeau">v0 sur ce poste : un seul membre, page liée à 127.0.0.1. Aucune instance ne passe un point irréversible.</p>
   <aside>
+    <h2>Portefeuille</h2>
+    <button type="button" id="vue-portefeuille">Tous les produits</button>
     <h2>Pilotes</h2>
     <ul id="pilotes" aria-live="polite"></ul>
     <h2>Journal du cockpit</h2>
@@ -65,6 +82,14 @@
   </aside>
   <main>
     <div id="detail"></div>
+    <div id="portefeuille" hidden>
+      <table>
+        <thead><tr><th>Produit</th><th>Porte · phase</th><th>Gates rouges</th><th>Version</th><th>Sonde</th>
+          <th>Arbitrages</th><th>Couverture</th><th>Échéances</th><th>Alertes</th><th>Pilote</th></tr></thead>
+        <tbody id="lignes-portefeuille"></tbody>
+      </table>
+      <p class="note" id="seuils"></p>
+    </div>
     <div id="vide">Choisir un pilote dans la liste pour ouvrir son terminal.</div>
     <iframe id="cadre-terminal" title="Terminal de l'instance" hidden></iframe>
   </main>
@@ -74,7 +99,16 @@
     const COMMANDES = ['foyer-status', 'foyer-next'];   // liste fermée, comme l'UI Foyer de l'atelier
     const NOM = /^[a-z0-9][a-z0-9-]{0,30}$/;
     let choisi = decodeURIComponent(location.hash.slice(1));
+    if (choisi && !NOM.test(choisi)) choisi = '';
     let derniers = [];
+    let portefeuille = [];
+    let seuils = null;
+    const REGISTRE = { 'lu': '', 'absent': 'pas de registre', 'ambigu': 'plusieurs registres', 'sans-en-tete': 'registre sans en-tête machine',
+      'trop-long': 'registre trop long', 'illisible': 'registre illisible', 'refuse': 'registre refusé (lien)' };
+    const ALERTES = { 'porte-bloquee': 'porte bloquée sur un rouge', 'precedente-absente': 'version précédente absente du serveur',
+      'sonde-rouge': 'sonde rouge', 'budget-epuise': 'budget d’erreur épuisé', 'echeance-vulnerabilite': 'correctif à échéance',
+      'echeance-export': 'export à échéance', 'echeance-destruction': 'destruction d’archive à échéance',
+      'couverture': 'rôle d’astreinte non tenu', 'en-tete-hors-forme': 'en-tête : valeur hors forme' };
 
     const el = (balise, texte, attrs = {}) => {
       const e = document.createElement(balise);
@@ -137,6 +171,34 @@
       d.replaceChildren(dl, actions);
     }
 
+    function rendrePortefeuille() {
+      document.getElementById('vue-portefeuille').setAttribute('aria-current', String(!choisi));
+      const tbody = document.getElementById('lignes-portefeuille');
+      tbody.replaceChildren(...portefeuille.map((l) => {
+        const tr = el('tr', undefined, { tabindex: '0', 'data-produit': l.produit });
+        const td = (texte, classe) => el('td', texte, classe ? { class: classe } : {});
+        const portes = (l.portes ?? []).join(', ');
+        const registre = REGISTRE[l.registre] ?? l.registre;
+        tr.append(
+          td(l.produit),
+          registre ? td(registre, 'ambre') : td([portes || '—', l.phase].filter(Boolean).join(' · ')),
+          (l.gates_rouges ?? []).length ? td(`${l.gates_rouges.join(', ')}${l.rouge_depuis ? ` depuis le ${l.rouge_depuis}` : ''}`, 'rouge') : td('aucun', 'doux'),
+          td(l.version ? `${l.version}${l.version_precedente ? ` (avant : ${l.version_precedente})` : ''}` : '—'),
+          td(l.sonde ?? '—', l.sonde === 'rouge' ? 'rouge' : (l.sonde === 'vert' ? 'vert' : 'doux')),
+          td(l.arbitrages?.ouverts ? `${l.arbitrages.ouverts} ouvert(s), tranche : ${l.arbitrages.tranche_par}` : 'aucun', l.arbitrages?.ouverts ? 'ambre' : 'doux'),
+          td(l.couverture?.etat === 'rouge' ? `manque : ${(l.couverture.manquants ?? []).join(', ')}` : (l.couverture?.etat === 'tenue' ? 'tenue' : 'non requise'),
+             l.couverture?.etat === 'rouge' ? 'rouge' : (l.couverture?.etat === 'tenue' ? 'vert' : 'doux')),
+          td(Object.entries(l.echeances ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join(' · ') || '—'),
+          (l.alertes ?? []).length ? td(l.alertes.map((a) => ALERTES[a] ?? a).join(' · '), 'rouge') : td('aucune', 'doux'),
+          td(ETATS[derniers.find((p) => p.produit === l.produit)?.etat] ?? '—'));
+        tr.addEventListener('click', () => choisir(l.produit));
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') choisir(l.produit); });
+        return tr;
+      }));
+      if (seuils) document.getElementById('seuils').textContent =
+        `Seuils d’alerte : rouge depuis plus de ${seuils.rouge_jours} jour(s) ; échéance d’export ou de correctif dans ${seuils.echeance_jours} jours ; destruction d’archive dans ${seuils.destruction_jours} jours. Le portefeuille lit l’en-tête machine du registre de chaque produit, en lecture seule.`;
+    }
+
     function rendreTerminal() {
       let cadre = document.getElementById('cadre-terminal');
       const vide = document.getElementById('vide');
@@ -152,17 +214,20 @@
         cadre.replaceWith(neuf);
         cadre = neuf;
       }
+      document.getElementById('portefeuille').hidden = !!choisi;
       cadre.hidden = !actif;
-      vide.hidden = !!actif;
+      vide.hidden = !!actif || !choisi;
       vide.textContent = p ? 'Aucune instance en cours pour ce produit.' : 'Choisir un pilote dans la liste pour ouvrir son terminal.';
     }
 
     function choisir(produit) {
-      if (!NOM.test(produit)) return;
+      if (produit !== '' && !NOM.test(produit)) return;
       choisi = produit;
-      history.replaceState(null, '', `#${produit}`);
-      rendreListe(); rendreDetail(); rendreTerminal();
+      history.replaceState(null, '', produit ? `#${produit}` : location.pathname);
+      rendreTout();
     }
+    function rendreTout() { rendreListe(); rendreDetail(); rendrePortefeuille(); rendreTerminal(); }
+    document.getElementById('vue-portefeuille').addEventListener('click', () => choisir(''));
 
     function envoyer(commande) {
       if (!COMMANDES.includes(commande)) return;
@@ -180,6 +245,8 @@
       try {
         const r = await fetch('/api/pilotes', { cache: 'no-store' });
         if (r.ok) derniers = (await r.json()).pilotes ?? [];
+        const pf = await fetch('/api/portefeuille', { cache: 'no-store' });
+        if (pf.ok) { const d = await pf.json(); portefeuille = d.portefeuille ?? []; seuils = d.seuils ?? null; }
         const j = await fetch('/api/journal', { cache: 'no-store' });
         if (j.ok) {
           const lignes = ((await j.json()).journal ?? []).slice(-12).reverse();
@@ -187,7 +254,7 @@
             el('li', `${String(l.quand ?? '').slice(11, 19)} ${l.evenement ?? ''} ${l.produit ?? ''} ${l.type ?? l.motif ?? ''}`.trim())));
         }
       } catch { /* l'API redémarre : on réessaie au prochain tour */ }
-      rendreListe(); rendreDetail(); rendreTerminal();
+      rendreTout();
     }
     rafraichir();
     setInterval(rafraichir, 2000);

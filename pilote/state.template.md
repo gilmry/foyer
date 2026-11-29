@@ -15,6 +15,39 @@
 - **Démarré le** : AAAA-MM-JJ
 - **Dernière mise à jour** : AAAA-MM-JJ (par : <agent/humain>)
 
+## En-tête machine
+
+<!-- Lu par le portefeuille du cockpit (ADR-007 de kit-actix, point 2) : une clé par ligne, des
+     valeurs de forme fermée, « — » tant que rien n'est renseigné. Il résume le reste du registre et
+     se met à jour dans le même commit que lui. Jamais de texte libre, de nom ni de secret ici :
+     une valeur hors forme est ignorée par le cockpit.
+       portes                  liste séparée par des virgules : nouveau, retrofit, release,
+                               exploitation, export, decommissionnement
+       phase                   l'identifiant de la phase courante (A, B, C, L, E1bis, 2…)
+       gates-rouges            noms des gates bloquants rouges, séparés par des virgules, ou « aucun »
+       rouge-depuis            date du premier de ces rouges
+       version                 version en service ; version-precedente : celle du retour arrière
+       precedente-sur-serveur  oui | non : la version précédente est-elle encore sur le serveur ?
+       budget-erreur           restant | epuise (SLO de la phase E0, skills/fiabilite-sre.md)
+       echeance-vulnerabilite  la plus proche échéance de correctif (plan de gestion des vulnérabilités)
+       echeance-export         la plus proche échéance d'une demande ouverte du bloc « Exports »
+       echeance-destruction    l'échéance de destruction de l'archive légale (bloc « Cycle de vie »)
+     Les dates en AAAA-MM-JJ. -->
+
+```foyer-etat
+portes: —
+phase: —
+gates-rouges: —
+rouge-depuis: —
+version: —
+version-precedente: —
+precedente-sur-serveur: —
+budget-erreur: —
+echeance-vulnerabilite: —
+echeance-export: —
+echeance-destruction: —
+```
+
 ## Répartition des rôles
 
 | Rôle | Qui | Depuis |

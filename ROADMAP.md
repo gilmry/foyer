@@ -23,7 +23,8 @@ Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
 4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
    (#78, ADR-005 de kit-actix).
 5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007) ;
-   construit dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29, sur un poste.
+   construit dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29, sur un poste ; puis le
+   portefeuille, qui lit l'en-tête machine du registre de chaque produit.
 
 Le reste suit ses horizons ci-dessous. Une exposition sur internet de l'atelier ou de l'UI attend
 toujours le second facteur (#46).
@@ -292,8 +293,13 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     personne de garde ; une instance par produit, file rangée par la règle 4 ; liste des instances
     et bascule d'un clic vérifiées dans Chromium ; un lanceur qui démarre et arrête des agents
     déclarés d'avance, sans pouvoir en créer. Non prouvé : un vrai tour de modèle. Écarts nommés :
-    un seul membre, page sans authentification sur 127.0.0.1, ni portefeuille, ni coopérative, ni
-    collecteur de registres, ni SSE, ni fin automatique d'une instance ;
+    un seul membre, page sans authentification sur 127.0.0.1, ni coopérative, ni SSE, ni fin
+    automatique d'une instance. **Portefeuille** : le collecteur lit le bloc « En-tête machine » du
+    registre de chaque produit (`pilote/state.template.md`), en lecture seule et en valeurs de forme
+    fermée, et lève les alertes de l'ADR-007 (porte bloquée, version précédente absente, sonde,
+    budget d'erreur, échéances de correctif, d'export et de destruction, couverture des astreintes) ;
+    gates `cockpit-portefeuille` et `cockpit-couverture`. Sans source au registre : coût et capacité,
+    priorisation WSJF ;
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
     registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
     (#70).

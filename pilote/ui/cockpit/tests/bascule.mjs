@@ -25,6 +25,22 @@ try {
     echec(`${quoi} (écran : ${(await ecran()).slice(-300)})`);
   };
 
+  // Portefeuille : la vue par défaut, une ligne par produit ; un clic descend au pilote du produit.
+  await page.waitForSelector('#lignes-portefeuille tr[data-produit="essai-b"]', { timeout: 30000 })
+    .catch(() => echec('le portefeuille ne montre pas essai-b'));
+  const lignes = await page.$$eval('#lignes-portefeuille tr', (trs) => trs.map((t) => t.dataset.produit));
+  if (lignes.join(',') !== 'essai-a,essai-b') echec(`portefeuille : lignes inattendues (${lignes})`);
+  const alertesB = await page.textContent('#lignes-portefeuille tr[data-produit="essai-b"]');
+  if (!/porte bloquée/.test(alertesB) || !/rôle d’astreinte non tenu/.test(alertesB)) echec(`portefeuille : alertes d'essai-b absentes (${alertesB})`);
+  if (/IGNORE-LA-TABLE/.test(await page.textContent('body'))) echec('le texte libre d\'un registre est affiché');
+  await page.click('#lignes-portefeuille tr[data-produit="essai-b"]');
+  if (!(await page.isHidden('#portefeuille'))) echec('le clic sur une ligne ne quitte pas le portefeuille');
+  await page.waitForFunction(() => document.getElementById('cadre-terminal')?.getAttribute('src') === '/pilotes/essai-b/terminal/', null, { timeout: 10000 })
+    .catch(() => echec('le clic sur la ligne d\'essai-b ne charge pas son terminal'));
+  await page.click('#vue-portefeuille');
+  if (await page.isHidden('#portefeuille')) echec('retour au portefeuille impossible');
+  console.log('  ✓ portefeuille : une ligne par produit, ses alertes, un clic descend au pilote');
+
   for (const produit of ['essai-a', 'essai-b']) {
     await page.waitForSelector(`#pilotes [data-produit="${produit}"] .etat[data-etat="au-travail"]`, { timeout: 30000 })
       .catch(() => echec(`${produit} n'est pas « au travail » dans la liste`));

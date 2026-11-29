@@ -32,6 +32,9 @@ services:
       - ${COCKPIT_ETAT_DIR}/ordres:/etat/ordres:ro
     environment:
       COCKPIT_INTERVALLE: ${COCKPIT_INTERVALLE:-3}
+      COCKPIT_SEUIL_ROUGE_JOURS: ${COCKPIT_SEUIL_ROUGE_JOURS:-1}
+      COCKPIT_SEUIL_ECHEANCE_JOURS: ${COCKPIT_SEUIL_ECHEANCE_JOURS:-7}
+      COCKPIT_SEUIL_DESTRUCTION_JOURS: ${COCKPIT_SEUIL_DESTRUCTION_JOURS:-30}
     depends_on: [lanceur]
     networks: [web, commande, releve]
 

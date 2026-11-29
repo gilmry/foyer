@@ -4,7 +4,7 @@ Le cockpit suit plusieurs produits à la fois. Une source déclarée lui envoie 
 route par la table de [`../../signaux.md`](../../signaux.md) (règle 2), sur le type et la source,
 jamais sur le contenu, et **instancie un pilote** sous le persona et avec les skills que la table
 désigne (règle 5). La page montre toutes les instances ; un clic passe de l'une à l'autre et charge
-son terminal. Décision : ADR-007 de kit-actix (`kit-actix/docs/adr/ADR-007-cockpit-produits-cooperative.md`).
+son terminal. Au-dessus, le **portefeuille** montre chaque produit d'après son registre. Décision : ADR-007 de kit-actix (`kit-actix/docs/adr/ADR-007-cockpit-produits-cooperative.md`).
 
 Cette v0 tourne **sur un poste** (WSL), pour un membre, page liée à `127.0.0.1`.
 
@@ -12,7 +12,7 @@ Cette v0 tourne **sur un poste** (WSL), pour un membre, page liée à `127.0.0.1
 
 | Service | Ce qu'il fait | Ce qu'il ne peut pas faire |
 |---|---|---|
-| `api` (FastAPI) | reçoit les signaux signés, relève les sondes, route, tient la file, rend la liste des pilotes | voir le socket Docker, écrire dans un dépôt (montés en lecture seule) |
+| `api` (FastAPI) | reçoit les signaux signés, relève les sondes, route, tient la file, rend la liste des pilotes et le portefeuille | voir le socket Docker, écrire dans un dépôt (montés en lecture seule) |
 | `lanceur` | démarre ou arrête le conteneur d'agent d'un produit ; refait lui-même le routage et écrit l'ordre de l'instance | créer, supprimer ou ouvrir un conteneur : son proxy ne laisse passer que `start` et `stop` |
 | `socket-lecture`, `socket-lanceur` | proxys du socket Docker : lecture de l'état ; démarrage et arrêt seuls | tout le reste de l'API Docker |
 | `page` (nginx) | la page, l'API et le terminal de chaque instance sur une seule origine | — |
@@ -37,6 +37,31 @@ le rang de la table (règle 4), puis par ancienneté. La file passe dès que le 
 **Ce que le cockpit n'instancie jamais** : les lignes de rang « — » (ouvertes par le PO ou par le
 parcours). Une source ne peut pas les déclarer : la configuration est refusée. Un type que la
 source ne déclare pas devient une question au PO, sans instance.
+
+## Le portefeuille
+
+La page s'ouvre sur le portefeuille : une ligne par produit, un clic descend à son pilote. Le
+collecteur (`app/portefeuille.py`) lit, dans le dépôt monté en lecture seule, le registre du produit
+(`PROJET.md`, `RELEASE.md` ou `RETROFIT.md`) et **n'en lit que le bloc « En-tête machine »** du
+gabarit (`pilote/state.template.md`), que le pilote tient à jour dans le même commit que le reste.
+Il n'en rend que des valeurs de forme fermée : jamais la prochaine action, la question d'un
+arbitrage, le journal ou un nom du tableau des rôles.
+
+| Colonne | Lu dans | Alerte quand |
+|---|---|---|
+| Porte · phase | en-tête | — |
+| Gates rouges | en-tête (`gates-rouges`, `rouge-depuis`) | rouge depuis plus de `COCKPIT_SEUIL_ROUGE_JOURS` (1) |
+| Version | en-tête | `precedente-sur-serveur: non` |
+| Sonde | relève du cockpit | rouge |
+| Arbitrages | journal `.foyer/evenements.jsonl` ; qui tranche : le PO de `produits.json` | toujours affichés |
+| Couverture | `astreintes` de `produits.json` | en exploitation, sans `mainteneur-securite` ou `platform-engineer` |
+| Échéances | en-tête | correctif ou export dans `COCKPIT_SEUIL_ECHEANCE_JOURS` (7), destruction d'archive dans `COCKPIT_SEUIL_DESTRUCTION_JOURS` (30) |
+| Budget d'erreur | en-tête | `epuise` |
+
+Un dépôt sans registre, ou avec deux, est nommé tel quel : le cockpit ne choisit pas. Une valeur
+renseignée mais hors forme lève l'alerte « en-tête hors forme », avec le nom de la clé seulement.
+Les seuils sont ceux de l'ADR-007, à recaler au premier mois. Aucune durée légale n'y est écrite :
+les échéances viennent du registre.
 
 ## Lancer
 
@@ -83,6 +108,8 @@ Deux produits jetables, agents en `AGENT_HARNAIS=shell` : aucun modèle, aucun j
 | `cockpit-lanceur` | ni création, ni exec, ni image, ni suppression par le proxy du lanceur ; l'API sans socket, en lecture seule sur les dépôts, sans accès au proxy |
 | `cockpit-bascule-pilote` | dans Chromium : un clic charge le terminal du bon produit, un bouton écrit dans le terminal affiché et lui seul |
 | `cockpit-file` | un arbitrage ouvert se voit ; l'arrêt exige l'en-tête du cockpit ; la file passe à l'arrêt |
+| `cockpit-portefeuille` | gabarit vierge : aucune alerte ; registre rempli : ses alertes ; absent et ambigu nommés ; le texte piégé dans les champs libres d'un registre ne sort ni par l'API, ni dans l'état, ni sur la page ; un clic sur une ligne descend au pilote |
+| `cockpit-couverture` | un produit en exploitation sans mainteneur sécurité est rouge ; avant l'exploitation, la couverture n'est pas exigée |
 
 ## Écarts avec l'ADR-007, nommés
 
@@ -90,8 +117,9 @@ Deux produits jetables, agents en `AGENT_HARNAIS=shell` : aucun modèle, aucun j
   `127.0.0.1` ; seuls les terminaux ont leur mot de passe (ttyd). Keycloak, les cercles, le
   cloisonnement (`cockpit-cloisonnement`) et la couverture (`cockpit-couverture`) viennent avec le
   VPS. L'arrêt d'une instance n'est protégé que contre une requête d'un site tiers (en-tête propre).
-- **Ni portefeuille, ni vue Coopérative, ni collecteur** : la liste montre les instances, la file,
-  la sonde. La lecture du registre de chaque produit (porte, version, SLO, échéances) reste à faire.
+- **Ni vue Coopérative, ni cercles** : la couverture se lit dans les `astreintes` de `produits.json`,
+  pas encore dans un modèle Membre, Cercle, Astreinte. Le portefeuille n'a ni coût et capacité, ni
+  priorisation WSJF : le registre n'en porte pas encore la source.
 - **Polling toutes les deux secondes**, pas de SSE.
 - **Fin d'une instance** : elle s'arrête par le bouton, pas encore d'elle-même quand la phase rend.
 - **Le proxy du lanceur** permet `start` et `stop` sur n'importe quel conteneur du poste ; c'est le

@@ -4,6 +4,8 @@
     GET  /api/pilotes                 les instances : produit, porte · phase, persona, skill, qui en répond, état
     POST /api/pilotes/{p}/arreter     arrêter l'instance d'un produit (en-tête X-Foyer-Cockpit exigé)
     GET  /api/journal                 ce que le cockpit a reçu, refusé, routé (jamais le texte d'un signal)
+    GET  /api/portefeuille            chaque produit : porte, phase, gates rouges, versions, échéances,
+                                      sonde, arbitrages ouverts, couverture, alertes (point 2)
 
 L'API ne voit pas le socket Docker et n'écrit dans aucun dépôt : elle lit les journaux des produits
 en lecture seule, et demande au lanceur, seule pièce qui agit, de démarrer ou d'arrêter un agent.
@@ -21,7 +23,7 @@ import sys
 import threading
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Header, Request
@@ -29,6 +31,7 @@ from fastapi.responses import JSONResponse
 
 sys.path.insert(0, str(Path(__file__).parent))
 from config import charger  # noqa: E402
+from portefeuille import Seuils, collecter  # noqa: E402
 from routage import lire_table  # noqa: E402
 
 FOYER = Path(os.environ.get("FOYER_DEPOT", "/foyer"))
@@ -36,6 +39,7 @@ ETAT = Path(os.environ.get("COCKPIT_ETAT", "/etat"))
 PRODUITS_RO = Path("/produits")          # chaque dépôt, monté en lecture seule
 ROUTES = lire_table(FOYER)
 PRODUITS = charger(Path(os.environ.get("COCKPIT_PRODUITS", "/config/produits.json")), ROUTES)
+SEUILS = Seuils.depuis_env()
 INTERVALLE = float(os.environ.get("COCKPIT_INTERVALLE", "3"))
 FENETRE = 300                            # secondes de dérive admises pour l'horodatage signé
 REFERENCE = re.compile(r"^[A-Za-z0-9#._:-]{1,64}$")
@@ -235,6 +239,17 @@ def lire_journal():
     return {"journal": [json.loads(l) for l in lignes]}
 
 
+@app.get("/api/portefeuille")
+def portefeuille():
+    aujourdhui = date.today()
+    lignes = []
+    for nom, p in PRODUITS.items():
+        sondes = [SONDES.get(f"{nom}/{s.nom}", "inconnue") for s in p.sources.values() if s.releve]
+        sonde = "rouge" if "rouge" in sondes else ("vert" if "vert" in sondes else None)
+        lignes.append({"produit": nom, **collecter(PRODUITS_RO / nom, p.po, p.astreintes, sonde, aujourdhui, SEUILS)})
+    return {"portefeuille": lignes, "seuils": vars(SEUILS)}
+
+
 @app.get("/api/sante")
 def sante():
     return {"statut": "ok", "produits": len(PRODUITS), "types": len(ROUTES)}
@@ -274,6 +289,8 @@ def tour() -> None:
             tete = next((s for s in file if s["produit"] == nom), None)
             if tete and libre(nom, etats):
                 c, o = lanceur("POST", "/lancer", {k: tete[k] for k in ("produit", "type", "source", "reference")})
+                if c not in (201, 403):   # occupé ou pas prêt : il reste en file, et on dit pourquoi
+                    journal("relance-differee", produit=nom, code=c)
                 if c in (201, 403):   # lancé, ou refusé pour de bon : il sort de la file
                     with VERROU:
                         f = lire_file()
