@@ -57,6 +57,10 @@ class Appel(BaseHTTPRequestHandler):
         corps = json.loads(self.rfile.read(taille)) if taille else {}
         if self.command == "GET" and chemin in ETAT:
             return self.repondre(200, ETAT[chemin])
+        un_site = re.fullmatch(r"/site/(\d+)/", chemin)
+        if self.command == "GET" and un_site:
+            fiche = next((s for s in ETAT["/site/"] if s["id"] == int(un_site.group(1))), None)
+            return self.repondre(200, fiche) if fiche else self.repondre(404)
         redemarrage = re.fullmatch(r"/site/(\d+)/restart/", chemin)
         if self.command == "POST" and redemarrage:
             if not any(s["id"] == int(redemarrage.group(1)) for s in ETAT["/site/"]):

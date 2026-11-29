@@ -12,6 +12,7 @@ ou un site. Le seul autre geste est le redémarrage d'un site.
   python3 -I hebergeur.py creer-site <compte> <instance> <adresse publique> '<réglages JSON>'
         → le numéro du site créé
   python3 -I hebergeur.py redemarrer <compte> <numéro du site>
+  python3 -I hebergeur.py site-existe <compte> <numéro du site>   code 0 s'il existe, 4 sinon
 
 Le jeton d'API est lu dans la variable ALWAYSDATA_TOKEN, sinon dans le fichier .env du projet
 (KIT_ENV_FICHIER, ignoré par git). Il n'est ni affiché, ni passé en argument. ALWAYSDATA_API
@@ -135,6 +136,13 @@ def main(argv: list[str]) -> None:
         corps.update({"name": instance, "addresses": [hote_de(adresse) + "/"], "ssl_force": True,
                       "annotation": f"{MARQUE} pour {instance}"})
         print(creer(compte, "/site/", corps))
+    elif commande == "site-existe" and len(reste) == 2:
+        compte, site = reste
+        code, _, _ = appel(compte, "GET", f"/site/{int(site)}/")
+        if code == 404:
+            sys.exit(4)
+        if code != 200:
+            echec(f"GET /site/{int(site)}/ : HTTP {code}")
     elif commande == "redemarrer" and len(reste) == 2:
         compte, site = reste
         code, _, _ = appel(compte, "POST", f"/site/{int(site)}/restart/")

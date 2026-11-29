@@ -94,7 +94,7 @@ for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$PORT_API/" && b
 # existe (variable d'environnement ou fichier .env), n'est jamais lu ici.
 script() {  # script <deployer|revenir> <fichier d'environnement>
   env -u ALWAYSDATA_TOKEN -u ALWAYSDATA_SITE -u KIT_REDEMARRAGE \
-  ALWAYSDATA_API="http://127.0.0.1:$PORT_API/v1" KIT_ENV_FICHIER="$2" KIT_ATTENTE_CERTIFICAT=0 KIT_ATTENTE_PAS=1 \
+  ${SITE_IMPOSE:+ALWAYSDATA_SITE=$SITE_IMPOSE} ALWAYSDATA_API="http://127.0.0.1:$PORT_API/v1" KIT_ENV_FICHIER="$2" KIT_ATTENTE_CERTIFICAT=0 KIT_ATTENTE_PAS=1 \
   KIT_SSH="ssh -F $TMP/ssh_config -o BatchMode=yes" KIT_SCP="scp -q -F $TMP/ssh_config -o BatchMode=yes" \
   KIT_DB_HOTE=127.0.0.1 KIT_DB_PORT="$KIT_PG_PORT" \
     bash "$ROOT/deploiement/alwaysdata/$1.sh" cible "$COMPTE" "$INSTANCE" "$ADRESSE"
@@ -108,6 +108,13 @@ script deployer "$TMP/env-sans-jeton" > "$TMP/deploiement-0.log" 2>&1 && code0=0
 verifier "le script s'arrête (code $code0)" "[ $code0 -ne 0 ]"
 verifier "il dit quoi créer à la main (base, mot de passe, site)" "grep -q 'créer à la main' '$TMP/deploiement-0.log' && grep -q '.pgpass.gen' '$TMP/deploiement-0.log' && grep -q 'un site pour' '$TMP/deploiement-0.log'"
 verifier "rien n'a été envoyé sur la cible, aucun appel à l'API" "sur_cible '[ ! -e $DOSSIER ]' && [ ! -s '$TMP/api.log' ]"
+
+echo "▶ site désigné par ALWAYSDATA_SITE qui n'existe pas : arrêt avant toute création et tout envoi"
+SITE_IMPOSE=999999 script deployer "$TMP/env-avec-jeton" > "$TMP/site-impose.log" 2>&1 && code0b=0 || code0b=$?
+verifier "le script s'arrête (code $code0b)" "[ $code0b -ne 0 ]"
+verifier "il dit que le site désigné n'existe pas" "grep -q \"désigné par ALWAYSDATA_SITE n'existe pas\" '$TMP/site-impose.log'"
+verifier "rien n'a été envoyé ni créé" "sur_cible '[ ! -e $DOSSIER ]' && ! grep -q '^POST ' '$TMP/api.log'"
+: > "$TMP/api.log"
 # Comptes du smoke : créés sur la cible par la commande d'opérateur (l'inscription y est fermée).
 EMAIL_A="a@exemple.test"; MDP_A="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 EMAIL_B="b@exemple.test"; MDP_B="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
