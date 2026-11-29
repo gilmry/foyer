@@ -56,7 +56,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 
 **Travail d'agent.**
 
-- #57 : le pod redémarre pendant le gate `k8s`, et sa sonde de vie ne regarde que le port.
+- #57 : fait le 2026-11-29. Le pod était tué par manque de mémoire (OOMKilled à 128 Mi : 8 workers, 19 MiB par hachage Argon2) ; limite à 256 Mi, sonde de vie sur `/api/health`, gate `k8s` vert sans aucun redémarrage.
 - #41 : jouer chez l'hébergeur ce qui n'est prouvé qu'en répétition locale :
   - les créations par l'API et `revenir.sh` ;
   - la phase L de bout en bout sur un projet réel.
@@ -152,7 +152,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
 
 - **Kits** :
   - kit-actix a un gate `k8s` sur k3d : zones, réseau fermé, effacement, reconstruction depuis une clé age (ADR-004) ;
-  - mais **pas encore Flux**, et le pod redémarre ;
+  - mais **pas encore Flux** ;
   - les deux autres kits n'ont rien.
 - **Sluis** : la feuille de route en huit étapes (ADR-033), avec ses épopées Sluis #44 à #51 :
   - étape 1 : identités et clés ;
@@ -165,7 +165,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - étape 8 : K3s à trois nœuds.
 
   Le déploiement de Sluis lui-même est Sluis #114, et la PR du palier 2 est Sluis #115.
-- **H0** : #57, cause du redémarrage capturée et sonde de vie sur `/api/health`.
+- **H0** : #57, fait le 2026-11-29 : la cause du redémarrage était la mémoire (256 Mi), la sonde de vie lit `/api/health` et le gate vérifie qu'aucun redémarrage n'a eu lieu.
 - **H2** :
   - #58, réconcilier par Flux dans le gate `k8s` avec un fichier de versions unique ;
   - opérateur de secrets, descellement automatique, CNPG à trois instances.
