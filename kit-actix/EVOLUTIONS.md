@@ -11,10 +11,15 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
-## Sur `dev`, pas encore sur `main`
+## 2026-11-30 (dans `main` par #72 et #84)
 
-Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
-
+- 🔒 **jsonwebtoken 9 → 10.4** (#80, CVE-2026-25537, confusion de type ; montée validée par le PO
+  le 2026-11-30) : `Cargo.toml` choisit le moteur cryptographique `rust_crypto` (pur Rust, sans
+  compilateur C), qui devient obligatoire en 10. `src/adapter/oidc.rs` est inchangé. La 12 existe,
+  non reprise : la faille est corrigée en 10.
+  - **Zone** : code du projet (`Cargo.toml`, `Cargo.lock`).
+  - **À faire** : si le projet vérifie des jetons d'identité, monter jsonwebtoken et la ligne
+    `features`, puis rejouer les gates `oidc` et `e2e`.
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
   bloquant ; clippy (image `todo-kit-rust-lint:local` (`docker/lint.Dockerfile`), JSON de cargo) ; rapport dans `harness/rapports/lint/`, à trier en gate review
   (9 constat(s) au premier passage, le 2026-11-30).
