@@ -113,6 +113,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 |---|---|---|
 | `verify` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
+| `lint` (ruff (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | — |
 | `contrat` (client `api.ts` à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |

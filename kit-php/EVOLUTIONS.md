@@ -15,6 +15,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
+- ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
+  bloquant ; PHPStan niveau 5 (image officielle épinglée, JSON) ; rapport dans `harness/rapports/lint/`, à trier en gate review
+  (0 constat(s) au premier passage, le 2026-11-30).
+  - **Zone** : code du projet.
+  - **À faire** : facultatif ; reprendre le script, puis trier le rapport au seuil CyFun visé.
 - ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
   Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
   CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés

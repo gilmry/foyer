@@ -10,6 +10,7 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 # 1. Plancher + structurel (G1/G2/H1/C1/D1).
 run bash "$ROOT/harness/run-verify.sh"
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
+run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
 run bash "$ROOT/harness/run-architecture.sh"   # sens des dépendances entre couches, cliquet des écarts hérités
 
 # 2. Contrat : client TYPÉ api.ts à jour vs OpenAPI (anti-drift, image node).

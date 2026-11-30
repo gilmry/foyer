@@ -35,6 +35,7 @@ Volumes de cache cargo → compilations rapides après la première.
 |---|---|---|
 | `verify` (G1/G2/G3/H1/C1/K1) | `bash harness/verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
+| `lint` (clippy (JSON de cargo), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine+application, protection par personne) | `bash harness/run-tests.sh` | — |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
