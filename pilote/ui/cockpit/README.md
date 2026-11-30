@@ -98,7 +98,9 @@ On y lance Claude Code (`claude`, connexion une seule fois, gardée dans le volu
 utilisateur, sans capacité, en lecture seule ; son identité est dans le volume `cockpit-tailscale`.
 
 1. `bash pilote/ui/cockpit/lancer.sh --tailscale` : la première fois, il affiche un lien de
-   connexion à ouvrir soi-même (pas de clé dans un fichier).
+   connexion à ouvrir soi-même (pas de clé dans un fichier) et l'attend 15 minutes. Le service
+   d'accès, lui, abandonne une connexion interactive au bout d'une minute : `lancer.sh` l'arrête et
+   relie le nœud par un conteneur d'un coup sur le même volume. L'identité y reste ensuite.
 2. Dans la console d'administration Tailscale : activer **MagicDNS** et les **certificats HTTPS** ;
    exiger le second facteur du compte qui sert à se connecter.
 3. Sur le téléphone ou le portable : l'application Tailscale, même compte.

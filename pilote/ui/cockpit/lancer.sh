@@ -62,19 +62,32 @@ echo "Cockpit prêt : http://127.0.0.1:${COCKPIT_PORT:-3100}/"
 echo "  ta console          : http://127.0.0.1:${COCKPIT_PORT:-3100}/console/"
 [ -f "$TERMINAL_ENV" ] && echo "  identifiants        : $TERMINAL_ENV (à lire toi-même ; terminaux de la console et des instances)"
 if [ "$TAILSCALE" = 1 ]; then
-  "${COMPOSE[@]}" --profile tailscale up -d acces
-  acces="$("${COMPOSE[@]}" --profile tailscale ps -q acces)"
-  lien=""; for _ in $(seq 30); do
-    docker logs "$acces" 2>&1 | grep -q 'Startup complete' && break
-    lien="$(docker logs "$acces" 2>&1 | grep -oE 'https://login\.tailscale\.com/a/[A-Za-z0-9]+' | tail -1 || true)"
-    [ -n "$lien" ] && break; sleep 1
-  done
-  if [ -n "$lien" ]; then
-    echo "  Tailscale           : à relier à TON réseau, une seule fois ; ouvre ce lien toi-même :"
-    echo "                        $lien"
-    echo "                        puis, dans la console d'administration Tailscale : MagicDNS et certificats HTTPS"
-  else
+  # Le service d'accès abandonne une connexion interactive au bout d'une minute : s'il n'est pas
+  # relié, on l'arrête et un conteneur d'un coup, sur le même volume, attend la connexion 15 min.
+  TS=(--profile tailscale)
+  relie() { docker exec "$("${COMPOSE[@]}" "${TS[@]}" ps -q acces)" tailscale --socket=/tmp/tailscaled.sock status --json 2>/dev/null \
+              | grep -q '"BackendState": *"Running"'; }
+  "${COMPOSE[@]}" "${TS[@]}" up -d acces
+  for _ in $(seq 20); do relie && break; sleep 1; done
+  if ! relie; then
+    "${COMPOSE[@]}" "${TS[@]}" stop acces >/dev/null
+    "${COMPOSE[@]}" "${TS[@]}" run -d --rm --no-deps --name cockpit-tailscale-connexion --entrypoint sh acces -c \
+      'tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/tmp/s >/tmp/d.log 2>&1 & sleep 3; tailscale --socket=/tmp/s up --hostname="$TS_HOSTNAME" --timeout=15m; s=$?; kill %1; exit $s' >/dev/null
+    lien=""; for _ in $(seq 30); do
+      lien="$(docker logs cockpit-tailscale-connexion 2>&1 | grep -oE 'https://login\.tailscale\.com/a/[A-Za-z0-9]+' | tail -1 || true)"
+      [ -n "$lien" ] && break; sleep 1
+    done
+    echo "  Tailscale           : à relier à TON réseau, une seule fois ; ouvre ce lien toi-même (15 min) :"
+    echo "                        ${lien:-(lien introuvable : docker logs cockpit-tailscale-connexion)}"
+    docker wait cockpit-tailscale-connexion >/dev/null 2>&1 || true
+    "${COMPOSE[@]}" "${TS[@]}" up -d acces
+    for _ in $(seq 30); do relie && break; sleep 1; done
+  fi
+  if relie; then
     echo "  Tailscale           : relié ; https://${COCKPIT_TS_NOM:-foyer}.<ton réseau>.ts.net/ depuis tes appareils"
+    echo "                        (MagicDNS et certificats HTTPS activés dans l'administration Tailscale)"
+  else
+    arret "Tailscale n'est pas relié (docker logs du service acces)"
   fi
 fi
 echo "  instances déclarées : $agents (arrêtées ; un signal routé en démarre une)"
