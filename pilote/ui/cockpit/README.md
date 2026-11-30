@@ -105,6 +105,16 @@ utilisateur, sans capacité, en lecture seule ; son identité est dans le volume
    exiger le second facteur du compte qui sert à se connecter.
 3. Sur le téléphone ou le portable : l'application Tailscale, même compte.
 
+Constaté par le PO le 2026-11-30 : page et console ouvertes en HTTPS par Tailscale.
+
+**Si la page ne s'ouvre pas** :
+- un autre VPN avec coupe-circuit (« kill switch ») sur l'appareil bloque les adresses Tailscale
+  (`100.x`) : Windows refuse la connexion (« Bad access »). Le couper, ou en exclure Tailscale par
+  le *split tunneling* ;
+- le DNS sur HTTPS du navigateur (Firefox) ne connaît pas les noms `.ts.net` : ajouter `ts.net` en
+  exception ;
+- sur le poste lui-même, `http://127.0.0.1:3100/` suffit.
+
 Le poste doit être allumé et Windows éveillé. Toute adresse **publique** (sans Tailscale) reste
 soumise au second facteur (#46).
 
