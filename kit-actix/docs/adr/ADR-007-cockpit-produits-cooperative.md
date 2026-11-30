@@ -193,6 +193,19 @@ d'instances, proxy de socket en lecture seule pour les journaux) sur deux substr
   dans l'UI recharge le bon terminal, et un membre n'ouvre pas celui d'un produit qu'il ne tient
   pas).
 
+## Amendement du 2026-11-30 : accès à distance par réseau privé (#88)
+
+Le PO veut prendre la main depuis n'importe où, en HTTPS, avec un terminal. Décidé :
+- **depuis le poste** (WSL), pas encore le VPS ;
+- **par Tailscale** (`serve`), un réseau privé : aucun port ouvert sur internet, jamais Funnel ;
+- **une console** à côté des pilotes : un terminal en conteneur, avec les dépôts montés, sans socket
+  Docker ni dossier personnel de l'hôte.
+
+Écarté : un tunnel Cloudflare avec contrôle d'accès (adresse publique, un tiers qui termine le
+HTTPS) ; Traefik public avec Authelia (port 443 ouvert, le plus exposé). Le second facteur (#46) et
+Keycloak restent le préalable à **toute adresse publique**. Le réseau privé n'est pas une identité :
+qui tient un appareil relié tient la page, et les terminaux gardent leur mot de passe.
+
 ## Points ouverts
 
 - Facturation et répartition du revenu entre membres : hors de cet ADR, à cadrer avec le juriste

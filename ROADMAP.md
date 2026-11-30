@@ -336,7 +336,11 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     son kit, et lève l'alerte `correctif-kit` pour un correctif de sécurité non repris. Pas encore
     rejouée sur un projet dérivé réel ; le cockpit alerte, il n'instancie pas encore de pilote sur
     ce signal (#70, #83).
-- **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
+  - **ta console et l'accès à distance** le 2026-11-30 (#88) : ttyd sur tmux dans le cockpit, dépôts
+    montés, ni socket Docker ni dossier personnel ; accès par Tailscale `serve`, aucun port ouvert.
+    Prouvé par le gate `cockpit-console`. L'accès HTTPS réel attend la connexion du PO à son réseau.
+- **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29 ;
+  l'ADR-007 est amendé le 2026-11-30 (accès par réseau privé).
 - **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
   du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.
 - **H1** :

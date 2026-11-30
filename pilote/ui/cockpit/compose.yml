@@ -7,6 +7,10 @@
 #   socket-lecture proxy du socket Docker en lecture seule (état des conteneurs)
 #   socket-lanceur proxy qui n'autorise que start et stop ; création, exec, images refusées
 #   page           la liste des pilotes et le terminal de l'instance choisie, sur 127.0.0.1
+#   console        (profil console) ton terminal à toi, ttyd sur tmux, avec les dépôts montés à
+#                  leurs chemins d'hôte ; ni socket Docker, ni dossier personnel de l'hôte
+#   acces          (profil tailscale) seul point d'entrée à distance : Tailscale « serve », en
+#                  HTTPS, sur ton réseau privé ; aucun port publié, jamais Funnel
 #
 # Les conteneurs d'agent, un par produit, sont générés depuis produits.json (generer.py, dans
 # compose.produits.yml, ignoré par git) et créés arrêtés par lancer.sh. Lancement : bash lancer.sh
@@ -81,7 +85,42 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports: ["127.0.0.1:${COCKPIT_PORT:-3100}:8080"]
     depends_on: [api]
-    networks: [web, instances, entree]
+    networks: [web, instances, entree, console, acces]
+
+  console:
+    <<: *durci
+    build: {context: ./console}
+    image: cockpit-console:local
+    profiles: [console]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      TTYD_USER: ${TTYD_USER:-}
+      TTYD_PASS: ${TTYD_PASS:-}
+      CONSOLE_DEPART: ${FOYER_DEPOT}
+      DISABLE_AUTOUPDATER: "1"
+    # Les dépôts (Foyer, son dépôt principal s'il est un worktree, les produits) sont ajoutés par
+    # generer.py, chacun à son chemin d'hôte : les pointeurs des worktrees git restent valides.
+    volumes:
+      - cockpit-console-home:/home/node
+    networks: [console, sortie]
+
+  acces:
+    <<: *durci
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    profiles: [tailscale]
+    read_only: true
+    tmpfs: [/tmp, /var/run/tailscale]
+    environment:
+      TS_USERSPACE: "true"
+      TS_HOSTNAME: ${COCKPIT_TS_NOM:-foyer}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - cockpit-tailscale:/var/lib/tailscale
+      - ./acces/serve.json:/config/serve.json:ro
+    depends_on: [page]
+    networks: [acces]
 
 networks:
   web: {internal: true}
@@ -92,3 +131,9 @@ networks:
   releve: {}      # la relève des sondes sort vers leur URL
   sortie: {}      # les agents joignent le fournisseur de leur modèle
   entree: {}      # un port publié exige un réseau non interne
+  console: {internal: true}   # la page joint la console
+  acces: {}       # Tailscale joint ses serveurs de coordination ; la page, par lui
+
+volumes:
+  cockpit-console-home: {}    # ~ de la console : connexion de Claude Code, configuration git
+  cockpit-tailscale: {}       # identité du nœud Tailscale
