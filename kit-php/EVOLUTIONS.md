@@ -15,6 +15,32 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
+- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
+  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
+  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
+  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
+  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
+  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
+  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
+    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
+- 🔒⚠️ **Symfony 7.4.24 et 7.4.25** (2026-11-30) : 12 CVE publiées sur expression-language,
+  framework-bundle, http-kernel, routing, security-core, security-http et serializer, toutes
+  corrigées dans la branche 7.4 (`composer update 'symfony/*' --patch-only --with-dependencies`).
+  - **Zone** : code du projet (`composer.lock`, `src/Http/ApiPlatform/Security/LoginLimiter.php`).
+  - **Ce qui casse** : depuis 7.4.24, sur un pare-feu à session (`/api/login`), Symfony n'appelle
+    plus `peek()` du limiteur mais seulement `consume()`. Le `consume()` du kit acceptait toujours :
+    la limite de 5 essais par compte et par minute **cessait d'agir, sans erreur**. Le gate
+    `e2e-apiplatform` l'a vu (6e essai : 401 au lieu de 429).
+  - **Conduite** : avant de monter Symfony, reprendre `LoginLimiter.php` (`consume()` compte
+    l'essai si `peek()` ne l'a pas fait, une fois par requête) ; puis la commande ci-dessus, puis
+    `bash harness/ci.sh`, `e2e-apiplatform` compris ; livrer en séquence B. Retour arrière :
+    l'ancien `composer.lock` et l'ancien limiteur ensemble, jamais l'un sans l'autre.
+- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
+  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
+  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
+  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
+    les gates `contrat` et `visuel`.
+
 - ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
   des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
   empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe

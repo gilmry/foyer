@@ -70,6 +70,21 @@ cp "$K/image/Dockerfile" "$ROOT/deploiement/alwaysdata/dist/Dockerfile"
 docker build -q --build-arg RUNTIME_IMAGE="$RUNTIME_IMAGE" -t kit-actix:k8s "$ROOT/deploiement/alwaysdata/dist" >/dev/null
 rm -f "$ROOT/deploiement/alwaysdata/dist/Dockerfile"
 ok "image kit-actix:k8s (distroless, non-root)"
+# Plancher « vulnérabilités conteneur » (skills/gates.md, foyer#56) : l'image livrée est scannée
+# avant d'entrer dans le cluster ; rouge sur une faille critique ou haute qui a un correctif (les
+# autres vont au rapport de jalon). Trivy lit une archive de l'image, sans accès au socket Docker.
+TRIVY="${PLANCHER_TRIVY:-aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969}"
+docker save kit-actix:k8s -o "$T/image.tar"
+cp "$K/trivyignore.yaml" "$T/trivyignore.yaml"
+chmod 644 "$T/image.tar" "$T/trivyignore.yaml"
+if docker run --rm -e HOME=/tmp -v foyer-trivy-cache:/cache -v "$T":/in:ro "$TRIVY" image --quiet --cache-dir /cache \
+     --input /in/image.tar --severity CRITICAL,HIGH --ignore-unfixed --ignorefile /in/trivyignore.yaml \
+     --exit-code 1 --format table > "$T/trivy-image.txt" 2>&1; then
+  ok "image scannée (Trivy) : aucune faille critique ou haute corrigeable hors exception datée ($K/trivyignore.yaml)"
+else
+  tail -30 "$T/trivy-image.txt"; fatal "image : faille critique ou haute avec correctif (plancher, Trivy)"
+fi
+rm -f "$T/image.tar"
 
 echo "[1. cluster neuf, briques tierces, zones]"
 k3d cluster create "$CLUSTER" --config "$K/k3d.yaml" --image "$K3S_IMAGE" \

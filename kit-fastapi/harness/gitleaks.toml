@@ -1,0 +1,10 @@
+# Configuration du gate `plancher` (secrets) : les règles par défaut de Gitleaks, moins les dossiers
+# que le projet ne versionne jamais (dépendances installées, sorties de build, état local, rapports),
+# tous ignorés par .gitignore. Le code du projet n'est jamais exclu : un faux positif s'annote
+# « gitleaks:allow » sur sa ligne, avec sa raison.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "dépendances installées et sorties, jamais versionnées"
+paths = ['''(^|/)(vendor|node_modules|target|\.venv|var|harness/rapports)/''']

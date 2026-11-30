@@ -27,3 +27,6 @@
 /atelier/etat/*
 !/atelier/etat/.gitkeep
 /atelier/secrets.env
+
+# Rapports du gate plancher (SBOM, SCA, secrets masqués) : archivés par la CI, jamais commités.
+/harness/rapports/

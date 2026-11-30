@@ -22,7 +22,8 @@ for reglage in KIT_K8S KIT_ATELIER; do
 done
 non_joues=()
 
-run bash "$ROOT/harness/verify.sh"          # plancher + structurel (G1/G2/H1/C1)
+run bash "$ROOT/harness/verify.sh"          # structurel (G1/G2/G3/H1/C1/K1)
+run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/architecture.sh"    # sens des dépendances entre couches, test par cas d'usage (A1-A5)
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-tests.sh"       # domaine + application (cargo test, sans DB)

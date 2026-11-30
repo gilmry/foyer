@@ -15,6 +15,31 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
 
+- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
+  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
+  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
+  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
+  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
+  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
+  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
+    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
+- 🔒 **rustls 0.23.46** (2026-11-30) : 2 failles moyennes et 3 basses, corrigées dans la même
+  branche (`cargo update -p rustls`). jsonwebtoken 9 → 10 (une faille moyenne) est une montée
+  majeure : rapport de jalon, à trier en gate review, pas une livraison de routine.
+  - **Zone** : code du projet (`Cargo.lock`).
+- 🔒 **Image livrée scannée** (#56) : le gate `k8s` scanne `kit-actix:k8s` par Trivy avant de la
+  charger dans le cluster ; rouge sur une faille critique ou haute qui a un correctif. Exception
+  datée dans `deploiement/k8s/trivyignore.yaml` : CVE-2026-84782 (libssl3 de la base distroless,
+  non atteignable, TLS par rustls ; Debian corrigé, distroless pas encore), jusqu'au 2026-12-30.
+  - **Zone** : code du projet (`harness/e2e-k8s.sh`, `deploiement/k8s/trivyignore.yaml`).
+  - **À faire** : reprendre le scan ; à l'expiration de l'exception, monter l'épingle
+    `RUNTIME_IMAGE` de `versions.env` sur la base corrigée.
+- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
+  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
+  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
+  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
+    les gates `contrat` et `visuel`.
+
 - ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
   des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
   empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe

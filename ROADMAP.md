@@ -99,7 +99,7 @@ Cycle rouge / vert / bleu avec ses gardiens de tags (`skills/cycle-dev.md`), pla
 de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabarits CI
 (`tools/gates/`).
 
-- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. **Aucun ne produit de SBOM, de scan ni de lint**, alors que SBOM et scan conteneur sont au plancher.
+- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. Le **plancher** est complet depuis le 2026-11-30 (#56) : gate `plancher` dans les trois (secrets par Gitleaks, SBOM CycloneDX du back et du front par Trivy depuis les verrous, rattachés au commit ; SCA en rapport de jalon), et scan de l'image livrée dans le gate `k8s` de kit-actix (rouge sur critique ou haute corrigeable, exception datée pour une faille non atteignable de la base distroless). Le premier passage a trouvé, et fait corriger en versions de correctif : 12 CVE de Symfony (kit-php), vite, devalue et source-map-js (les trois îlots), rustls (kit-actix). La montée de Symfony a elle-même cassé sans bruit la limite des essais de connexion, vue par le gate `e2e-apiplatform` et corrigée dans `LoginLimiter`. Reste : le lint en rapport de jalon, et jsonwebtoken 9 → 10 (montée majeure, à trier en gate review).
 - **Sluis** : il juge le dépôt cible par son contrat. Les gabarits portent ses noms de job (34.7a et 34.7b fusionnées).
 - **H0** :
   - #9 : rejouer le plancher aligné dans la sandbox ;
@@ -108,7 +108,7 @@ de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabar
     les trois kits la passent. Sans CI hébergée, le vert local rattaché au commit suffit à
     arbitrer une promotion. Reste, facultatif : publier ce vert comme statut de commit.
 - **H1** :
-  - #56 : SBOM, scan et lint dans les trois kits ;
+  - #56 : le lint en rapport de jalon dans les trois kits (SBOM et scans faits le 2026-11-30) ;
   - rejouer le témoin « un dépôt généré par `depot-cible-sluis` est jugé conforme ».
 
 ### C3 · Contrat API et îlots
