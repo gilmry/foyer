@@ -332,7 +332,10 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). La reprise est écrite le même
     jour : phase K de la porte `release`, `pilote/kit-depuis.sh` qui mesure l'écart depuis
     l'origine, signaux `correctif-kit` (E1bis) et `evolution-kit` (phase K), bloc « Reprises du
-    kit » au registre. Pas encore rejouée sur un projet dérivé réel, ni émise d'elle-même (#70).
+    kit » au registre. Le portefeuille du cockpit compte ce que chaque produit n'a pas repris de
+    son kit, et lève l'alerte `correctif-kit` pour un correctif de sécurité non repris. Pas encore
+    rejouée sur un projet dérivé réel ; le cockpit alerte, il n'instancie pas encore de pilote sur
+    ce signal (#70).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
 - **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
   du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.

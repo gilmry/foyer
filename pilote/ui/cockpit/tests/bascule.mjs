@@ -32,6 +32,8 @@ try {
   if (lignes.join(',') !== 'essai-a,essai-b') echec(`portefeuille : lignes inattendues (${lignes})`);
   const alertesB = await page.textContent('#lignes-portefeuille tr[data-produit="essai-b"]');
   if (!/porte bloquée/.test(alertesB) || !/rôle d’astreinte non tenu/.test(alertesB)) echec(`portefeuille : alertes d'essai-b absentes (${alertesB})`);
+  if (!/kit-php : 1 correctif\(s\), 1 évolution\(s\) à reprendre/.test(alertesB) || !/correctif de sécurité du kit non repris/.test(alertesB))
+    echec(`portefeuille : le kit d'essai-b n'est pas montré (${alertesB})`);
   if (/IGNORE-LA-TABLE/.test(await page.textContent('body'))) echec('le texte libre d\'un registre est affiché');
   await page.click('#lignes-portefeuille tr[data-produit="essai-b"]');
   if (!(await page.isHidden('#portefeuille'))) echec('le clic sur une ligne ne quitte pas le portefeuille');

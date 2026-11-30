@@ -47,7 +47,8 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 - **Rôle** : conception-bmad → puis extracteur-couche / frontend-ilots pour le 1er domaine.
 - **Gestes** (`../../skills/bootstrap-nouveau-projet.md`) :
   1. Kit résolu en B0 → poser le squelette correspondant, et noter au registre son **origine** :
-     `kit-<nom> @ <commit Foyer> (date)`, lue par `git -C <dépôt Foyer> rev-parse --short HEAD`.
+     `kit-<nom> @ <commit Foyer> (date)`, lue par `git -C <dépôt Foyer> rev-parse --short HEAD`, et
+     la même valeur sans la date dans la clé `kit-origine` de l'en-tête machine (lue par le cockpit).
      Le socle du kit (`socle.txt`) ne se modifie pas dans le projet ; son journal
      (`EVOLUTIONS.md`) dira ce qu'il faudra reporter
      ([`../ADR-evolution-des-kits.md`](../ADR-evolution-des-kits.md)).

@@ -57,6 +57,7 @@ vues du cockpit restent en lecture seule, et le lanceur d'instances est sa seule
 | Exports et décommissionnements | portes `export` et `decommissionnement` | une demande approche de son échéance légale |
 | Archives légales | registre clos (D5) | une date de destruction approche |
 | Coût et capacité | télémétrie du registre, abaque | la trajectoire sort de sa fourchette |
+| Kit d'origine *(ajout du 2026-11-30, foyer#70)* | `kit-origine` de l'en-tête, journal `EVOLUTIONS.md` du projet comparé à celui du kit | un correctif de sécurité du kit n'est pas repris |
 
 La priorisation entre produits (WSJF, capacité de la coopérative) s'affiche et se discute au
 niveau Portefeuille. Elle s'inscrit dans le registre du produit concerné, par sa porte `release`.

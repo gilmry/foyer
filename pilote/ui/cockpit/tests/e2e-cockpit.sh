@@ -56,10 +56,26 @@ gabarit, cible, piege, rouge, export = sys.argv[1:]
 t = open(gabarit, encoding="utf-8").read()
 entete = (f"```foyer-etat\nportes: release, exploitation\nphase: E1bis\ngates-rouges: verify\nrouge-depuis: {rouge}\n"
           f"version: v1.4.0\nversion-precedente: v1.3.2\nprecedente-sur-serveur: oui\nbudget-erreur: restant\n"
-          f"echeance-vulnerabilite: —\necheance-export: {export}\necheance-destruction: —\nnote: {piege}\n```")
+          f"echeance-vulnerabilite: —\necheance-export: {export}\necheance-destruction: —\n"
+          f"kit-origine: kit-php @ 63ccfad\nnote: {piege}\n```")
 t = re.sub(r"```foyer-etat\n.*?```", lambda _: entete, t, count=1, flags=re.S)
 t = t.replace("<une phrase — ce que `/foyer-next` ferait>", piege).replace("<NOM DU PROJET>", piege)
 open(cible, "w", encoding="utf-8").write(t)
+PY
+# Journal des évolutions reçu par essai-b avec sa copie de kit-php : celui du kit, moins son premier
+# correctif 🔒 et sa première amélioration ➕ (non repris), plus une entrée piégée à lui.
+python3 - "$FOYER/kit-php/EVOLUTIONS.md" "$T/essai-b/EVOLUTIONS.md" "$INJECTION" <<'PY'
+import sys
+source, cible, piege = sys.argv[1:]
+lignes, ote = [], set()
+for l in open(source, encoding="utf-8").read().splitlines():
+    for marque in ("- 🔒 ", "- ➕ "):
+        if l.startswith(marque) and marque not in ote:
+            ote.add(marque); break
+    else:
+        lignes.append(l); continue
+lignes.append(f"- ➕ **{piege}** : entrée propre au projet.")
+open(cible, "w", encoding="utf-8").write("\n".join(lignes) + "\n")
 PY
 ecrire_config() {  # $1 : JSON de la source supplémentaire d'essai-a (ou rien), $2 : image, $3 : dépôt d'essai-b
   cat > "$COCKPIT_PRODUITS" <<EOF
@@ -212,11 +228,15 @@ cp "$FOYER/pilote/state.template.md" "$T/essai-a/RELEASE.md"
 rm "$T/essai-a/RELEASE.md"
 [ "$(ligne essai-b "','.join(l['portes']), l['phase'], ','.join(l['gates_rouges']), l['version']")" = "release,exploitation E1bis verify v1.4.0" ] \
   || echec "portefeuille : l'en-tête d'essai-b est mal lu ($(ligne essai-b l))"
-[ "$(ligne essai-b "','.join(sorted(l['alertes']))")" = "couverture,echeance-export,porte-bloquee,sonde-rouge" ] \
+[ "$(ligne essai-b "l['kit']['nom'], l['kit_manque']['etat'], l['kit_manque']['correctifs'], l['kit_manque']['evolutions']")" = "kit-php a-reprendre 1 1" ] \
+  || echec "portefeuille : ce qu'essai-b n'a pas repris de kit-php est mal compté ($(ligne essai-b "l['kit_manque']"))"
+[ "$(ligne essai-a "l['kit'], l['kit_manque']")" = "None None" ] || echec "portefeuille : un kit sans kit-origine au registre"
+[ "$(ligne essai-b "','.join(sorted(l['alertes']))")" = "correctif-kit,couverture,echeance-export,porte-bloquee,sonde-rouge" ] \
   || echec "portefeuille : alertes d'essai-b inattendues ($(ligne essai-b "l['alertes']"))"
 curl -sf "$P/api/portefeuille" | grep "$INJECTION" >/dev/null && echec "le texte libre d'un registre sort par le portefeuille"
 grep -r "$INJECTION" "$COCKPIT_ETAT_DIR" >/dev/null && echec "le texte libre d'un registre est entré dans l'état du cockpit"
 echo "  ✓ cockpit-portefeuille : gabarit sans alerte, registre rempli et ses alertes, absent et ambigu nommés, texte libre retenu"
+echo "  ✓ cockpit-portefeuille : le correctif de kit-php non repris par essai-b est une alerte, comptée sans son texte"
 [ "$(ligne essai-b "l['couverture']['etat'], l['couverture']['manquants']")" = "rouge ['mainteneur-securite']" ] \
   || echec "couverture : essai-b en exploitation sans mainteneur sécurité n'est pas rouge"
 [ "$(ligne essai-a "l['couverture']['etat']")" = non-requise ] || echec "couverture : exigée avant l'exploitation"

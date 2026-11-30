@@ -250,7 +250,7 @@ def portefeuille():
     for nom, p in PRODUITS.items():
         sondes = [SONDES.get(f"{nom}/{s.nom}", "inconnue") for s in p.sources.values() if s.releve]
         sonde = "rouge" if "rouge" in sondes else ("vert" if "vert" in sondes else None)
-        lignes.append({"produit": nom, **collecter(PRODUITS_RO / nom, p.po, p.astreintes, sonde, aujourdhui, SEUILS)})
+        lignes.append({"produit": nom, **collecter(PRODUITS_RO / nom, p.po, p.astreintes, sonde, aujourdhui, SEUILS, FOYER)})
     return {"portefeuille": lignes, "seuils": vars(SEUILS)}
 
 

@@ -32,6 +32,8 @@
        echeance-vulnerabilite  la plus proche échéance de correctif (plan de gestion des vulnérabilités)
        echeance-export         la plus proche échéance d'une demande ouverte du bloc « Exports »
        echeance-destruction    l'échéance de destruction de l'archive légale (bloc « Cycle de vie »)
+       kit-origine             « kit-<nom> @ <commit Foyer> », comme la ligne « Kit d'origine » ; le
+                               cockpit compare le journal EVOLUTIONS.md du projet à celui du kit
      Les dates en AAAA-MM-JJ. -->
 
 ```foyer-etat
@@ -46,6 +48,7 @@ budget-erreur: —
 echeance-vulnerabilite: —
 echeance-export: —
 echeance-destruction: —
+kit-origine: —
 ```
 
 ## Répartition des rôles

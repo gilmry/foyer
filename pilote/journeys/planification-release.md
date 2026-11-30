@@ -24,8 +24,10 @@
   4. **Changements cassants** (lignes `cassant`) : la conduite de l'entrée du journal est la preuve
      ; reprendre est un **point d'arbitrage** (« Reprise d'un changement cassant du kit »).
   5. **Gates** : `bash harness/ci.sh` 🟢 (et `bash pilote/gates/ci-complet.sh <projet>` 🟢).
-  6. **Origine** : réécrire la ligne « Kit d'origine » au commit Foyer repris, **seulement** gates
-     verts ; une entrée refusée reste notée, avec sa raison, et ne revient pas à la reprise suivante.
+  6. **Origine** : réécrire la ligne « Kit d'origine » et la clé `kit-origine` de l'en-tête machine
+     au commit Foyer repris, et copier le journal `EVOLUTIONS.md` du kit dans le projet, **seulement**
+     gates verts. Le cockpit compare ce journal à celui du kit : une entrée absente reste « à
+     reprendre ». Une entrée refusée reste notée au registre, avec sa raison.
 - **Sortie** : registre à jour (origine, reprises), gates verts. La livraison suit la phase L.
 
 ## Phase A — Conception BMAD ciblée sur la release

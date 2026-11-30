@@ -57,6 +57,7 @@ arbitrage, le journal ou un nom du tableau des rôles.
 | Couverture | `astreintes` de `produits.json` | en exploitation, sans `mainteneur-securite` ou `platform-engineer` |
 | Échéances | en-tête | correctif ou export dans `COCKPIT_SEUIL_ECHEANCE_JOURS` (7), destruction d'archive dans `COCKPIT_SEUIL_DESTRUCTION_JOURS` (30) |
 | Budget d'erreur | en-tête | `epuise` |
+| Kit | en-tête (`kit-origine`) ; journal `EVOLUTIONS.md` du projet comparé à celui du kit dans Foyer | un correctif 🔒 du kit non repris (alerte `correctif-kit`) ; les évolutions ➕ et ⚠️ non reprises sont comptées, sans alerte |
 
 Un dépôt sans registre, ou avec deux, est nommé tel quel : le cockpit ne choisit pas. Une valeur
 renseignée mais hors forme lève l'alerte « en-tête hors forme », avec le nom de la clé seulement.
@@ -109,6 +110,7 @@ Deux produits jetables, agents en `AGENT_HARNAIS=shell` : aucun modèle, aucun j
 | `cockpit-bascule-pilote` | dans Chromium : un clic charge le terminal du bon produit, un bouton écrit dans le terminal affiché et lui seul |
 | `cockpit-file` | un arbitrage ouvert se voit ; l'arrêt exige l'en-tête du cockpit ; la file passe à l'arrêt |
 | `cockpit-portefeuille` | gabarit vierge : aucune alerte ; registre rempli : ses alertes ; absent et ambigu nommés ; le texte piégé dans les champs libres d'un registre ne sort ni par l'API, ni dans l'état, ni sur la page ; un clic sur une ligne descend au pilote |
+| `cockpit-portefeuille` (kit) | essai-b, parti de kit-php, n'a pas repris un correctif ni une amélioration : comptés (1 et 1), alerte `correctif-kit`, montrés dans la page ; le texte d'une entrée du journal ne sort pas |
 | `cockpit-couverture` | un produit en exploitation sans mainteneur sécurité est rouge ; avant l'exploitation, la couverture n'est pas exigée |
 
 ## Écarts avec l'ADR-007, nommés

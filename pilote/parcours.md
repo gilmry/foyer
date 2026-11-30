@@ -140,4 +140,4 @@ trois sont verts — l'agent ne s'arrête pas au premier :
 | Demande d'export ouverte ou fermée | bloc « Exports » : une ligne par demande, référence sans donnée personnelle, échéance, gate, accusé |
 | Livraison réussie (smoke public vert) | version en service + commit, version précédente, ligne au tableau *Livraisons* ; à la première : ajouter la porte `exploitation` |
 | Livraison échouée, retour arrière | ligne *Livraisons* : l'échec, sa sortie (étape, code de sortie), la version restaurée ; jamais de sortie brute ni de secret |
-| Chacun des événements ci-dessus | le bloc **En-tête machine** qui le résume (porte, phase, gates rouges, versions, échéances), dans le même commit ; « — » tant que rien n'est renseigné. Le portefeuille du cockpit ne lit que lui |
+| Chacun des événements ci-dessus | le bloc **En-tête machine** qui le résume (porte, phase, gates rouges, versions, échéances, kit d'origine), dans le même commit ; « — » tant que rien n'est renseigné. Le portefeuille du cockpit ne lit que lui |
