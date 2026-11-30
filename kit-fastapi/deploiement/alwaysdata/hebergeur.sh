@@ -44,6 +44,19 @@ FIN
   site="$(printf '%s\n' "$etat" | sed -n 's/^site=//p')"
   [ -n "$utilisateur" ] && [ -n "$base" ] && [ -n "$site" ] || { echo "échec : état de l'hébergeur illisible"; exit 1; }
   echo "  chez l'hébergeur : utilisateur de base $utilisateur, base $base, site $site"
+  if [ -n "$SITE" ]; then
+    # Un numéro désigné qui ne correspond plus à aucun site : s'arrêter avant de créer ou d'envoyer
+    # quoi que ce soit, plutôt que déployer vers un site absent et échouer plus loin, à la sonde.
+    local code_site=0
+    api site-existe "$COMPTE" "$SITE" || code_site=$?
+    case "$code_site" in
+      0) ;;
+      4) echo "échec : le site n° $SITE désigné par ALWAYSDATA_SITE n'existe pas chez l'hébergeur."
+         echo "  Retirer ALWAYSDATA_SITE (le script retrouve ou crée le site par son adresse), ou le corriger."
+         exit 1 ;;
+      *) echo "échec : impossible de vérifier le site n° $SITE auprès de l'hébergeur"; exit 1 ;;
+    esac
+  fi
 
   if [ "$utilisateur" = absent ]; then
     if [ "$prepare" = config ]; then
