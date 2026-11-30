@@ -15,6 +15,45 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
+- ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
+  des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
+  empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe
+  les fins de ligne en LF.
+  - **Zone** : socle (`harness/socle.sh`, `socle.txt`, `socle.sha256`) et code du projet (la règle
+    dans `verify`, `.gitattributes`).
+  - **À faire** : reprendre ces fichiers et la règle ; puis, pour chaque fichier du socle que le
+    projet a modifié, choisir : le rendre au kit, ou le sortir du socle par ADR du projet.
+
+- 🔒 **Atelier : identifiants du terminal absents des journaux.** ttyd écrivait, au niveau
+  « notice », l'identifiant et le mot de passe du terminal (en base64) dans son journal, que la vue
+  « journaux » de l'atelier montre.
+  - **Zone** : code du projet (`atelier/images/agent.Dockerfile`, `harness/e2e-atelier.sh`).
+  - **À faire** : si l'atelier a été copié, ajouter `-d 3` à la commande `ttyd` de l'image de
+    l'agent, reconstruire l'image, et changer le mot de passe du terminal s'il a pu être vu.
+- 🔒 **Atelier : réseau sortant de l'agent borné** (#74). L'agent n'est plus que sur des réseaux
+  internes ; sa seule sortie est le service `sortant` (tinyproxy, Alpine épinglée), qui n'admet que
+  les domaines de `atelier/sortant/liste-blanche.txt`, en HTTPS sur 443. Le gate `atelier` le prouve
+  depuis le conteneur de l'agent : domaine permis, domaine hors liste refusé (403), imitation par
+  suffixe refusée, aucune route sans le mandataire.
+  - **Zone** : code du projet (`atelier/sortant/`, `atelier/compose.yml`, `harness/e2e-atelier.sh`).
+  - **Pourquoi** : le jeton du modèle est dans la mémoire de l'agent ; une injection de prompt
+    pouvait l'envoyer n'importe où.
+  - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
+    domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+
+- ➕ **Atelier de retouche UX** (#76), même contrat que ceux de kit-actix et kit-fastapi.
+  - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,
+    `harness/hooks/`, `harness/e2e-atelier.sh`, `.claude/`, `CLAUDE.md`, `frontend-todos/index.html`
+    et `vite.atelier.config.mjs`, `docs/demandes-domaine/MODELE.md`.
+  - **Pourquoi** : retoucher l'îlot avec un agent, l'application rechargée, sans que l'architecture
+    ni le domaine ne bougent : voyant, fin de tour et commit refusés en rouge ou hors du périmètre.
+  - **À faire** : facultatif ; copier ces fichiers, puis `bash harness/e2e-atelier.sh`.
+- ➕ **Gate `architecture`** (#76) : sens des dépendances entre couches et un test par cas d'usage,
+  en PHP seul (`harness/architecture.php`, `harness/run-architecture.sh`), ajouté à `ci.sh`.
+  - **Zone** : code du projet.
+  - **À faire** : avant de l'ajouter à sa CI, le jouer, et lister ses propres écarts hérités dans
+    `harness/architecture-ecarts.txt` avec leur motif ; sinon la CI passe au rouge.
+
 - 🔒⚠️ **Empreinte des jetons porteurs en HMAC-SHA-256 sous la clé de l'instance** (#68, amendement
   de l'ADR-001).
   - **Zone** : code du projet (`TokenFingerprint`, émission, résolution et révocation des jetons,

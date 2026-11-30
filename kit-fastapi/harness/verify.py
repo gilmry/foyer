@@ -1,10 +1,11 @@
 """Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴).
 Checks : G1 (pas de secret en dur), G2 (migrations réversibles + SQL portable),
 H1 (pureté hexagonale : domaine/application sans infra), C1 (contrat à jour, schémas de sécurité
-compris), D1 (dépendances épinglées et verrouillées avec empreintes)."""
+compris), D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
 from __future__ import annotations
 
 import ast
+import hashlib
 import os
 import re
 import subprocess
@@ -120,6 +121,26 @@ if {"pytest", "httpx"} & set(_locked("requirements.lock")):
     failures.append("D1: une dépendance de test est entrée dans le verrou d'exécution")
 if {"mcp", "langgraph", "langchain-core"} & set(_locked("requirements.lock")):
     failures.append("D1: une dépendance de l'agent est entrée dans le verrou d'exécution (ADR-002)")
+
+# --- K1 : socle du kit intact (foyer#70) : chaque fichier de socle.txt a l'empreinte de socle.sha256 ---
+if (ROOT / "socle.txt").exists():
+    if not (ROOT / "socle.sha256").exists():
+        failures.append("K1: socle.sha256 absent")
+    else:
+        attendues = {}
+        for line in (ROOT / "socle.sha256").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                empreinte, chemin = line.split(None, 1)
+                attendues[chemin.strip()] = empreinte
+        for line in (ROOT / "socle.txt").read_text(encoding="utf-8").splitlines():
+            chemin = line.strip()
+            if not chemin or chemin.startswith("#"):
+                continue
+            fichier = ROOT / chemin
+            if chemin not in attendues:
+                failures.append(f"K1: {chemin} est dans socle.txt sans empreinte dans socle.sha256")
+            elif not fichier.is_file() or hashlib.sha256(fichier.read_bytes()).hexdigest() != attendues[chemin]:
+                failures.append(f"K1: fichier du socle modifié : {chemin} (le rendre au kit, ou le sortir du socle par ADR du projet ; dans le kit : bash harness/socle.sh --regenerer)")
 
 if failures:
     sys.stderr.write("verify: 🔴\n - " + "\n - ".join(failures) + "\n")

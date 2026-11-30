@@ -33,7 +33,7 @@ Volumes de cache cargo → compilations rapides après la première.
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify`/`plancher` (G1/G2/H1/C1) | `bash harness/verify.sh` | — |
+| `verify`/`plancher` (G1/G2/G3/H1/C1/K1) | `bash harness/verify.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine+application, protection par personne) | `bash harness/run-tests.sh` | — |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
@@ -204,6 +204,11 @@ réussie. Le contrat vient de la conception : la maquette ne le change pas (mêm
   le kit est la racine du dépôt). OpenCode n'a pas encore son équivalent du hook `Stop`.
 - **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
   de la règle. On en retire, on n'en ajoute jamais sans ADR.
+- **Réseau sortant borné** (#74) : l'agent n'est que sur des réseaux internes ; sa seule sortie
+  est le service `sortant` (tinyproxy), qui n'admet que les domaines de
+  `atelier/sortant/liste-blanche.txt` (fournisseur du modèle, connexion `/login`, registre npm),
+  en HTTPS sur 443. Un domaine refusé est écrit dans le journal du service. Ajouter un domaine est
+  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent.
 - **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
 - L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
 - `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).

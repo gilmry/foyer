@@ -79,3 +79,8 @@ doc-vivante               bash harness/run-demo.sh [filtre]        # non bloquan
 
 > Convention : tout nouveau projet expose ses gates sous ces mêmes **noms** dans son `AGENTS.md`,
 > pour que le pilote soit rejouable à l'identique quel que soit le runtime.
+
+> **Une entrée unique** : `bash harness/ci.sh` rejoue tous les gates bloquants, en local comme en
+> CI hébergée. `bash pilote/gates/ci-complet.sh <projet>` vérifie, sans rien exécuter, qu'aucun
+> gate du tableau de l'`AGENTS.md` n'y manque (sauf `doc-vivante` et ce qui se dit « hors
+> `ci.sh` »). Condition de sortie de la phase 3 du rétrofit (#25) ; les trois kits la passent.

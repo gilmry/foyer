@@ -7,6 +7,9 @@
 #   1. la page de pilotage répond et porte le bandeau « retouche UX : données fictives » ;
 #   2. le terminal de l'agent refuse sans identifiants (401) et répond avec (200) ;
 #   3. les journaux répondent, et le proxy du socket Docker refuse toute écriture ;
+#   3 bis. le réseau sortant de l'agent (#74) : le fournisseur du modèle et le registre npm passent
+#      par le mandataire, un domaine hors liste est refusé (403), et sans mandataire l'agent ne
+#      sort pas du tout (réseau interne) ;
 #   4. l'application répond par Vite, et /api passe au back (/api/health) ;
 #   5. le front : une sauvegarde dans l'îlot est servie par Vite sans redémarrage ;
 #   6. le back : une sauvegarde dans src/ relance le serveur (cargo watch), qui répond de nouveau ;
@@ -67,7 +70,8 @@ echo "  ✓ page de pilotage et bandeau"
 attendre 60 "terminal injoignable" curl -sf -u "$TTYD_USER:$TTYD_PASS" "$P/terminal/"
 code=$(curl -s -o /dev/null -w '%{http_code}' "$P/terminal/")
 [ "$code" = 401 ] || echec "terminal sans identifiants : $code au lieu de 401"
-echo "  ✓ terminal : 401 sans identifiants, 200 avec"
+if dc logs agent 2>/dev/null | grep -i 'credential' >/dev/null; then echec "le journal de l'agent montre les identifiants du terminal"; fi
+echo "  ✓ terminal : 401 sans identifiants, 200 avec ; identifiants absents du journal"
 
 # 3. Journaux, et socket Docker en lecture seule.
 attendre 60 "journaux injoignables" curl -sf "$P/journaux/"
@@ -76,6 +80,18 @@ ecriture=$(docker run --rm --network "${PROJET}_journaux" "$NODE_IMAGE" node -e 
     body: JSON.stringify({Image: "alpine"})}).then(r => console.log(r.status)).catch(() => console.log("erreur"))')
 [ "$ecriture" = 403 ] || echec "le proxy du socket accepte une écriture (réponse : $ecriture)"
 echo "  ✓ journaux ; écriture sur le socket Docker refusée (403)"
+
+# 3 bis. Réseau sortant de l'agent : liste blanche, et aucune autre route.
+sortie() {  # options curl… : « http_connect http_code », joué dans le conteneur de l'agent
+  dc exec -T agent curl -s -o /dev/null --max-time 20 -w '%{http_connect} %{http_code}' "$@" || true
+}
+npm_admis() { [ "$(sortie https://registry.npmjs.org/ | cut -d' ' -f2)" = 200 ]; }
+attendre 60 "le mandataire sortant ne laisse pas passer le registre npm" npm_admis
+[ "$(sortie https://api.anthropic.com/ | cut -d' ' -f1)" = 200 ] || echec "le fournisseur du modèle ne passe pas le mandataire"
+[ "$(sortie https://example.com/ | cut -d' ' -f1)" = 403 ] || echec "un domaine hors liste passe le mandataire"
+[ "$(sortie https://registry.npmjs.org.example.com/ | cut -d' ' -f1)" = 403 ] || echec "un domaine qui imite la liste par suffixe passe"
+[ "$(sortie --noproxy '*' https://registry.npmjs.org/ | cut -d' ' -f2)" = 000 ] || echec "l'agent sort sans le mandataire"
+echo "  ✓ réseau sortant : fournisseur du modèle et npm admis, hors liste refusé (403), aucune route directe"
 
 # 4. Application par Vite, /api relayé au back (première compilation : longue).
 attendre 120 "Vite ne sert pas l'application" curl -sf "$A/"

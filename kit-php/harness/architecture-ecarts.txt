@@ -1,0 +1,13 @@
+# Écarts hérités du gate `architecture` (harness/architecture.php), relevés le 2026-11-30, quand la
+# règle est née. Une ligne par écart : « code fichier nom ». Un écart corrigé se retire ; on n'en
+# ajoute jamais sans décision tracée (ADR du kit). Le gate est rouge sur tout écart absent d'ici.
+#
+# A4 : la couche HTTP reçoit la racine de composition du kit (TodoApp\Adapter\Services : la
+# configuration et les adaptateurs choisis) et y prend ce qu'il lui faut. À sortir vers une racine
+# de composition hors de src/Http/, comme dans les deux autres kits (H0 de ROADMAP.md).
+A4 src/Http/ApiPlatform/AccountController.php TodoApp\Adapter\Services
+A4 src/Http/ApiPlatform/Kernel.php TodoApp\Adapter\Services
+A4 src/Http/ApiPlatform/Security/LoginLimiter.php TodoApp\Adapter\Services
+A4 src/Http/ApiPlatform/Security/OriginGuard.php TodoApp\Adapter\Services
+A4 src/Http/ApiPlatform/Security/SessionLifetimeGuard.php TodoApp\Adapter\Services
+A4 src/Http/Front.php TodoApp\Adapter\Services

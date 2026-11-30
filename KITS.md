@@ -115,14 +115,16 @@ reprendre ensuite ([`pilote/ADR-evolution-des-kits.md`](pilote/ADR-evolution-des
 - le registre du projet note son **origine** : `kit-<nom> @ <commit Foyer> (date)`, écrite en
   phase B ; un projet plus ancien la reconstitue depuis la date de son premier commit ;
 - chaque kit sépare son **socle** ([`socle.txt`](kit-actix/socle.txt)), que le projet ne modifie pas
-  et qui se remplace en bloc, du **code du projet**, qui ne reçoit que des propositions ;
+  et qui se remplace en bloc, du **code du projet**, qui ne reçoit que des propositions ; la règle
+  K1 du gate `verify` compare le socle à ses empreintes (`socle.sha256`) ;
 - chaque kit tient un **journal des évolutions** classées : correctif de sécurité, amélioration
   facultative, changement cassant avec sa conduite. Les journaux de
   [kit-actix](kit-actix/EVOLUTIONS.md), [kit-fastapi](kit-fastapi/EVOLUTIONS.md) et
   [kit-php](kit-php/EVOLUTIONS.md) sont tenus depuis le 2026-11-14.
 
-Une PR qui change un kit ajoute son entrée au journal, dans le même commit. La suite (gate du socle,
-parcours « mise à jour du kit », signal de correctif) est l'issue #70.
+Une PR qui change un kit ajoute son entrée au journal, dans le même commit ; si elle change un
+fichier du socle, elle régénère `socle.sha256` (`bash harness/socle.sh --regenerer`). La suite
+(parcours « mise à jour du kit », signal de correctif) est l'issue #70.
 
 ## Choix du kit par le pilote (sans friction pour le PO)
 
@@ -137,5 +139,5 @@ Un nouveau kit est « prêt » quand, sur un clone frais : `bash docker/build.sh
 `bash harness/ci.sh` passent **tous les gates au vert jusqu'à la preuve de valeur** (gate
 `deploiement` compris), avec un
 domaine d'exemple trivial (une entité, 4 opérations) et les mêmes **noms de gates** que
-`pilote/gates/README.md`. Il porte aussi un `socle.txt` et un `EVOLUTIONS.md` (section
-précédente).
+`pilote/gates/README.md`. Il porte aussi un `socle.txt`, son `socle.sha256` vérifié par `verify`
+(K1), et un `EVOLUTIONS.md` (section précédente).

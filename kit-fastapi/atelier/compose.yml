@@ -99,8 +99,25 @@ services:
       TTYD_USER: ${TTYD_USER:?TTYD_USER manquant (secrets.sops.env)}
       TTYD_PASS: ${TTYD_PASS:?TTYD_PASS manquant (secrets.sops.env)}
       AGENT_HARNAIS: ${AGENT_HARNAIS:-claude}
-    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres (#74).
-    networks: [pilotage, sortie]
+      # Toute sortie passe par le mandataire à liste blanche (#74) ; l'agent n'a aucune autre route.
+      HTTPS_PROXY: http://sortant:8888
+      HTTP_PROXY: http://sortant:8888
+      https_proxy: http://sortant:8888
+      http_proxy: http://sortant:8888
+      NO_PROXY: localhost,127.0.0.1
+      no_proxy: localhost,127.0.0.1
+      # Ni télémétrie, ni rapport d'erreur, ni vérification de mise à jour : moins de domaines à ouvrir.
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    depends_on: [sortant]
+    networks: [pilotage, filtre]
+
+  sortant:
+    <<: *durci
+    # Le seul chemin de l'agent vers internet : liste blanche de domaines (atelier/sortant/).
+    build: {context: sortant}
+    image: atelier-kit-fastapi-sortant:local
+    read_only: true
+    networks: [filtre, sortie]
 
   garde:
     <<: *durci
@@ -170,6 +187,7 @@ networks:
   application: {}
   pilotage: {internal: true}
   journaux: {internal: true}
+  filtre: {internal: true}   # l'agent et son mandataire sortant, rien d'autre
   sortie: {}
   entree: {}
 

@@ -14,4 +14,5 @@ if [ -f harness/evenement.sh ]; then
 else
   echo "instance : harness/evenement.sh absent du produit, aucun événement écrit." >&2
 fi
-exec ttyd -W -b "/pilotes/${FOYER_PRODUIT}/terminal" -p 7681 -c "${TTYD_USER}:${TTYD_PASS}" bash /cockpit/session.sh
+# -d 3 : au niveau « notice », ttyd écrirait identifiant et mot de passe (base64) dans son journal.
+exec ttyd -d 3 -W -b "/pilotes/${FOYER_PRODUIT}/terminal" -p 7681 -c "${TTYD_USER}:${TTYD_PASS}" bash /cockpit/session.sh

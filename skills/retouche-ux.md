@@ -51,10 +51,14 @@ Le contrat sort de la conception BMAD : c'est là que le domaine se modélise. L
 |---|---|
 | **Agent** (Claude Code ou OpenCode dans un terminal web) | retouche l'îlot à la demande de la personne |
 | **Front** (Vite) | rechargement à chaud : la retouche apparaît sans recharger la page |
-| **Back** (sous surveillance : `cargo watch`, `uvicorn --reload`…) | en retouche : reste disponible, l'îlot parle à la vraie API |
+| **Back** (sous surveillance : `cargo watch`, `uvicorn --reload`, cache de Symfony vidé à la sauvegarde) | en retouche : reste disponible, l'îlot parle à la vraie API |
 | **API simulée** (Prism, depuis le contrat) | en maquette : remplace la base et le back |
 | **Voyant** | rejoue les gates structurels du kit à chaque sauvegarde |
 | **Page de pilotage** | terminal, application aux formats mobile, tablette et bureau, journaux, voyant |
+| **Mandataire sortant** (liste blanche) | seule sortie de l'agent vers internet : fournisseur du modèle et registres |
+
+Construit dans les trois kits (`kit-*/atelier/`, gate `atelier` de chacun). La maquette sur API
+simulée et le panneau du pilote n'existent encore que dans kit-actix.
 
 ## Trois verrous, pas une consigne
 
@@ -75,7 +79,7 @@ Hors garantie, et nommé : la qualité de la retouche elle-même. Un écran conf
   - ne monter que le workspace : ni socket Docker, ni clés SSH, ni dossier personnel ;
   - un utilisateur non root, `cap_drop: ALL`, `no-new-privileges` ;
   - le **secret chiffré dans le dépôt** (SOPS et age), déchiffré au lancement et présent en clair **seulement en mémoire** ; la clé age gardée à part, hors de tout export ;
-  - le réseau sortant de l'agent limité aux domaines nécessaires (fournisseur du modèle, registres de paquets), pour borner une exfiltration ;
+  - le réseau sortant de l'agent limité aux domaines nécessaires (fournisseur du modèle, registres de paquets), pour borner une exfiltration : l'agent sur un réseau interne, un mandataire à liste blanche comme seule sortie (fait dans les trois kits, `atelier/sortant/`), et non une simple variable `HTTPS_PROXY` qu'un outil peut ignorer ;
   - à défaut d'un compte personnel, une clé d'API dédiée, plafonnée et révocable.
 - **Partager l'atelier** avec d'autres personnes sur son propre abonnement : vérifier d'abord les conditions du fournisseur du modèle.
 

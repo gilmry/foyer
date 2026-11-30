@@ -42,6 +42,13 @@ Pour chaque périmètre, boucle rouge/vert/bleu (`../../skills/cycle-dev.md`), *
 - **Rôle** : [`../roles/verrouillage-convergence.md`](../roles/verrouillage-convergence.md)
 - **Faire** : gates plancher bloquants en CI ; protection de branche ; `AGENTS.md` du projet
   engage l'architecture. (Finissage de chaque bascule validée, pas une phase à part.)
+- **Sortie** : une **entrée unique** rejoue tous les gates bloquants, `bash harness/ci.sh`, code 0
+  = 🟢 ; la CI hébergée appelle les mêmes commandes. Vérifiable :
+  `bash pilote/gates/ci-complet.sh <projet>` (ci.sh présent, arrêt au premier rouge, chaque gate du
+  tableau de l'`AGENTS.md` du projet appelé, sauf `doc-vivante` et ce qui se dit « hors `ci.sh` »),
+  puis `bash harness/ci.sh` vert. Sans cela, la sortie de phase est refusée : le jour où la CI
+  hébergée manque (facturation, panne), plus rien ne serait arbitrable alors que chaque gate tourne
+  en local.
 
 ## Phase 4 — Preuve de convergence
 - **Rôle** : verrouillage-convergence

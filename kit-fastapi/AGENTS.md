@@ -111,7 +111,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify`/`plancher` (G1/G2/H1/C1/D1) | `bash harness/run-verify.sh` | — |
+| `verify`/`plancher` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | — |
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | — |
 | `contrat` (client `api.ts` à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |
@@ -253,6 +253,11 @@ seule : `127.0.0.1:4322`). On y **retouche l'UX** d'un écran qui a émergé du 
 - **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
   de la règle (la composition faite dans `app/http/`, `GetAccount` sans test). On en retire, on
   n'en ajoute jamais sans ADR.
+- **Réseau sortant borné** (#74) : l'agent n'est que sur des réseaux internes ; sa seule sortie
+  est le service `sortant` (tinyproxy), qui n'admet que les domaines de
+  `atelier/sortant/liste-blanche.txt` (fournisseur du modèle, connexion `/login`, registre npm),
+  en HTTPS sur 443. Un domaine refusé est écrit dans le journal du service. Ajouter un domaine est
+  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent.
 - **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
 - L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
 - `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).

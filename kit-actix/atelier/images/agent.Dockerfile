@@ -14,4 +14,6 @@ COPY agent-lancer.sh /usr/local/bin/agent-lancer
 # Utilisateur non root ; aucun volume pour ~/.claude : le jeton vient de l'environnement.
 USER node
 WORKDIR /workspace
-CMD ["sh", "-c", "exec ttyd -W -b /terminal -p 7681 -c \"${TTYD_USER}:${TTYD_PASS}\" agent-lancer"]
+# -d 3 : erreurs et avertissements seulement. Au niveau « notice », ttyd écrit l'identifiant et le
+# mot de passe du terminal (en base64) dans son journal, que la vue « journaux » de l'atelier montre.
+CMD ["sh", "-c", "exec ttyd -d 3 -W -b /terminal -p 7681 -c \"${TTYD_USER}:${TTYD_PASS}\" agent-lancer"]

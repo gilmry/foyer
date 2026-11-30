@@ -173,6 +173,12 @@ echo "  ✓ cockpit-lanceur : ni création, ni exec, ni image, ni suppression ; 
 docker run --rm --network host -e UI_BASE_URL="$P" -e UI_USER="$TTYD_USER" -e UI_PASS="$TTYD_PASS" \
   -v "$ICI/tests/bascule.mjs:/app/harness/visual/bascule.mjs:ro" \
   todo-kit-visual:local node bascule.mjs || echec "la bascule d'un pilote à l'autre ne tient pas"
+# Le terminal a servi : ttyd est démarré. Son journal ne doit pas montrer les identifiants.
+for p in essai-a essai-b; do
+  if docker logs "cockpit-agent-$p" 2>&1 | grep -i 'credential' >/dev/null; then
+    echec "le journal de l'instance $p montre les identifiants de son terminal"
+  fi
+done
 
 # 6. cockpit-file : un arbitrage ouvert se voit ; arrêter libère ; la file passe
 FOYER_JOURNAL="$T/essai-a/.foyer/evenements.jsonl" FOYER_PILOTE=garde-a bash "$T/essai-a/harness/evenement.sh" arbitrage migration-schema ouvert

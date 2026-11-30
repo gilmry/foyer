@@ -73,7 +73,13 @@ leur kit, et aucun ne peut dire lesquels de ses fichiers sont encore ceux du kit
   répétition locale et les scripts d'images portent encore le nom du produit d'exemple. Un projet
   doit donc les modifier, et ils ne sont pas dans le socle. Les rendre paramétrables (nom du
   produit, de l'image et du binaire lus dans un seul fichier) les y fera entrer.
-- **Rien ne vérifie le socle.** Un gate `verify` signalera un fichier du socle modifié par le projet.
+- ~~Rien ne vérifie le socle.~~ Fait le 2026-11-30 : chaque kit livre `socle.sha256`, l'empreinte
+  de ses fichiers de socle ; la règle **K1** de son gate `verify` signale un fichier du socle
+  modifié, ou listé sans empreinte. Le projet le rend au kit, ou le sort du socle par ADR (sa ligne
+  quitte alors `socle.txt` et `socle.sha256`). Dans le kit, `bash harness/socle.sh --regenerer`
+  suit tout changement d'un fichier du socle. Limite nommée : un projet peut régénérer lui-même
+  les empreintes ; c'est un signal visible dans son diff, pas un verrou. Les fins de ligne sont
+  fixées en LF (`.gitattributes`), pour qu'un poste Windows ne fausse pas les empreintes.
 - **Il n'y a pas encore de parcours de mise à jour.** Le parcours « mise à jour du kit » calculera
   le diff entre l'origine et le kit courant. Il remplacera le socle, proposera le reste, s'arrêtera
   pour arbitrage sur chaque changement cassant, et réécrira l'origine une fois les gates verts.

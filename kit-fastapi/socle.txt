@@ -6,3 +6,4 @@ deploiement/alwaysdata/hebergeur.sh
 deploiement/alwaysdata/lancer.sh
 deploiement/alwaysdata/revenir.sh
 harness/faux-hebergeur.py
+harness/socle.sh

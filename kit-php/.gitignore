@@ -30,3 +30,8 @@
 # Le phar PHPUnit est BUNDLÉ dans le kit (marche direct offline, sans curl).
 # (Volontairement versionné — décommenter pour le regénérer à la demande à la place.)
 # /harness/.phpunit.phar
+
+# Atelier : verdict du voyant (régénéré à chaque sauvegarde) et secrets en clair.
+/atelier/etat/*
+!/atelier/etat/.gitkeep
+/atelier/secrets.env

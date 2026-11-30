@@ -49,7 +49,9 @@ services:
       - TTYD_PASS
     ports:
       - "127.0.0.1:7681:7681"
-    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres.
+    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres :
+    # agent sur un réseau interne, mandataire à liste blanche comme seule sortie. Fait dans les
+    # trois kits (kit-*/atelier/sortant/ et le service « sortant » de leur atelier/compose.yml).
 
   ui:
     image: nginx:alpine

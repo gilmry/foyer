@@ -1,0 +1,13 @@
+# Domaines que l'agent de l'atelier peut joindre (#74). Une expression régulière étendue par ligne,
+# ancrée des deux côtés : « ^registry\.npmjs\.org$ » n'admet pas « registry.npmjs.org.autre.exemple ».
+# Ajouter un domaine est un choix de sécurité : le jeton du modèle est dans la mémoire de l'agent,
+# et une injection de prompt peut chercher à l'envoyer ailleurs. Le dire dans le commit.
+#
+# Fournisseur du modèle (Claude Code, et OpenCode configuré sur Anthropic).
+^api\.anthropic\.com$
+# Connexion « /login » quand aucun jeton n'est fourni par l'environnement.
+^claude\.ai$
+^console\.anthropic\.com$
+^platform\.claude\.com$
+# Registre npm (mise à jour du harnais, paquet ajouté à l'îlot par l'agent).
+^registry\.npmjs\.org$

@@ -16,11 +16,11 @@ Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
 1. **La retouche UX dans kit-actix** (C11) : l'UI émerge du domaine, l'atelier du kit la retouche
    dans le périmètre de l'îlot, gardé par trois verrous (voyant, fin de tour et commit refusés en
    rouge) ; un changement de contrat ou de domaine est arbitré (#73, gate `atelier` #62), puis le
-   réseau sortant de l'agent borné (#74).
+   réseau sortant de l'agent borné (#74, prouvé le 2026-11-30 dans les trois kits).
 2. **La décision de méthode** : pas de vibe coding en amont ; la retouche UX vient à la fin, une
    exploration entre par le rétrofit ; ADR, skill et decks alignés (#77).
-3. **Le même atelier dans kit-fastapi** (#75, prouvé par son gate `atelier` le 2026-11-30), puis
-   **kit-php** (#76).
+3. **Le même atelier dans kit-fastapi** (#75) et **kit-php** (#76), prouvés par leur gate
+   `atelier` le 2026-11-30.
 4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
    (#78, ADR-005 de kit-actix).
 5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007) ;
@@ -58,7 +58,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
 | C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
-| C11 | Retoucher l'UX | ✍️ | 🟡 | 🟡 | ⬜ | — | **priorité** |
+| C11 | Retoucher l'UX | ✍️ | 🟡 | 🟡 | 🟡 | — | **priorité** |
 | C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | **priorité**, H1 |
 | C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
@@ -79,7 +79,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 - #57 : fait le 2026-11-29. Le pod était tué par manque de mémoire (OOMKilled à 128 Mi : 8 workers, 19 MiB par hachage Argon2) ; limite à 256 Mi, sonde de vie sur `/api/health`, gate `k8s` vert sans aucun redémarrage.
 - #41 : les créations par l'API et `revenir.sh` sont prouvées chez l'hébergeur le 2026-11-29. Reste
   la phase L de bout en bout sur un projet réel.
-- #9 et #25 : rejouer le plancher aligné dans la sandbox, et faire de `harness/ci.sh` une condition de sortie du rétrofit.
+- #9 : rejouer le plancher aligné dans la sandbox. #25 : fait sur `dev` le 2026-11-30 (`pilote/gates/ci-complet.sh`, condition de sortie de la phase 3) ; reste le mode publication, facultatif.
 - `KITS.md` : la ligne d'authentification de kit-actix change à la fusion de #55.
 
 ## Les capacités
@@ -103,7 +103,10 @@ de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabar
 - **Sluis** : il juge le dépôt cible par son contrat. Les gabarits portent ses noms de job (34.7a et 34.7b fusionnées).
 - **H0** :
   - #9 : rejouer le plancher aligné dans la sandbox ;
-  - #25 : faire de `harness/ci.sh` une condition de sortie du rétrofit.
+  - #25 : `harness/ci.sh` est la condition de sortie de la phase 3 du rétrofit, vérifiée par
+    `pilote/gates/ci-complet.sh` (présent, arrêt au premier rouge, aucun gate déclaré oublié) ;
+    les trois kits la passent. Sans CI hébergée, le vert local rattaché au commit suffit à
+    arbitrer une promotion. Reste, facultatif : publier ce vert comme statut de commit.
 - **H1** :
   - #56 : SBOM, scan et lint dans les trois kits ;
   - rejouer le témoin « un dépôt généré par `depot-cible-sluis` est jugé conforme ».
@@ -255,8 +258,16 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
   - Hors garantie, nommé : la qualité du modèle métier (un domaine pur mais mal découpé passe les
     règles) ; l'équivalent du hook `Stop` pour OpenCode ; les écarts hérités de la couche HTTP, à
     résorber (composition hors de `http/`).
-  - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate), le réseau sortant borné
-    (#74).
+  - **Réseau sortant de l'agent borné** (#74), prouvé par le gate `atelier` des trois kits le
+    2026-11-30 : l'agent n'est que sur des réseaux internes ; sa seule sortie est un mandataire à
+    liste blanche (`atelier/sortant/` : fournisseur du modèle, connexion, registre npm, HTTPS
+    sur 443). Domaine hors liste et imitation par suffixe refusés (403), aucune route directe.
+    Non prouvé : le passage du harnais réel à travers le filtre, qui demande un vrai jeton ; à
+    jouer par un humain.
+  - Correctif du même jour : ttyd écrivait les identifiants du terminal dans son journal, visible
+    dans la vue « journaux » ; `-d 3` dans les trois ateliers et l'instance du cockpit, vérifié
+    par leurs gates.
+  - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate).
   - Méthode écrite le 2026-11-29 : skill `retouche-ux`, ADR, phase U, routage de la doléance
     d'ergonomie dans `pilote/signaux.md` (#77). Reste : les decks pour les associés.
   - Le **périmètre de la retouche est tenu**, prouvé par le gate `atelier` le 2026-11-29 :
@@ -277,8 +288,15 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
     changé sans contrat régénéré est rouge, le contrat régénéré est un arbitrage) ; hook `Stop`
     prouvé dans le conteneur de l'agent, qui a le Python du kit ; hook `pre-commit`. Sans maquette
     cliquable ni panneau du pilote (UI Foyer), à reprendre de kit-actix.
-  - kit-php : pas d'atelier (#76).
-- **Priorité** : #74, les decks (#77), puis #76.
+  - **kit-php** : atelier de retouche UX prouvé par son gate `atelier` le 2026-11-30 (#76) : îlot
+    par Vite, back par le serveur intégré de PHP (même contrôleur frontal que chez l'hébergeur, API
+    Platform), dont le conteneur compilé de Symfony est vidé à chaque sauvegarde dans `src/`,
+    session conservée ; base MySQL à lui, login sans privilège ; voyant sur `verify` et un gate
+    `architecture` en PHP seul (cliquet sur 6 écarts hérités : la couche HTTP reçoit la racine de
+    composition) ; périmètre (le contrat, écrit à la main dans ce kit, touché = arbitrage) ; hooks
+    `Stop` (dans l'agent, qui a PHP) et `pre-commit`. Sans maquette cliquable ni panneau du pilote.
+- **Priorité** : les decks (#77) ; puis la maquette cliquable et le panneau du pilote dans
+  kit-fastapi et kit-php.
 
 ### C12 · Piloter et cockpit
 
@@ -310,14 +328,15 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     gates `cockpit-portefeuille` et `cockpit-couverture`. Sans source au registre : coût et capacité,
     priorisation WSJF ;
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
-    registre, socle et journal des évolutions par kit. Ni gate du socle, ni parcours de mise à jour
-    (#70).
+    registre, socle et journal des évolutions par kit. Le socle est **vérifié** depuis le 2026-11-30
+    (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). Pas encore de parcours de mise à
+    jour ni de signal de correctif (#70).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
 - **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
   du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
-  - #70, le gate du socle et le parcours « mise à jour du kit », rejoué sur un projet dérivé réel ;
+  - #70, le parcours « mise à jour du kit » et le signal de correctif, rejoués sur un projet dérivé réel ;
   - l'UI Foyer exposée sur internet, derrière le second facteur (dépend de C4).
 - **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
 
