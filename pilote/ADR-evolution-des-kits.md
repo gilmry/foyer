@@ -4,7 +4,8 @@
 - **Date** : 2026-11-29
 - **Périmètre** : `pilote/state.template.md`, `pilote/journeys/nouveau-projet.md` (phases B0 et B),
   les trois kits (`socle.txt`, `EVOLUTIONS.md`), `KITS.md`
-- **Suite** : #70 (gate du socle, parcours « mise à jour du kit », signal de correctif)
+- **Suite** : #70 (gate du socle, phase K et signaux faits le 2026-11-30 ; reste le rejeu sur un
+  projet dérivé réel, et une source qui émette les signaux d'elle-même)
 
 ## Contexte
 
@@ -80,12 +81,19 @@ leur kit, et aucun ne peut dire lesquels de ses fichiers sont encore ceux du kit
   suit tout changement d'un fichier du socle. Limite nommée : un projet peut régénérer lui-même
   les empreintes ; c'est un signal visible dans son diff, pas un verrou. Les fins de ligne sont
   fixées en LF (`.gitattributes`), pour qu'un poste Windows ne fausse pas les empreintes.
-- **Il n'y a pas encore de parcours de mise à jour.** Le parcours « mise à jour du kit » calculera
-  le diff entre l'origine et le kit courant. Il remplacera le socle, proposera le reste, s'arrêtera
-  pour arbitrage sur chaque changement cassant, et réécrira l'origine une fois les gates verts.
-- **Un correctif de sécurité n'est pas encore un signal.** Une entrée « correctif de sécurité » d'un
-  journal deviendra un signal de `pilote/signaux.md`, routé vers `correctif-securite` pour chaque
-  projet dérivé.
+- ~~Il n'y a pas encore de parcours de mise à jour.~~ Écrit le 2026-11-30 : **phase K** de la porte
+  `release` (`journeys/planification-release.md`). `pilote/kit-depuis.sh <kit> <origine> [<projet>]`
+  calcule l'écart en lecture seule (entrées du journal par catégorie, fichiers du socle changés
+  dans le kit, fichiers du socle modifiés par le projet). La phase remplace le socle, traite les
+  propositions, s'arrête pour arbitrage sur un changement cassant ou un fichier du socle modifié
+  par le projet, et réécrit l'origine une fois les gates verts. Les décisions vont au bloc
+  « Reprises du kit » du registre. Pas encore rejouée sur un projet dérivé réel.
+- ~~Un correctif de sécurité n'est pas encore un signal.~~ Écrit le 2026-11-30 : le signal
+  `correctif-kit` (rang 5) part en `exploitation` · E1bis, sous le mainteneur sécurité, avec
+  `correctif-securite` ; `evolution-kit` (rang 7) ouvre la phase K. Le type vient du marqueur de
+  l'entrée (🔒, ⚠️, ➕), écrit dans Foyer par les mainteneurs du kit ; le texte de l'entrée ne
+  choisit rien. Reste à brancher une source qui l'émette d'elle-même (le cockpit, à chaque
+  nouveau commit de Foyer, pour chaque produit de son portefeuille).
 
 ## Options écartées
 

@@ -124,7 +124,9 @@ reprendre ensuite ([`pilote/ADR-evolution-des-kits.md`](pilote/ADR-evolution-des
 
 Une PR qui change un kit ajoute son entrée au journal, dans le même commit ; si elle change un
 fichier du socle, elle régénère `socle.sha256` (`bash harness/socle.sh --regenerer`). La suite
-(parcours « mise à jour du kit », signal de correctif) est l'issue #70.
+est dans la phase K de la porte `release` (reprendre le kit, `pilote/kit-depuis.sh`) et les
+signaux `correctif-kit` et `evolution-kit` de `pilote/signaux.md` ; le rejeu sur un projet dérivé
+réel reste à faire (#70).
 
 ## Choix du kit par le pilote (sans friction pour le PO)
 

@@ -23,7 +23,7 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
 - User guide for the human driving a project (what to type, what to prepare before going live, when the driver stops): `pilote/MODE-D-EMPLOI.md`
 - Shared state (PO↔dev source of truth): `pilote/state.template.md`
 - Irreversible-point arbitration (modality, never destination): `pilote/arbitrage.md`
-- Gate CLI contract (stable names, exit codes): `pilote/gates/README.md`
+- Gate CLI contract (stable names, exit codes): `pilote/gates/README.md` ; `bash harness/ci.sh` replays all blocking gates, `pilote/gates/ci-complet.sh <project>` checks none is missing
 - Adapters: `pilote/adapters/{claude,generic,opencode}/` — Claude Code gets one sub-agent per role
   of `pilote/roles/` plus `foyer-persona` for personas without a role (`pilote/adapters/claude/agents/`, installed at this repo's root in
   `.claude/agents/`); OpenCode and generic chats read the role files directly (announced gap).
@@ -98,8 +98,10 @@ This is a methodology repository for the Foyer framework. Key directories:
   Each kit also carries `socle.txt` (files a derived project never edits, replaced as a block on a
   kit update) and `EVOLUTIONS.md` (every change classified: security fix, optional improvement,
   breaking change with its conduct). A PR that changes a kit adds its entry there. The state
-  register records the kit's origin (`kit-<name> @ <Foyer commit>`). Decision:
-  `pilote/ADR-evolution-des-kits.md`.
+  register records the kit's origin (`kit-<name> @ <Foyer commit>`). Rule K1 of each kit's
+  `verify` checks the socle against `socle.sha256`. Taking up kit changes is phase K of the
+  `release` door (`pilote/kit-depuis.sh` measures the gap; signals `correctif-kit` and
+  `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
   experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,

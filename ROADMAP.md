@@ -329,14 +329,17 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     priorisation WSJF ;
   - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
     registre, socle et journal des évolutions par kit. Le socle est **vérifié** depuis le 2026-11-30
-    (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). Pas encore de parcours de mise à
-    jour ni de signal de correctif (#70).
+    (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). La reprise est écrite le même
+    jour : phase K de la porte `release`, `pilote/kit-depuis.sh` qui mesure l'écart depuis
+    l'origine, signaux `correctif-kit` (E1bis) et `evolution-kit` (phase K), bloc « Reprises du
+    kit » au registre. Pas encore rejouée sur un projet dérivé réel, ni émise d'elle-même (#70).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
 - **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
   du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
-  - #70, le parcours « mise à jour du kit » et le signal de correctif, rejoués sur un projet dérivé réel ;
+  - #70 : rejouer la phase K sur un projet dérivé réel, et que le cockpit émette `correctif-kit` et
+    `evolution-kit` de lui-même pour chaque produit de son portefeuille ;
   - l'UI Foyer exposée sur internet, derrière le second facteur (dépend de C4).
 - **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
 

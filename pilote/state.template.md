@@ -142,6 +142,15 @@ echeance-destruction: —
 |---|---|---|---|---|---|---|
 | AAAA-MM-JJ | <ex. avis de sécurité> | <source déclarée> | <id> | exploitation · E1bis | mainteneur sécurité · correctif-securite | en cours / en attente (rang) / traité |
 
+## Reprises du kit
+
+<!-- Phase K de la porte release, ou E1bis pour un correctif 🔒 (pilote/kit-depuis.sh). Une ligne par
+     ligne de sa sortie ; une entrée refusée garde sa raison et ne revient pas. -->
+
+| Le | Depuis → vers (commits Foyer) | Type | Entrée ou fichier | Décision | Raison |
+|---|---|---|---|---|---|
+| AAAA-MM-JJ | <origine> → <commit> | correctif-kit / cassant / facultatif / socle / socle-projet | <titre ou chemin> | repris / adapté / refusé / sorti du socle (ADR) | <une phrase> |
+
 ## Exports
 
 | Ouverte le | Demande | Référence (sans donnée personnelle) | Échéance | Gate `export` | Remis et accusé le |

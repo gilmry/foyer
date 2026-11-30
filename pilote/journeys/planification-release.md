@@ -5,6 +5,29 @@
 > [`../../skills/abaque-cout-capacite.md`](../../skills/abaque-cout-capacite.md) pour chiffrer.
 > Le produit **tourne déjà** (et est censé conforme) ; on cadre et livre un **gros incrément**.
 
+## Phase K — Reprendre le kit (quand le kit d'origine a évolué)
+> Ouverte par le signal `evolution-kit` (`../signaux.md`), ou à la demande. Décision :
+> [`../ADR-evolution-des-kits.md`](../ADR-evolution-des-kits.md). Un correctif de sécurité du kit
+> (`correctif-kit`) ne passe pas par ici : il part en `exploitation` · E1bis, sans attendre une release.
+- **Rôle** : [`../roles/gate-runner.md`](../roles/gate-runner.md) pour les gates, persona
+  [lead developer](../../personas/lead-developer.md) pour les propositions.
+- **Faire** :
+  1. **Mesurer l'écart** : `bash <dépôt Foyer>/pilote/kit-depuis.sh <kit> <origine> <projet>`, avec
+     le kit et le commit de la ligne « Kit d'origine » du registre, sur le dépôt Foyer à jour de
+     `main`. Chaque ligne de la sortie devient une ligne du bloc « Reprises du kit » du registre.
+  2. **Socle** (lignes `socle`) : remplacer en bloc chaque fichier du socle par celui du kit, avec
+     `socle.txt` et `socle.sha256`. Une ligne `socle-projet` (fichier du socle modifié par le
+     projet) arrête : on le rend au kit, ou on le sort du socle par ADR du projet (point d'arbitrage
+     « Fichier du socle modifié par le projet »). Sortie : règle K1 de `verify` 🟢.
+  3. **Propositions** (lignes `facultatif`) : pour chacune, adopter, adapter ou refuser, avec une
+     phrase de raison au registre. Une adoption suit le cycle-dev (phase C), à son échelle.
+  4. **Changements cassants** (lignes `cassant`) : la conduite de l'entrée du journal est la preuve
+     ; reprendre est un **point d'arbitrage** (« Reprise d'un changement cassant du kit »).
+  5. **Gates** : `bash harness/ci.sh` 🟢 (et `bash pilote/gates/ci-complet.sh <projet>` 🟢).
+  6. **Origine** : réécrire la ligne « Kit d'origine » au commit Foyer repris, **seulement** gates
+     verts ; une entrée refusée reste notée, avec sa raison, et ne revient pas à la reprise suivante.
+- **Sortie** : registre à jour (origine, reprises), gates verts. La livraison suit la phase L.
+
 ## Phase A — Conception BMAD ciblée sur la release
 - **Rôle** : [`../roles/conception-bmad.md`](../roles/conception-bmad.md)
 - **Faire** :

@@ -92,7 +92,7 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `personas/chef-de-projet.md` | `nouveau` et `release`, phase A bis | `roles/pilotage.md` |
 | `personas/platform-engineer.md` | `nouveau` et `release`, phase L ; `exploitation`, phase E1 | `roles/deployeur-heberge.md` (hébergement infogéré) ; aucun rôle pour E1 sur un serveur que l'on administre |
 | `personas/platform-engineer.md` (suite) | `exploitation`, phase E1ter ; `decommissionnement`, D3 et D4 | `roles/deployeur-heberge.md` (infogéré, séquence B) ; sinon `foyer-persona` |
-| `personas/mainteneur-securite.md` | `exploitation`, phase E1bis | aucun rôle : `foyer-persona` |
+| `personas/mainteneur-securite.md` | `exploitation`, phase E1bis (correctif du kit compris : signal `correctif-kit`) | aucun rôle : `foyer-persona` |
 | `personas/dpo.md` | `export`, X0 à X3 ; `decommissionnement`, D0 à D5 | aucun rôle : `foyer-persona` |
 | `personas/juriste-contrats.md` | `export`, X0 (réversibilité) ; `decommissionnement`, D0 et D2 | aucun rôle : `foyer-persona` |
 | `personas/chercheur-ux.md` | `nouveau` et `release`, phases M (maquette cliquable) et U (retouche UX), facultatives | `roles/frontend-ilots.md` |
@@ -100,7 +100,7 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `personas/csi-engineer.md` | `exploitation`, phase E3 | aucun rôle : idem |
 | `personas/estimateur-capacite-cout.md` | `exploitation`, phase E3 | aucun rôle : idem |
 | `personas/scrum-master.md` | **hors parcours** : conditionnel au barreau Scrum, activé par le Gantt de la phase A bis (`roles/pilotage.md`) ; aucune étape ne le nomme ensuite | — |
-| `personas/lead-developer.md` | **hors parcours** : même raison (barreau Scrum). Le cycle-dev des phases C est tenu par les rôles `extracteur-couche` et `frontend-ilots`, qui ne citent pas la persona | — |
+| `personas/lead-developer.md` | `release`, phase K (reprendre le kit : socle, propositions, changements cassants ; signal `evolution-kit`). Ailleurs **hors parcours** : même raison (barreau Scrum). Le cycle-dev des phases C est tenu par les rôles `extracteur-couche` et `frontend-ilots`, qui ne citent pas la persona | `roles/gate-runner.md` pour les gates de la phase K |
 | `personas/nexus-integration-team.md` | **hors parcours** : conditionnel au barreau Nexus, même raison | — |
 | `personas/rte.md` | **hors parcours** : conditionnel au barreau SAFe, même raison | — |
 
@@ -124,7 +124,7 @@ désignent des rôles (`diagnostic`, `harnais`, `extracteur-couche`, `frontend-i
 | `skills/conformite.md` | `exploitation`, E3 (autoévaluation en gate review) ; phase L (conformité de l'hébergeur) | `deployeur-heberge` |
 | `skills/contrat-api.md` | `rétrofit`, étape 2.4 ; `release`, phase A (3) | `extracteur-couche`, `frontend-ilots` |
 | `skills/convergence-iac.md` | `exploitation`, E1 (serveur que l'on administre) | aucun rôle |
-| `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C | `extracteur-couche` |
+| `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C ; `release`, phase K (une proposition adoptée) | `extracteur-couche` |
 | `skills/retouche-ux.md` | `nouveau` et `release`, phases M et U | `frontend-ilots` |
 | `skills/deploiement-heberge-infogere.md` | `nouveau` et `release`, phase L ; `exploitation`, E1 infogéré | `deployeur-heberge` |
 | `skills/deploiement-progressif.md` | `exploitation`, E1ter ; phase L sur Kubernetes | `deployeur-heberge` (infogéré), sinon aucun rôle |
