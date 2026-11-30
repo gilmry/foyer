@@ -1,6 +1,6 @@
 # ADR — Le pilote couvre tout le cycle de vie, et chaque signal le met sous le bon persona
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté** par le PO le 2026-11-30
 - **Date** : 2026-11-29
 - **Périmètre** : `pilote/` (dispatcher, parcours, registre, arbitrage, adaptateurs), `skills/`
 

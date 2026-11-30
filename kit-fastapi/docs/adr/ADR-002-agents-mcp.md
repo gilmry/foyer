@@ -1,6 +1,6 @@
 # ADR-002 — Serveur MCP et agent LangGraph, sur modèle simulé
 
-- **Statut** : **proposé** le 2026-11-29 (foyer#65). Il applique `skills/ADR-agents-workflows.md` de Foyer, lui-même proposé (foyer#64) : il en suit le sort.
+- **Statut** : **accepté** par le PO le 2026-11-30 (proposé le 2026-11-29, foyer#65). Il applique `skills/ADR-agents-workflows.md` de Foyer, accepté le même jour (foyer#64).
 - **Date** : 2026-11-29
 - **Couches touchées** : Application (port « modèle »), Adapter (`mcp`, `agent`), harnais (gate `agents`), dépendances (verrou séparé)
 

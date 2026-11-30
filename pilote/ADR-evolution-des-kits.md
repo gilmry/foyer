@@ -1,6 +1,6 @@
 # ADR — Un projet dérivé sait de quel kit il vient, et ce qu'il doit en reprendre
 
-- **Statut** : **proposé, à valider par le superviseur**
+- **Statut** : **accepté** par le PO le 2026-11-30
 - **Date** : 2026-11-29
 - **Périmètre** : `pilote/state.template.md`, `pilote/journeys/nouveau-projet.md` (phases B0 et B),
   les trois kits (`socle.txt`, `EVOLUTIONS.md`), `KITS.md`

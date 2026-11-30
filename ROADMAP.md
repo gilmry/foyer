@@ -327,7 +327,7 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     budget d'erreur, échéances de correctif, d'export et de destruction, couverture des astreintes) ;
     gates `cockpit-portefeuille` et `cockpit-couverture`. Sans source au registre : coût et capacité,
     priorisation WSJF ;
-  - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, proposé) : origine au
+  - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, accepté le 2026-11-30) : origine au
     registre, socle et journal des évolutions par kit. Le socle est **vérifié** depuis le 2026-11-30
     (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). La reprise est écrite le même
     jour : phase K de la porte `release`, `pilote/kit-depuis.sh` qui mesure l'écart depuis
@@ -368,7 +368,7 @@ Décision du PO du 2026-11-29 : une **bibliothèque native par kit** :
   de la personne ; le modèle est un port ; aucun geste irréversible n'est donné au modèle ; le gate
   `agents` tourne sur modèle simulé ; le premier envoi de données réelles à un fournisseur est un
   point d'arbitrage (`pilote/arbitrage.md`).
-- **Partiel dans kit-fastapi le 2026-11-29** (#65, `kit-fastapi/docs/adr/ADR-002-agents-mcp.md`, proposé) :
+- **Partiel dans kit-fastapi le 2026-11-29** (#65, `kit-fastapi/docs/adr/ADR-002-agents-mcp.md`, accepté le 2026-11-30) :
   - serveur MCP (SDK officiel) ouvert par le jeton porteur de la personne, outils = cas d'usage ;
   - workflow LangGraph borné, au-dessus de ce serveur ;
   - gate `agents` sur modèle simulé, conteneur sans réseau : dix scénarios verts, dont le cloisonnement entre deux personnes et le texte piégé ;

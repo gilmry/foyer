@@ -1,6 +1,6 @@
 # ADR — Des agents dans les solutions : l'agent est un adaptateur, MCP est le contrat exposé
 
-- **Statut** : **proposé** le 2026-11-29 (foyer#64, épopée #63). Les choix de bibliothèques sont ceux du PO (2026-11-29). Le reste suit les recommandations de l'Architecte Solution et attend la relecture du PO.
+- **Statut** : **accepté** par le PO le 2026-11-30 (proposé le 2026-11-29, foyer#64, épopée #63). Les choix de bibliothèques sont ceux du PO (2026-11-29) ; le reste, recommandé par l'Architecte Solution, est accepté avec eux.
 - **Date** : 2026-11-29
 - **Périmètre** : [`agents-workflows.md`](agents-workflows.md). Les trois kits : un serveur MCP, un agent et un gate `agents` chacun (#65 pour kit-fastapi, #66 pour kit-actix et kit-php).
 - **S'articule avec** :
