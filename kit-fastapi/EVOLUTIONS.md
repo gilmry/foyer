@@ -1,0 +1,119 @@
+# Journal des évolutions — kit-fastapi
+
+Ce journal dit ce qu'un projet dérivé de ce kit doit faire de chaque changement. La décision est
+dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md).
+
+- **Catégories** : 🔒 **correctif de sécurité** (à reporter, par `skills/correctif-securite.md`) ·
+  ➕ **amélioration facultative** · ⚠️ **changement cassant** (avec sa conduite).
+- **Zone** : *socle* (fichier de [`socle.txt`](socle.txt), remplacé en bloc) ou *code du projet*
+  (proposition, que le projet adopte, adapte ou refuse).
+- Une PR qui change le kit ajoute ici son entrée si le changement compte pour un projet dérivé.
+- Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
+  ancienne.
+
+## Sur `dev`, pas encore sur `main`
+
+Les correctifs #41 et #57 partent vers `main` par la PR #72.
+
+- ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
+  bloquant ; ruff (image officielle épinglée, SARIF) ; rapport dans `harness/rapports/lint/`, à trier en gate review
+  (79 constat(s) au premier passage, le 2026-11-30).
+  - **Zone** : code du projet.
+  - **À faire** : facultatif ; reprendre le script, puis trier le rapport au seuil CyFun visé.
+- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
+  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
+  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
+  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
+  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
+  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
+  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
+    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
+- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
+  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
+  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
+  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
+    les gates `contrat` et `visuel`.
+
+- ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
+  des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
+  empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe
+  les fins de ligne en LF.
+  - **Zone** : socle (`harness/socle.sh`, `socle.txt`, `socle.sha256`) et code du projet (la règle
+    dans `verify`, `.gitattributes`).
+  - **À faire** : reprendre ces fichiers et la règle ; puis, pour chaque fichier du socle que le
+    projet a modifié, choisir : le rendre au kit, ou le sortir du socle par ADR du projet.
+
+- 🔒 **Atelier : identifiants du terminal absents des journaux.** ttyd écrivait, au niveau
+  « notice », l'identifiant et le mot de passe du terminal (en base64) dans son journal, que la vue
+  « journaux » de l'atelier montre.
+  - **Zone** : code du projet (`atelier/images/agent.Dockerfile`, `harness/e2e-atelier.sh`).
+  - **À faire** : si l'atelier a été copié, ajouter `-d 3` à la commande `ttyd` de l'image de
+    l'agent, reconstruire l'image, et changer le mot de passe du terminal s'il a pu être vu.
+- 🔒 **Atelier : réseau sortant de l'agent borné** (#74). L'agent n'est plus que sur des réseaux
+  internes ; sa seule sortie est le service `sortant` (tinyproxy, Alpine épinglée), qui n'admet que
+  les domaines de `atelier/sortant/liste-blanche.txt`, en HTTPS sur 443. Le gate `atelier` le prouve
+  depuis le conteneur de l'agent : domaine permis, domaine hors liste refusé (403), imitation par
+  suffixe refusée, aucune route sans le mandataire.
+  - **Zone** : code du projet (`atelier/sortant/`, `atelier/compose.yml`, `harness/e2e-atelier.sh`).
+  - **Pourquoi** : le jeton du modèle est dans la mémoire de l'agent ; une injection de prompt
+    pouvait l'envoyer n'importe où.
+  - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
+    domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
+    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
+
+- 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale
+    (`harness/repeter-deploiement.sh`) gagne aussi son scénario : code du projet.
+  - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
+    l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
+  - **À faire** : remplacer les fichiers du socle. Aucune migration.
+- **Agents et MCP** (#65) : **en pause**, sa forme va changer. Ne pas reporter.
+- ➕ **Atelier de retouche UX** (#75), même contrat que celui de kit-actix.
+  - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,
+    `harness/hooks/`, `harness/e2e-atelier.sh`, `.claude/`, `CLAUDE.md`, `frontend-todos/index.html`
+    et `vite.atelier.config.mjs`, `docs/demandes-domaine/MODELE.md`.
+  - **Pourquoi** : retoucher l'îlot avec un agent, l'application rechargée à chaud, sans que
+    l'architecture ni le domaine ne bougent : voyant, fin de tour et commit refusés en rouge ou hors
+    du périmètre.
+  - **À faire** : facultatif ; copier ces fichiers, puis `bash harness/e2e-atelier.sh`.
+- ➕ **Gate `architecture`** (#75) : sens des dépendances entre couches et un test par cas d'usage,
+  en Python standard (`harness/architecture.py`, `harness/run-architecture.sh`), ajouté à `ci.sh`.
+  - **Zone** : code du projet.
+  - **À faire** : avant de l'ajouter à sa CI, le jouer, et lister ses propres écarts hérités dans
+    `harness/architecture-ecarts.txt` avec leur motif ; sinon la CI passe au rouge. import-linter,
+    nommé par l'issue, n'est retenu par aucune décision d'outillage de la méthode : le gate s'en
+    passe, sans dépendance nouvelle.
+
+## 2026-11-18
+
+- ➕ **Création de la base et du site par l'API de l'hébergeur, retour arrière par `revenir.sh`**
+  (d21a88c, #44).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `revenir.sh`, `faux-hebergeur.py`) et code du
+    projet (`deployer.sh`).
+  - **À faire** : remplacer le socle, puis reporter dans `deployer.sh` l'appel aux gestes communs.
+- 🔒 **Le corps refusé est lu avant la réponse 413** (7e32927).
+  - **Zone** : code du projet (adaptateur HTTP).
+  - **Pourquoi** : derrière le frontal de l'hébergeur, un refus envoyé sans lire le corps se perdait
+    une fois sur huit. La limite de taille ne protégeait donc plus de façon fiable.
+  - **À faire** : reporter dans tout projet déployé derrière un frontal. Le corps est lu jusqu'à
+    1 Mio et 5 s au plus.
+  - Le même commit ajoute le smoke public (`E2E_PROFIL=public`) : amélioration facultative.
+- ⚠️ **Authentification, cloisonnement par propriétaire, déploiement infogéré** (ac67318, ADR-001).
+  - **Zone** : code du projet.
+  - **Ce qui casse** :
+    - le contrat passe en 2.0.0 ;
+    - chaque tâche porte un propriétaire ;
+    - toute l'API demande une session ou un jeton porteur ;
+    - les migrations sont tracées (`python -m app.migrate`) ;
+    - FastAPI passe de 0.115.5 à 0.163.2, à cause d'alertes sur Starlette ;
+    - les gates se connectent avec un login sans privilège.
+  - **Conduite** :
+    - avant : sauvegarde de la base, et décision du projet sur le propriétaire des données
+      existantes ;
+    - pendant : régénérer le client du front depuis le nouveau contrat, et jouer les migrations par
+      l'outil ;
+    - après : rejouer tous les gates ;
+    - retour arrière : la version précédente et la sauvegarde.
+  - La montée de FastAPI est un correctif de sécurité en soi. Un projet qui ne reprend pas
+    l'authentification la reporte quand même.

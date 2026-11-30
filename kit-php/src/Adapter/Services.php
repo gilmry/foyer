@@ -13,6 +13,7 @@ use TodoApp\Adapter\Account\RandomTokenGenerator;
 use TodoApp\Adapter\Todo\RealClock;
 use TodoApp\Adapter\Todo\RepositoryFactory;
 use TodoApp\Adapter\Todo\UuidGenerator;
+use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Database;
 use TodoApp\Domain\Account\AccessTokenRepository;
 use TodoApp\Domain\Account\AccountRepository;
@@ -76,6 +77,12 @@ final class Services
     public function tokenGenerator(): TokenGenerator
     {
         return new RandomTokenGenerator();
+    }
+
+    /** Empreinte des jetons, clé dérivée du secret de l'instance : sans secret, pas de jetons. */
+    public function tokenFingerprint(): TokenFingerprint
+    {
+        return new TokenFingerprint((string) ($this->config['secret'] ?? ''));
     }
 
     public function clock(): Clock

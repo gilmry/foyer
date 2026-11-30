@@ -4,6 +4,11 @@
 - **Déjà tranché par le superviseur** (2026-11-28) : la cible est **FAPI 2.0**, avec une
   **traçabilité compatible HDS et SecNumCloud**.
 - **Décisions de l'auteur de cet ADR, à valider** : points 1 à 5 ci-dessous.
+- **Amendement proposé le 2026-11-29, à valider** : alignement sur l'identité sans PKI de la
+  plateforme (Sluis, ADR-042) : aucune autorité de certification opérée, donc **pas de mTLS**.
+  Les jetons sont liés par **DPoP** pour tous les clients, navigateur comme machine ; un client
+  s'authentifie par `private_key_jwt` (clé née sur la machine, publique déclarée dans Keycloak).
+  Le point ouvert « DPoP ou mTLS » est tranché par cet alignement.
 - **Date** : 2026-11-28
 - **Périmètre** : `kit-actix` (identité, http, application, adaptateurs), harnais, compose Sluis
 - **S'articule avec** : ADR-002 (protection par personne) ; Sluis ADR-044 (paliers), où ce palier
@@ -25,12 +30,12 @@ auto-opéré hors de ce périmètre n'est pas éligible à ce palier.
 
 ### 2. Profil FAPI 2.0 Security Profile
 
-- **Jetons liés à l'expéditeur** : DPoP, ou mTLS pour les clients machines. Un jeton porteur volé
+- **Jetons liés à l'expéditeur** : DPoP, pour tous les clients (amendement du 2026-11-29). Un jeton porteur volé
   n'est plus rejouable.
 - **Délégation Keycloak** :
   - PAR obligatoire ;
   - PKCE S256 ;
-  - authentification du client par `private_key_jwt` ou mTLS, sans secret partagé ;
+  - authentification du client par `private_key_jwt`, sans secret partagé ;
   - flux implicite et ROPC interdits ;
   - `iss` vérifié dans la réponse d'autorisation (RFC 9207) ;
   - politiques de client Keycloak qui imposent tout cela.
@@ -94,6 +99,6 @@ rapport du banc FAPI, exercice de restauration, exercice de coupure d'accès. Il
 ## Points ouverts
 
 - Choix du prestataire qualifié, et vérification de sa qualification réelle et de son périmètre.
-- DPoP ou mTLS selon les clients (navigateur ou machine).
+- ~~DPoP ou mTLS selon les clients~~ : DPoP partout, tranché par l'alignement sur Sluis ADR-042 (amendement du 2026-11-29, à valider).
 - Durée de conservation du journal d'accès (à arbitrer avec le DPO).
 - Coût et calendrier du PASSI et d'EBIOS RM.

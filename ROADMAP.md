@@ -9,6 +9,27 @@ commit. Une case n'avance que **sur preuve** : un gate qui passe, ou une preuve 
 « Écrit » n'est pas « prouvé ». Chaque issue ouverte porte une étiquette `capacité:<slug>` et un
 jalon d'horizon ; une issue sans capacité est à rattacher ou à fermer.
 
+## Priorité du PO : la retouche UX et le cockpit d'abord
+
+Décision du 2026-11-29. Avant le reste de la roadmap, dans cet ordre :
+
+1. **La retouche UX dans kit-actix** (C11) : l'UI émerge du domaine, l'atelier du kit la retouche
+   dans le périmètre de l'îlot, gardé par trois verrous (voyant, fin de tour et commit refusés en
+   rouge) ; un changement de contrat ou de domaine est arbitré (#73, gate `atelier` #62), puis le
+   réseau sortant de l'agent borné (#74, prouvé le 2026-11-30 dans les trois kits).
+2. **La décision de méthode** : pas de vibe coding en amont ; la retouche UX vient à la fin, une
+   exploration entre par le rétrofit ; ADR, skill et decks alignés (#77).
+3. **Le même atelier dans kit-fastapi** (#75) et **kit-php** (#76), prouvés par leur gate
+   `atelier` le 2026-11-30.
+4. **L'UI Foyer v0** (C12) : piloter le pilote depuis la page de l'atelier, un projet, en local
+   (#78, ADR-005 de kit-actix).
+5. **Le cockpit v0** (C12) : un signal instancie le pilote, liste des instances (#79, ADR-007) ;
+   construit dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29, sur un poste ; puis le
+   portefeuille, qui lit l'en-tête machine du registre de chaque produit.
+
+Le reste suit ses horizons ci-dessous. Une exposition sur internet de l'atelier ou de l'UI attend
+toujours le second facteur (#46).
+
 ## Les horizons : des déclencheurs, pas des dates
 
 On ne promet pas de calendrier. Chaque horizon s'ouvre sur un **événement**, comme les paliers de
@@ -24,7 +45,6 @@ la plateforme (ADR-044 de Sluis) : on ne construit pas avant que le déclencheur
 ## Vue d'ensemble
 
 Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ absent · — sans objet.
-« actix » désigne l'état de la branche de la PR #55, en revue.
 
 | # | Capacité | Méthode | actix | fastapi | php | Sluis | Prochain pas |
 |---|---|---|---|---|---|---|---|
@@ -38,9 +58,9 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 | C8 | Exploiter | ✍️ | 🟡 | 🟡 | 🟡 | 🟡 | H1, H2 |
 | C9 | Cycle de vie des données | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
 | C10 | Conformité | ✅ | ✍️ | ⬜ | ⬜ | 🟡 | H1, H3 |
-| C11 | Prototyper | ✍️ | 🟡 | ⬜ | ⬜ | — | H1 |
-| C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | H0, H1 |
-| C13 | Agents et workflows | ⬜ | ⬜ | ⬜ | ⬜ | — | H1 |
+| C11 | Retoucher l'UX | ✍️ | 🟡 | 🟡 | 🟡 | — | **priorité** |
+| C12 | Piloter et cockpit | ✅ | ✍️ | — | — | — | **priorité**, H1 |
+| C13 | Agents et workflows | ✍️ | ⬜ | 🟡 | ⬜ | — | H1 |
 | C14 | Supports pédagogiques | ✅ | — | — | — | — | entretien |
 
 ## H0 en une liste : ce qui est ouvert maintenant
@@ -49,7 +69,7 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 
 - Fusions : l'ADR d'alignement k3d / K3s (Foyer #54, Sluis #116), puis la PR kit-actix #55 (ferme #32), puis cette roadmap.
 - ADR-002 à 007 du kit-actix : **acceptés**, palier régulé compris.
-- ADR-001 de kit-fastapi : **accepté** avec ses amendements. ADR-001 de kit-php : **accepté**, empreinte des jetons à aligner sur le HMAC de kit-fastapi (#68, H1).
+- ADR-001 de kit-fastapi : **accepté** avec ses amendements. ADR-001 de kit-php : **accepté**, puis amendé le 2026-11-29 : empreinte des jetons en HMAC avec clé d'instance, comme kit-fastapi (#68).
 - Côté Sluis : l'ADR-046 est confirmée ; les PR #106 (socle sécurité) et #115 (plateforme du palier 2) passent en revue.
 
 **Reste ouvert côté PO** : le renouvellement de l'ADR-007 de Sluis (dérogation des bacs à sable, fenêtre close le 2026-11-27), à approuver par la voie Tier 1. Aucun bail de bac à sable n'est accordé avant.
@@ -57,10 +77,9 @@ Légende : ✅ prouvé · 🟡 partiel · ✍️ écrit, pas prouvé · ⬜ abse
 **Travail d'agent.**
 
 - #57 : fait le 2026-11-29. Le pod était tué par manque de mémoire (OOMKilled à 128 Mi : 8 workers, 19 MiB par hachage Argon2) ; limite à 256 Mi, sonde de vie sur `/api/health`, gate `k8s` vert sans aucun redémarrage.
-- #41 : jouer chez l'hébergeur ce qui n'est prouvé qu'en répétition locale :
-  - les créations par l'API et `revenir.sh` ;
-  - la phase L de bout en bout sur un projet réel.
-- #9 et #25 : rejouer le plancher aligné dans la sandbox, et faire de `harness/ci.sh` une condition de sortie du rétrofit.
+- #41 : les créations par l'API et `revenir.sh` sont prouvées chez l'hébergeur le 2026-11-29. Reste
+  la phase L de bout en bout sur un projet réel.
+- #9 : rejouer le plancher aligné dans la sandbox. #25 : fait sur `dev` le 2026-11-30 (`pilote/gates/ci-complet.sh`, condition de sortie de la phase 3) ; reste le mode publication, facultatif.
 - `KITS.md` : la ligne d'authentification de kit-actix change à la fusion de #55.
 
 ## Les capacités
@@ -80,13 +99,16 @@ Cycle rouge / vert / bleu avec ses gardiens de tags (`skills/cycle-dev.md`), pla
 de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabarits CI
 (`tools/gates/`).
 
-- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. **Aucun ne produit de SBOM, de scan ni de lint**, alors que SBOM et scan conteneur sont au plancher.
+- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. Le **plancher** est complet depuis le 2026-11-30 (#56) : gate `plancher` dans les trois (secrets par Gitleaks, SBOM CycloneDX du back et du front par Trivy depuis les verrous, rattachés au commit ; SCA en rapport de jalon), et scan de l'image livrée dans le gate `k8s` de kit-actix (rouge sur critique ou haute corrigeable, exception datée pour une faille non atteignable de la base distroless). Le premier passage a trouvé, et fait corriger en versions de correctif : 12 CVE de Symfony (kit-php), vite, devalue et source-map-js (les trois îlots), rustls (kit-actix). La montée de Symfony a elle-même cassé sans bruit la limite des essais de connexion, vue par le gate `e2e-apiplatform` et corrigée dans `LoginLimiter`. Le lint suit le même jour, en rapport de jalon jamais bloquant (`harness/run-lint.sh` : clippy, ruff, PHPStan). Reste : le lint des îlots (ESLint, qui demande d'ajouter des paquets à chaque îlot), et jsonwebtoken 9 → 10 (montée majeure, à trier en gate review, #80). L'exception datée du scan d'image expire le 2026-12-30 (#81).
 - **Sluis** : il juge le dépôt cible par son contrat. Les gabarits portent ses noms de job (34.7a et 34.7b fusionnées).
 - **H0** :
   - #9 : rejouer le plancher aligné dans la sandbox ;
-  - #25 : faire de `harness/ci.sh` une condition de sortie du rétrofit.
+  - #25 : `harness/ci.sh` est la condition de sortie de la phase 3 du rétrofit, vérifiée par
+    `pilote/gates/ci-complet.sh` (présent, arrêt au premier rouge, aucun gate déclaré oublié) ;
+    les trois kits la passent. Sans CI hébergée, le vert local rattaché au commit suffit à
+    arbitrer une promotion. Reste, facultatif : publier ce vert comme statut de commit.
 - **H1** :
-  - #56 : SBOM, scan et lint dans les trois kits ;
+  - #56 : le lint des îlots (ESLint) ; plancher, scans et lint des back faits le 2026-11-30 ;
   - rejouer le témoin « un dépôt généré par `depot-cible-sluis` est jugé conforme ».
 
 ### C3 · Contrat API et îlots
@@ -105,7 +127,7 @@ OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skill
 - **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
 - **H0** :
   - #32 se ferme avec la fusion de #55 ;
-  - ADR-001 acceptés le 2026-11-29 ; l'alignement de l'empreinte de kit-php est #68.
+  - ADR-001 acceptés le 2026-11-29 ; kit-php aligné sur kit-fastapi le même jour (#68) : empreinte HMAC-SHA-256 des jetons, clé dérivée du secret de l'instance, exigé désormais par les deux adaptateurs.
 - **H1** (#46 et ses filles #47, #48) :
   - second facteur TOTP avec refus du rejeu ;
   - codes de récupération ;
@@ -136,9 +158,10 @@ Skill `deploiement-heberge-infogere`, rôle `deployeur-heberge`, phase L des par
 - **État** :
   - les trois kits sont déployés et prouvés chez l'hébergeur depuis le 2026-11-18 (PR #40) ;
   - la phase L et le redéploiement autonome sont écrits et livrés (#42, #43, #44, #45, fermées).
-- **H0** : #41, jouer chez l'hébergeur ce qui n'a été joué qu'en répétition locale :
-  - les créations par l'API ;
-  - `revenir.sh` ;
+- **Prouvé chez l'hébergeur le 2026-11-29** (kit-php, #41) : création du site par l'API, deux
+  passes, `revenir.sh` qui rend la version précédente, site supprimé ensuite. `deployer.sh` refuse
+  désormais un numéro de site (`ALWAYSDATA_SITE`) qui n'existe pas, avant toute création.
+- **H0** : #41, reste à jouer chez l'hébergeur :
   - les pannes provoquées ;
   - l'arrêt pour inactivité ;
   - la phase L de bout en bout sur un projet réel.
@@ -211,13 +234,69 @@ kit-actix).
 - **H1** : la première autoévaluation CyFun d'un produit en service.
 - **H3** : le palier régulé, s'il est déclenché par un client qui l'exige.
 
-### C11 · Prototyper
+### C11 · Retoucher l'UX
 
-`skills/prototypage-atelier.md`, `tools/atelier/` : un agent dans un terminal web, le hot reload
-du front et du back, l'hexagonale imposée dès le premier fichier.
+`skills/retouche-ux.md` (décision `skills/ADR-retouche-ux.md`, amendée le 2026-11-29) : une fois
+le domaine posé par BMAD, une **maquette cliquable** (phase M) montre l'îlot sur le contrat simulé,
+avant le back ; quand l'UI gêne l'utilisateur, l'atelier du kit la retouche (phase U) dans le
+périmètre de l'îlot ; un changement de
+contrat ou de domaine est arbitré et repart en conception. Pas de vibe coding en amont : une
+exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau` et `release`.
 
-- **État** : `atelier/compose.yml` existe dans kit-actix, sans gate.
-- **H1** : #62, un gate `atelier`.
+- **État** :
+  - kit-actix : l'atelier n'avait jamais démarré (front vers un dossier absent, lanceur absent,
+    aucune consigne chargée par l'agent). Réparé sur `dev` le 2026-11-29 : îlot servi par Vite en
+    rechargement à chaud, back sous `cargo watch`, voyant d'architecture (`verify.sh` à chaque
+    sauvegarde), bandeau « retouche UX », formats mobile, tablette et bureau, `atelier/lancer.sh` (#73).
+  - Gate `atelier` (`harness/e2e-atelier.sh`, #62) **vert le 2026-11-29** sur une copie jetable :
+    terminal à identifiants, socket Docker en lecture seule, `/api` par Vite, rechargement du front
+    et du back, voyant rouge sur une dépendance interdite puis vert.
+  - L'architecture est **gardée par trois verrous**, prouvés par le gate `atelier` : le voyant
+    rejoue `verify` et le nouveau gate `architecture` (sens des dépendances entre couches, un test
+    par cas d'usage, cliquet sur 11 écarts hérités de la couche HTTP) ; l'agent ne termine pas son
+    tour en rouge (hook `Stop`) ; rien ne se committe en rouge (hook `pre-commit`).
+  - Hors garantie, nommé : la qualité du modèle métier (un domaine pur mais mal découpé passe les
+    règles) ; l'équivalent du hook `Stop` pour OpenCode ; les écarts hérités de la couche HTTP, à
+    résorber (composition hors de `http/`).
+  - **Réseau sortant de l'agent borné** (#74), prouvé par le gate `atelier` des trois kits le
+    2026-11-30 : l'agent n'est que sur des réseaux internes ; sa seule sortie est un mandataire à
+    liste blanche (`atelier/sortant/` : fournisseur du modèle, connexion, registre npm, HTTPS
+    sur 443). Domaine hors liste et imitation par suffixe refusés (403), aucune route directe.
+    Non prouvé : le passage du harnais réel à travers le filtre, qui demande un vrai jeton ; à
+    jouer par un humain.
+  - Correctif du même jour : ttyd écrivait les identifiants du terminal dans son journal, visible
+    dans la vue « journaux » ; `-d 3` dans les trois ateliers et l'instance du cockpit, vérifié
+    par leurs gates.
+  - Non prouvé : l'agent lui-même (aucun jeton de modèle dans un gate).
+  - Méthode écrite le 2026-11-29 : skill `retouche-ux`, ADR, phase U, routage de la doléance
+    d'ergonomie dans `pilote/signaux.md` (#77). Reste : les decks pour les associés.
+  - Le **périmètre de la retouche est tenu**, prouvé par le gate `atelier` le 2026-11-29 :
+    `harness/perimetre.sh` compare le contrat, le domaine, l'application et les migrations à leur
+    empreinte d'entrée en session ; le voyant passe à « arbitrage », la fin de tour et le commit de
+    ces fichiers sont refusés depuis l'atelier (`FOYER_ATELIER=1`) ; modèle de demande de
+    changement de domaine dans `docs/demandes-domaine/`. Non prouvé par le gate : la lecture seule
+    de l'empreinte pour l'agent (déclarée dans la composition).
+  - La **maquette cliquable** (`bash atelier/lancer.sh --maquette`), prouvée par le gate
+    `maquette` le 2026-11-29 : ni base ni back, l'îlot par Vite sur l'API simulée depuis le contrat
+    (Prism, réponses tirées des exemples du contrat), 404 hors contrat, session fictive, voyant en
+    arbitrage si le contrat change. Sans état, par construction.
+  - **kit-fastapi** : atelier de retouche UX prouvé par son gate `atelier` le 2026-11-30 (#75) :
+    îlot par Vite, back sous `uvicorn --reload`, base à lui, inscription, connexion et tâche par le
+    relais de Vite ; voyant sur `verify` et un gate `architecture` en Python standard (sens des
+    couches, un test par cas d'usage, cliquet sur 12 écarts hérités : la composition dans
+    `app/http/`, `GetAccount` sans test) ; périmètre, sur le chemin réel du contrat (un schéma
+    changé sans contrat régénéré est rouge, le contrat régénéré est un arbitrage) ; hook `Stop`
+    prouvé dans le conteneur de l'agent, qui a le Python du kit ; hook `pre-commit`. Sans maquette
+    cliquable ni panneau du pilote (UI Foyer), à reprendre de kit-actix.
+  - **kit-php** : atelier de retouche UX prouvé par son gate `atelier` le 2026-11-30 (#76) : îlot
+    par Vite, back par le serveur intégré de PHP (même contrôleur frontal que chez l'hébergeur, API
+    Platform), dont le conteneur compilé de Symfony est vidé à chaque sauvegarde dans `src/`,
+    session conservée ; base MySQL à lui, login sans privilège ; voyant sur `verify` et un gate
+    `architecture` en PHP seul (cliquet sur 6 écarts hérités : la couche HTTP reçoit la racine de
+    composition) ; périmètre (le contrat, écrit à la main dans ce kit, touché = arbitrage) ; hooks
+    `Stop` (dans l'agent, qui a PHP) et `pre-commit`. Sans maquette cliquable ni panneau du pilote.
+- **Priorité** : les decks (#77) ; puis la maquette cliquable et le panneau du pilote dans
+  kit-fastapi et kit-php (#82).
 
 ### C12 · Piloter et cockpit
 
@@ -228,11 +307,43 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
 - **État** :
   - le pilote est prouvé sur des projets réels ;
   - l'arbitre de promotion reste **provisoire** (#7) ;
-  - l'UI Foyer et le cockpit sont proposés, pas construits.
-- **H0** : le PO tranche les ADR-005 à 007.
+  - **UI Foyer v0** dans l'atelier de kit-actix, prouvée par le gate `ui-foyer` le 2026-11-29 (#78) :
+    journal d'événements `.foyer/evenements.jsonl` à liste fermée, sans texte libre, écrit par les
+    hooks de Claude Code, les gates de la CI et l'agent ; validé par le service `garde` ; panneau du
+    pilote (registre, rôle, skills, gates, arbitrages) et boutons qui écrivent les commandes Foyer
+    dans le terminal, vérifiés dans Chromium ; cœur Foyer monté en lecture seule, commandes et
+    sous-agents du projet en pointeurs. Non prouvé : les champs des hooks sur un vrai tour de
+    Claude Code. Écart nommé avec l'ADR-005 : ni Traefik, ni back FastAPI, ni SSE dans la v0 ;
+  - **cockpit v0** dans `pilote/ui/cockpit/`, prouvé par ses gates le 2026-11-29 (#79), sur un poste :
+    un signal signé ou une sonde relevée instancie le pilote sous le persona et les skills de la
+    table de `pilote/signaux.md` (type et rang lus dans le cœur, jamais recopiés), rattaché à la
+    personne de garde ; une instance par produit, file rangée par la règle 4 ; liste des instances
+    et bascule d'un clic vérifiées dans Chromium ; un lanceur qui démarre et arrête des agents
+    déclarés d'avance, sans pouvoir en créer. Non prouvé : un vrai tour de modèle. Écarts nommés :
+    un seul membre, page sans authentification sur 127.0.0.1, ni coopérative, ni SSE, ni fin
+    automatique d'une instance. **Portefeuille** : le collecteur lit le bloc « En-tête machine » du
+    registre de chaque produit (`pilote/state.template.md`), en lecture seule et en valeurs de forme
+    fermée, et lève les alertes de l'ADR-007 (porte bloquée, version précédente absente, sonde,
+    budget d'erreur, échéances de correctif, d'export et de destruction, couverture des astreintes) ;
+    gates `cockpit-portefeuille` et `cockpit-couverture`. Sans source au registre : coût et capacité,
+    priorisation WSJF ;
+  - l'évolution des kits est **écrite** (`pilote/ADR-evolution-des-kits.md`, accepté le 2026-11-30) : origine au
+    registre, socle et journal des évolutions par kit. Le socle est **vérifié** depuis le 2026-11-30
+    (règle K1 du gate `verify` des trois kits, sur `socle.sha256`). La reprise est écrite le même
+    jour : phase K de la porte `release`, `pilote/kit-depuis.sh` qui mesure l'écart depuis
+    l'origine, signaux `correctif-kit` (E1bis) et `evolution-kit` (phase K), bloc « Reprises du
+    kit » au registre. Le portefeuille du cockpit compte ce que chaque produit n'a pas repris de
+    son kit, et lève l'alerte `correctif-kit` pour un correctif de sécurité non repris. Pas encore
+    rejouée sur un projet dérivé réel ; le cockpit alerte, il n'instancie pas encore de pilote sur
+    ce signal (#70, #83).
+- **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
+- **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
+  du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.
 - **H1** :
   - #7, relever les métriques de l'arbitre de promotion ;
-  - l'UI Foyer, derrière une authentification à second facteur (dépend de C4).
+  - #70 : rejouer la phase K sur un projet dérivé réel, et que le cockpit émette `correctif-kit` et
+    `evolution-kit` de lui-même pour chaque produit de son portefeuille ;
+  - l'UI Foyer exposée sur internet, derrière le second facteur (dépend de C4).
 - **H3** : le cockpit multi-instances et la coopérative ; la facturation et la gouvernance restent [à compléter].
 
 ### C13 · Agents et workflows
@@ -252,14 +363,26 @@ Décision du PO du 2026-11-29 : une **bibliothèque native par kit** :
   1. #64, l'ADR et le skill ;
   2. #65, kit-fastapi : serveur MCP des todos, agent LangGraph, gate `agents` ;
   3. #66, kit-actix et kit-php.
-- **Avant adoption** : vérifier les licences de LangChain et de `rig` dans leurs dépôts.
+- **Écrit le 2026-11-29** (#64) : `skills/agents-workflows.md` et `skills/ADR-agents-workflows.md`
+  (proposé). L'agent est un adaptateur d'entrée ; MCP est le contrat exposé, cloisonné par le jeton
+  de la personne ; le modèle est un port ; aucun geste irréversible n'est donné au modèle ; le gate
+  `agents` tourne sur modèle simulé ; le premier envoi de données réelles à un fournisseur est un
+  point d'arbitrage (`pilote/arbitrage.md`).
+- **Partiel dans kit-fastapi le 2026-11-29** (#65, `kit-fastapi/docs/adr/ADR-002-agents-mcp.md`, accepté le 2026-11-30) :
+  - serveur MCP (SDK officiel) ouvert par le jeton porteur de la personne, outils = cas d'usage ;
+  - workflow LangGraph borné, au-dessus de ce serveur ;
+  - gate `agents` sur modèle simulé, conteneur sans réseau : dix scénarios verts, dont le cloisonnement entre deux personnes et le texte piégé ;
+  - verrou de dépendances séparé : rien de neuf ne part chez l'hébergeur ;
+  - licences relevées : MIT pour `mcp`, LangGraph et `langchain-core`, transitives permissives.
+- **Reste pour kit-fastapi** : transport HTTP « streamable » derrière l'authentification de l'API, adaptateur d'un fournisseur réel (après arbitrage), interface de confirmation d'une proposition.
+- **Avant adoption dans kit-actix** : vérifier la licence de `rig` dans son dépôt (#66).
 
 ### C14 · Supports pédagogiques
 
-29 decks sourcés dans `decks/`, rendus sans CDN (`scripts/gen_decks.py`). Les vidéos, podcasts et
+30 decks sourcés dans `decks/`, rendus sans CDN (`scripts/gen_decks.py`). Les vidéos, podcasts et
 infographies sont archivés dans `archives/`.
 
-- **Suite** : un deck par capacité nouvelle, toujours tiré d'une source du dépôt. Le prochain sera le deck des agents (#64).
+- **Suite** : un deck par capacité nouvelle, toujours tiré d'une source du dépôt. Le deck des agents est le 29 (#64).
 
 ---
 

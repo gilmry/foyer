@@ -9,12 +9,14 @@ use TodoApp\Domain\Account\AccessTokenRepository;
 /** Cas d'usage : révoquer un jeton porteur (le supprimer). */
 final class RevokeAccessToken
 {
-    public function __construct(private readonly AccessTokenRepository $tokens)
-    {
+    public function __construct(
+        private readonly AccessTokenRepository $tokens,
+        private readonly TokenFingerprint $fingerprint,
+    ) {
     }
 
     public function execute(string $token): void
     {
-        $this->tokens->remove(IssueAccessToken::fingerprint($token));
+        $this->tokens->remove($this->fingerprint->of($token));
     }
 }

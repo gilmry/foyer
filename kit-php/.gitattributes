@@ -1,0 +1,7 @@
+# Le socle du kit (socle.txt) est vérifié par empreinte (règle K1 du gate verify) : ses fichiers
+# gardent des fins de ligne LF sur tous les postes, Windows compris (core.autocrlf).
+*.sh   text eol=lf
+*.py   text eol=lf
+*.php  text eol=lf
+*.txt  text eol=lf
+*.sha256 text eol=lf

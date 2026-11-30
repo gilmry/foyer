@@ -94,7 +94,7 @@ final class Application
             return;
         }
         if ($p === '/api/tokens/current' && $m === 'DELETE') {
-            (new RevokeAccessToken($this->services->tokens()))->execute((string) $r->bearerToken());
+            (new RevokeAccessToken($this->services->tokens(), $this->services->tokenFingerprint()))->execute((string) $r->bearerToken());
             Response::noContent();
 
             return;
@@ -145,7 +145,7 @@ final class Application
         if ($token === null) {
             return new FixedCurrentUser(null);
         }
-        $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock());
+        $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock(), $this->services->tokenFingerprint());
 
         return new FixedCurrentUser($resolve->execute($token));
     }

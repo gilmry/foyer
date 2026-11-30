@@ -1,0 +1,196 @@
+# Journal des évolutions — kit-actix
+
+Ce journal dit ce qu'un projet dérivé de ce kit doit faire de chaque changement. La décision est
+dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md).
+
+- **Catégories** : 🔒 **correctif de sécurité** (à reporter, par `skills/correctif-securite.md`) ·
+  ➕ **amélioration facultative** · ⚠️ **changement cassant** (avec sa conduite).
+- **Zone** : *socle* (fichier de [`socle.txt`](socle.txt), remplacé en bloc) ou *code du projet*
+  (proposition, que le projet adopte, adapte ou refuse).
+- Une PR qui change le kit ajoute ici son entrée si le changement compte pour un projet dérivé.
+- Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
+  ancienne.
+
+## Sur `dev`, pas encore sur `main`
+
+Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
+
+- ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
+  bloquant ; clippy (image `todo-kit-rust-lint:local` (`docker/lint.Dockerfile`), JSON de cargo) ; rapport dans `harness/rapports/lint/`, à trier en gate review
+  (9 constat(s) au premier passage, le 2026-11-30).
+  - **Zone** : code du projet.
+  - **À faire** : facultatif ; reprendre le script, puis trier le rapport au seuil CyFun visé.
+- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
+  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
+  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
+  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
+  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
+  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
+  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
+    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
+- 🔒 **rustls 0.23.46** (2026-11-30) : 2 failles moyennes et 3 basses, corrigées dans la même
+  branche (`cargo update -p rustls`). jsonwebtoken 9 → 10 (une faille moyenne) est une montée
+  majeure : rapport de jalon, à trier en gate review, pas une livraison de routine.
+  - **Zone** : code du projet (`Cargo.lock`).
+- 🔒 **Image livrée scannée** (#56) : le gate `k8s` scanne `kit-actix:k8s` par Trivy avant de la
+  charger dans le cluster ; rouge sur une faille critique ou haute qui a un correctif. Exception
+  datée dans `deploiement/k8s/trivyignore.yaml` : CVE-2026-84782 (libssl3 de la base distroless,
+  non atteignable, TLS par rustls ; Debian corrigé, distroless pas encore), jusqu'au 2026-12-30.
+  - **Zone** : code du projet (`harness/e2e-k8s.sh`, `deploiement/k8s/trivyignore.yaml`).
+  - **À faire** : reprendre le scan ; à l'expiration de l'exception, monter l'épingle
+    `RUNTIME_IMAGE` de `versions.env` sur la base corrigée.
+- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
+  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
+  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
+  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
+    les gates `contrat` et `visuel`.
+
+- ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
+  des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
+  empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe
+  les fins de ligne en LF.
+  - **Zone** : socle (`harness/socle.sh`, `socle.txt`, `socle.sha256`) et code du projet (la règle
+    dans `verify`, `.gitattributes`).
+  - **À faire** : reprendre ces fichiers et la règle ; puis, pour chaque fichier du socle que le
+    projet a modifié, choisir : le rendre au kit, ou le sortir du socle par ADR du projet.
+
+- 🔒 **Atelier : identifiants du terminal absents des journaux.** ttyd écrivait, au niveau
+  « notice », l'identifiant et le mot de passe du terminal (en base64) dans son journal, que la vue
+  « journaux » de l'atelier montre.
+  - **Zone** : code du projet (`atelier/images/agent.Dockerfile`, `harness/e2e-atelier.sh`).
+  - **À faire** : si l'atelier a été copié, ajouter `-d 3` à la commande `ttyd` de l'image de
+    l'agent, reconstruire l'image, et changer le mot de passe du terminal s'il a pu être vu.
+- 🔒 **Atelier : réseau sortant de l'agent borné** (#74). L'agent n'est plus que sur des réseaux
+  internes ; sa seule sortie est le service `sortant` (tinyproxy, Alpine épinglée), qui n'admet que
+  les domaines de `atelier/sortant/liste-blanche.txt`, en HTTPS sur 443. Le gate `atelier` le prouve
+  depuis le conteneur de l'agent : domaine permis, domaine hors liste refusé (403), imitation par
+  suffixe refusée, aucune route sans le mandataire.
+  - **Zone** : code du projet (`atelier/sortant/`, `atelier/compose.yml`, `harness/e2e-atelier.sh`).
+  - **Pourquoi** : le jeton du modèle est dans la mémoire de l'agent ; une injection de prompt
+    pouvait l'envoyer n'importe où.
+  - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
+    domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
+    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
+
+- ➕ **Palier régulé : DPoP pour tous les clients, sans mTLS** (amendement proposé de l'ADR-003, à
+  valider). Aligné sur l'identité sans PKI de Sluis (ADR-042) : jetons liés par DPoP, client
+  authentifié par `private_key_jwt`. *Code du projet* : rien à reporter tant que le palier régulé
+  n'est pas engagé ; un projet qui l'engage suit l'ADR amendé.
+- 🔒 **`verify.sh` laissait passer des violations** (G1 secret en dur, G2, G3 compte posé par
+  migration, H1 pureté des couches). Sous `pipefail`, `… | grep -q` faisait conclure à l'absence
+  selon le minutage. *Code du projet* : `harness/verify.sh`. Conduite : reprendre le fichier, ou
+  remplacer chaque `| grep -q…` par `| grep … >/dev/null`, puis rejouer le gate.
+
+- ➕ **L'atelier démarre enfin, et il objective l'architecture** (#73, gate `atelier` #62). Il
+  n'avait jamais tourné : le front visait `frontend-site/` (absent) avec `astro dev`, le lanceur
+  était cité sans exister, `node_modules` appartenait à root, l'agent ne chargeait aucune consigne.
+  - *Code du projet* : `atelier/` (composition, `lancer.sh`, `garde.sh`, image du front, page de
+    pilotage), `frontend-todos/index.html` et `vite.atelier.config.mjs` (le build de production ne
+    change pas), `CLAUDE.md` (pointeur vers `AGENTS.md`), section « Dans l'atelier » d'`AGENTS.md`,
+    `harness/e2e-atelier.sh`.
+  - Conduite : un projet dérivé qui utilise son atelier reprend ces fichiers ; sinon, rien à faire.
+- ➕ **Gate `architecture` et deux verrous** (#73). `harness/architecture.sh` vérifie le sens des
+  dépendances entre couches et un test par cas d'usage, avec un cliquet sur les écarts hérités
+  (`harness/architecture-ecarts.txt`) ; hook `Stop` de Claude Code (`.claude/settings.json`,
+  `harness/hooks/fin-de-tour.sh`) et hook `pre-commit` (`harness/hooks/`).
+  - *Code du projet*. Conduite : copier ces fichiers, lancer `bash harness/architecture.sh` ; un
+    projet qui a fait évoluer ses couches liste ses écarts actuels dans
+    `harness/architecture-ecarts.txt`, puis les résorbe, sans en ajouter.
+- ➕ **UI Foyer v0 : piloter le pilote depuis la page de l'atelier** (#78, gate `ui-foyer`). Journal
+  d'événements `.foyer/evenements.jsonl` (`harness/evenement.sh`, liste fermée, sans texte libre),
+  écrit par les hooks de Claude Code (`harness/hooks/journal-claude.sh`), par les gates de
+  `harness/ci.sh` et par l'agent ; validé par le service `garde` (`atelier/pilote-etat.mjs`) en
+  `atelier/etat/pilote.json` ; panneau du pilote et boutons de commande dans la page. Le dépôt
+  Foyer est monté en lecture seule sur `/foyer` (`FOYER_DEPOT`, trouvé par `lancer.sh`) ; commandes
+  `/foyer-*` et sous-agents `foyer-*` du projet en fins pointeurs. `AGENT_HARNAIS=shell` pour un
+  terminal sans modèle.
+  - *Code du projet* : `.claude/`, `harness/evenement.sh`, `harness/hooks/journal-claude.sh`,
+    `harness/ci.sh`, `harness/e2e-ui-foyer.sh`, `harness/visual/ui-foyer.mjs`, `atelier/`,
+    `.gitignore`. Conduite : reprendre ces fichiers avec l'atelier ; garder le dépôt Foyer à côté
+    du projet (`../foyer`) ou le désigner par `FOYER_DEPOT`.
+- ➕ **La maquette cliquable : front seul, sur le contrat simulé** (`bash atelier/lancer.sh
+  --maquette`, gate `maquette`). Profils compose `complet` (base et back réels) et `maquette`
+  (service `simulation`, Prism 5.15.10 épinglé, qui sert le contrat et ses exemples). Le relais de
+  Vite tient une session fictive en maquette. Le contrat gagne des exemples fictifs (`example` sur
+  `AuthConfig`, `AccountView`, `TodoView`, `TodoList`) ; le client généré ne change pas.
+  - *Code du projet* : `atelier/` (composition, lanceur, garde, page), `frontend-todos/vite.atelier.config.mjs`,
+    `openapi/`, `harness/e2e-maquette.sh`, `harness/ci.sh`. Conduite : reprendre ces fichiers avec
+    l'atelier, et écrire les exemples de son propre contrat en conception (données fictives).
+- ➕ **Le périmètre de la retouche UX est tenu** (#73, décision du PO : `skills/ADR-retouche-ux.md`
+  de Foyer). L'atelier retouche l'îlot ; toucher le contrat, le domaine, l'application ou les
+  migrations est un arbitrage. `harness/perimetre.sh` compare ces zones à leur empreinte d'entrée
+  en session ; le voyant passe à « arbitrage », et dans l'atelier (`FOYER_ATELIER=1`) le hook `Stop`
+  refuse la fin de tour et le hook `pre-commit` refuse le commit. Modèle de demande :
+  `docs/demandes-domaine/MODELE.md`. Bandeau de la page : « Retouche UX ».
+  - *Code du projet* : `harness/perimetre.sh`, `harness/hooks/`, `atelier/` (garde, composition,
+    lanceur, page), `docs/demandes-domaine/`. Conduite : reprendre ces fichiers avec l'atelier ;
+    hors atelier, rien ne change (le périmètre ne s'applique pas).
+- ➕ **`KIT_K8S=0` saute le gate `k8s` dans `harness/ci.sh`** (*socle* : non ; *code du projet* :
+  `harness/ci.sh`, `AGENTS.md`). Sur un poste sans k3d, la CI s'achève alors en « k8s non joué »,
+  jamais en vert complet. Défaut inchangé : le gate est joué. Un projet qui vise Sluis le garde.
+
+- 🔒 **Sonde de vie du gate `k8s` sur `/api/health`, mémoire portée à 256 Mi** (#57).
+  - **Zone** : code du projet (`deploiement/k8s/`, `harness/e2e-k8s.sh`).
+  - **Pourquoi** : à 128 Mi, le pod était tué pendant l'effacement (hachage Argon2id sur 8 workers).
+    Un pod qui redémarre en boucle est une indisponibilité.
+  - **À faire** : reporter la limite et la sonde dans tout projet qui déploie sur k3s.
+- 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale
+    (`harness/repeter-deploiement.sh`) gagne aussi son scénario : code du projet.
+  - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
+    l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
+  - **À faire** : remplacer les fichiers du socle. Aucune migration.
+
+## 2026-11-29
+
+- ⚠️ **Comptes, protection par personne, gates de secrets, k3s par zone, atelier** (135e723,
+  ADR-002 à 007).
+  - **Zone** : code du projet.
+  - **Ce qui casse** : les migrations 0002 à 0004 ajoutent les comptes et le propriétaire de chaque
+    tâche, et élargissent les colonnes protégées. Le titre et le courriel deviennent chiffrés par
+    personne, et toute l'API demande une authentification.
+  - **Conduite** :
+    - avant : sauvegarde de la base, et décision du projet sur le propriétaire des données
+      existantes ;
+    - pendant : jouer les migrations par l'outil `migrate`, jamais à la main ;
+    - après : rejouer les gates `integration`, `e2e` et effacement ;
+    - retour arrière : par les migrations `.down.sql` et la sauvegarde.
+  - Un projet sans comptes peut ne reprendre que les gates de secrets et le déploiement k3s.
+
+## 2026-11-18
+
+- ➕ **Création de la base et du site par l'API de l'hébergeur, retour arrière par `revenir.sh`**
+  (aaaeada, #44).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `revenir.sh`, `faux-hebergeur.py`) et code du
+    projet (`deployer.sh`).
+  - **À faire** : remplacer le socle, puis reporter dans `deployer.sh` l'appel aux gestes communs.
+- ➕ **Smoke public allégé et espacé** (073a64d) : profil `E2E_PROFIL=public` du smoke. Code du
+  projet.
+- ⚠️ **Déploiement sur hébergement infogéré, migrations tracées, login sans privilège** (55673b6).
+  - **Zone** : code du projet.
+  - **Ce qui casse** :
+    - les migrations sont désormais embarquées et tracées (`sqlx::migrate!`), et aucun harnais
+      n'exécute plus de SQL à la main ;
+    - le serveur refuse de démarrer sans `DATABASE_URL` ;
+    - le gate `integration` échoue si le login est superutilisateur, `BYPASSRLS` ou `CREATEROLE`.
+  - **Conduite** :
+    - avant : créer un login sans privilège, et jouer `migrate up` sur une copie de la base
+      existante, pour vérifier que les migrations déjà appliquées à la main passent ;
+    - après : rejouer `integration` ;
+    - retour arrière : l'ancienne version du binaire, sans migration.
+
+## 2026-11-16
+
+- 🔒 **Ports du harnais sur `127.0.0.1`, serveur visuel arrêté** (7411cdd, #28).
+  - **Zone** : code du projet (harnais).
+  - **Pourquoi** : PostgreSQL et OpenBao en mode dev étaient publiés sur toutes les interfaces, avec
+    le mot de passe de test et le jeton racine.
+  - **À faire** : reporter dans tout projet qui joue le harnais sur une machine en réseau.
+
+## 2026-11-14
+
+- ➕ **Port `Chiffreur` et quatre variantes de mesure** (ca81ac2, #28). Module désactivé par défaut.
+  Code du projet.
+- ➕ **Ordre déterministe du gate visuel, port de PostgreSQL réglable** (83dee57, #28). Code du
+  projet.

@@ -33,24 +33,32 @@ La règle de [`../skills/enforcement.md`](../skills/enforcement.md) §Le contenu
 
 ## Règle 2 — La table de routage (liste fermée)
 
-| Signal | Source déclarée | Porte · phase | Persona | Skill(s) | Rôle exécutable |
-|---|---|---|---|---|---|
-| Une idée, un besoin sans produit | le PO | `nouveau` · A | analyste, puis PM, architecte (`../bmad/personas/`) | [`bmad`](../bmad/BMAD-Conception.md), [`bootstrap-nouveau-projet`](../skills/bootstrap-nouveau-projet.md) | `conception-bmad` |
-| Un legacy à faire converger | le PO | `rétrofit` · 0 | lead developer | [`migration-projet-existant`](../skills/migration-projet-existant.md) | `diagnostic` |
-| Un gros incrément à cadrer | le PO, ou la sortie d'exploitation | `release` · A | PM, architecte | [`bmad`](../bmad/BMAD-Conception.md) | `conception-bmad` |
-| Tous les gates bloquants verts | le gate-runner | phase L | platform engineer | [`deploiement-heberge-infogere`](../skills/deploiement-heberge-infogere.md) ou [`deploiement-progressif`](../skills/deploiement-progressif.md) | `deployeur-heberge` |
-| Alerte : état observé ≠ état déclaré | la file d'alertes | `exploitation` · E1 | [platform engineer](../personas/platform-engineer.md) | [`convergence-iac`](../skills/convergence-iac.md), [`fiabilite-sre`](../skills/fiabilite-sre.md) | `deployeur-heberge` (cas infogéré) |
-| Sonde de santé publique rouge | la sonde | `exploitation` · E1 | platform engineer | [`fiabilite-sre`](../skills/fiabilite-sre.md) | `deployeur-heberge` (cas infogéré) |
-| Avis de sécurité, PR du bot de montée de version, signalement coordonné | le flux d'avis, le bot, l'adresse de divulgation | `exploitation` · E1bis | [mainteneur sécurité](../personas/mainteneur-securite.md) | [`correctif-securite`](../skills/correctif-securite.md) | aucun : persona |
-| Version validée à mettre en service sans coupure | la porte `release`, ou E1bis | `exploitation` · E1ter | platform engineer | [`deploiement-progressif`](../skills/deploiement-progressif.md) | `deployeur-heberge` (cas infogéré), sinon persona |
-| Doléance, issue d'utilisateur | le dépôt d'issues | `exploitation` · E2 | [support engineer](../personas/support-engineer.md) | [`support-trois-lignes`](../skills/support-trois-lignes.md), [`adoption`](../skills/adoption.md) | aucun : persona |
-| Gate review | le calendrier du registre | `exploitation` · E3 | [CSI engineer](../personas/csi-engineer.md), [estimateur](../personas/estimateur-capacite-cout.md) | [`abaque-cout-capacite`](../skills/abaque-cout-capacite.md), [`conformite`](../skills/conformite.md) | aucun : persona |
-| Une personne demande ses données (accès, portabilité) | l'adresse de contact des droits | `export` · X0 | [DPO](../personas/dpo.md) | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
-| Un client demande la réversibilité | le contrat, par le PO | `export` · X0 | [juriste contrats](../personas/juriste-contrats.md), DPO | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
-| Une personne demande l'effacement | l'adresse de contact des droits | `export` · X0, puis effacement | DPO | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
-| Le PO décide la fin du produit | **le PO seul** | `decommissionnement` · D0 | DPO, juriste contrats, platform engineer | [`decommissionnement`](../skills/decommissionnement.md) | aucun : persona |
-| Un gate rouge | le gate-runner | la porte active, même phase | celui de la phase | celui de la phase | `gate-runner` |
-| Un point irréversible atteint | le parcours | la porte active | celui de la phase | [`arbitrage-hybride`](../skills/arbitrage-hybride.md) | `/foyer-bascule` |
+| Signal | Type · rang | Source déclarée | Porte · phase | Persona | Skill(s) | Rôle exécutable |
+|---|---|---|---|---|---|---|
+| Une idée, un besoin sans produit | `idee` · — | le PO | `nouveau` · A | analyste, puis PM, architecte (`../bmad/personas/`) | [`bmad`](../bmad/BMAD-Conception.md), [`bootstrap-nouveau-projet`](../skills/bootstrap-nouveau-projet.md) | `conception-bmad` |
+| Un legacy à faire converger | `legacy` · — | le PO | `rétrofit` · 0 | lead developer | [`migration-projet-existant`](../skills/migration-projet-existant.md) | `diagnostic` |
+| Un gros incrément à cadrer | `gros-increment` · — | le PO, ou la sortie d'exploitation | `release` · A | PM, architecte | [`bmad`](../bmad/BMAD-Conception.md) | `conception-bmad` |
+| Tous les gates bloquants verts | `gates-verts` · 6 | le gate-runner | phase L | [platform engineer](../personas/platform-engineer.md) | [`deploiement-heberge-infogere`](../skills/deploiement-heberge-infogere.md) ou [`deploiement-progressif`](../skills/deploiement-progressif.md) | `deployeur-heberge` |
+| Alerte : état observé ≠ état déclaré | `alerte-convergence` · 3 | la file d'alertes | `exploitation` · E1 | [platform engineer](../personas/platform-engineer.md) | [`convergence-iac`](../skills/convergence-iac.md), [`fiabilite-sre`](../skills/fiabilite-sre.md) | `deployeur-heberge` (cas infogéré) |
+| Sonde de santé publique rouge | `sonde-rouge` · 3 | la sonde | `exploitation` · E1 | [platform engineer](../personas/platform-engineer.md) | [`fiabilite-sre`](../skills/fiabilite-sre.md) | `deployeur-heberge` (cas infogéré) |
+| Avis de sécurité, PR du bot de montée de version, signalement coordonné | `avis-securite` · 5 | le flux d'avis, le bot, l'adresse de divulgation | `exploitation` · E1bis | [mainteneur sécurité](../personas/mainteneur-securite.md) | [`correctif-securite`](../skills/correctif-securite.md) | aucun : persona |
+| Correctif de sécurité du kit d'origine : entrée 🔒 de son journal, postérieure à l'origine du projet | `correctif-kit` · 5 | le journal des évolutions du kit (`kit-depuis.sh`) | `exploitation` · E1bis | [mainteneur sécurité](../personas/mainteneur-securite.md) | [`correctif-securite`](../skills/correctif-securite.md) | aucun : persona |
+| Évolution du kit d'origine : entrées ➕ ou ⚠️, fichiers du socle changés depuis l'origine | `evolution-kit` · 7 | le journal des évolutions du kit (`kit-depuis.sh`) | `release` · K | [lead developer](../personas/lead-developer.md) | [`cycle-dev`](../skills/cycle-dev.md) | `gate-runner` |
+| Version validée à mettre en service sans coupure | `version-validee` · 6 | la porte `release`, ou E1bis | `exploitation` · E1ter | [platform engineer](../personas/platform-engineer.md) | [`deploiement-progressif`](../skills/deploiement-progressif.md) | `deployeur-heberge` (cas infogéré), sinon persona |
+| Doléance d'ergonomie : l'écran gêne (« je n'y arrive pas »), pas le comportement (« c'est faux ») | `doleance-ergonomie` · 7 | le testeur exploratoire, le support (qualification en E2), la revue d'un utilisateur en fin de cycle-dev | `release` · U | [chercheur UX](../personas/chercheur-ux.md) | [`retouche-ux`](../skills/retouche-ux.md) | `frontend-ilots` |
+| Doléance, issue d'utilisateur | `doleance` · 7 | le dépôt d'issues | `exploitation` · E2 | [support engineer](../personas/support-engineer.md) | [`support-trois-lignes`](../skills/support-trois-lignes.md), [`adoption`](../skills/adoption.md) | aucun : persona |
+| Gate review | `gate-review` · 7 | le calendrier du registre | `exploitation` · E3 | [CSI engineer](../personas/csi-engineer.md), [estimateur](../personas/estimateur-capacite-cout.md) | [`abaque-cout-capacite`](../skills/abaque-cout-capacite.md), [`conformite`](../skills/conformite.md) | aucun : persona |
+| Une personne demande ses données (accès, portabilité) | `demande-donnees` · 4 | l'adresse de contact des droits | `export` · X0 | [DPO](../personas/dpo.md) | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
+| Un client demande la réversibilité | `reversibilite` · — | le contrat, par le PO | `export` · X0 | [juriste contrats](../personas/juriste-contrats.md), DPO | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
+| Une personne demande l'effacement | `demande-effacement` · 4 | l'adresse de contact des droits | `export` · X0, puis effacement | [DPO](../personas/dpo.md) | [`export-donnees`](../skills/export-donnees.md) | aucun : persona |
+| Le PO décide la fin du produit | `fin-produit` · — | **le PO seul** | `decommissionnement` · D0 | DPO, juriste contrats, platform engineer | [`decommissionnement`](../skills/decommissionnement.md) | aucun : persona |
+| Un gate rouge | `gate-rouge` · 6 | le gate-runner | la porte active, même phase | celui de la phase | celui de la phase | `gate-runner` |
+| Un point irréversible atteint | `point-irreversible` · — | le parcours | la porte active | celui de la phase | [`arbitrage-hybride`](../skills/arbitrage-hybride.md) | `/foyer-bascule` |
+
+**Le type et le rang** (deuxième colonne) sont ce que lit le cockpit (règle 5) : le type est
+l'identifiant stable du signal, celui qu'une source déclare émettre ; le rang est sa place dans
+l'ordre de passage (règle 4). Un rang « — » marque une ligne que **seul un humain ouvre** (le PO,
+ou le parcours lui-même pour un point irréversible) : le cockpit ne l'instancie jamais.
 
 **Aucun signal n'ouvre la porte `decommissionnement`.** Seule la décision écrite du PO l'ouvre (D0).
 Une alerte, un coût qui dérape ou une demande de client ne la déclenche pas : le pilote peut
@@ -127,6 +135,9 @@ du harnais :
    instance travaille sur sa branche.
 7. **Fin** : l'instance s'arrête quand la phase rend (sortie atteinte, ou arbitrage posé) ; son
    journal reste lisible.
+
+La v0 sur un poste est dans [`ui/cockpit/`](ui/cockpit/README.md) ; ses gates prouvent les points 1 à 6.
+Le point 7 (arrêt quand la phase rend) n'y est pas encore : l'instance s'arrête par le bouton.
 
 Le cockpit tourne sur un **poste de travail** (WSL, par exemple) ou sur un **VPS**. Le contrat est
 le même dans les deux cas ; seul change le mode de réception : sur un poste sans port ouvert, le

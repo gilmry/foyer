@@ -1,0 +1,13 @@
+# Exceptions du scan d'image (plancher « vulnérabilités conteneur », harness/e2e-k8s.sh).
+# Une exception = un tri du plan de gestion des vulnérabilités, jamais un silence : identifiant,
+# raison vérifiable, et date d'expiration dans le délai du plan (Haute : 30 jours). À l'expiration,
+# Trivy la réapplique et le gate repasse au rouge. L'étendre au-delà du délai est un point
+# d'arbitrage (« Risque accepté au-delà du délai du plan », pilote/arbitrage.md).
+vulnerabilities:
+  - id: CVE-2026-84782
+    statement: >-
+      libssl3 de la base distroless cc-debian12. Non atteignable : les binaires du kit ne lient pas
+      OpenSSL (Cargo.lock sans openssl ni native-tls ; TLS par rustls), et le défaut touche DTLS.
+      Debian a publié 3.0.22, distroless pas encore (épingle de versions.env = dernière publiée le
+      2026-11-30). Retirer cette entrée et monter l'épingle dès que la base corrigée est publiée.
+    expired_at: 2026-12-30

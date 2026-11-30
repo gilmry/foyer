@@ -14,4 +14,5 @@ USER node
 WORKDIR /workspace
 
 # -W autorise la saisie ; -c impose un identifiant (en plus du reverse proxy si exposé).
-CMD ["sh", "-c", "ttyd -W -p 7681 -c ${TTYD_USER}:${TTYD_PASS} bash"]
+# -d 3 : au niveau « notice », ttyd écrirait identifiant et mot de passe (base64) dans son journal.
+CMD ["sh", "-c", "ttyd -d 3 -W -p 7681 -c ${TTYD_USER}:${TTYD_PASS} bash"]

@@ -11,6 +11,7 @@ docker run --rm -v "$ROOT":/kit -w /kit -e PIP_ROOT_USER_ACTION=ignore -e PIP_DI
     pip install -q pip-tools==7.7.0
     pip-compile -q --generate-hashes --strip-extras --no-header --output-file requirements.lock requirements.txt
     pip-compile -q --generate-hashes --strip-extras --no-header --output-file requirements-dev.lock requirements-dev.txt
-    chown "$(stat -c %u:%g requirements.txt)" requirements.lock requirements-dev.lock
+    pip-compile -q --generate-hashes --strip-extras --no-header --output-file requirements-agents.lock requirements-agents.txt
+    chown "$(stat -c %u:%g requirements.txt)" requirements.lock requirements-dev.lock requirements-agents.lock
   '
-echo "✓ verrous régénérés : requirements.lock, requirements-dev.lock"
+echo "✓ verrous régénérés : requirements.lock, requirements-dev.lock, requirements-agents.lock"

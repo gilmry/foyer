@@ -5,9 +5,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 run() { echo ""; echo "▶ $*"; "$@"; }
 
-run bash "$ROOT/harness/run-verify.sh"      # plancher + structurel + contrat OpenAPI==app (G1/G2/H1/C1/D1)
+run bash "$ROOT/harness/run-verify.sh"      # structurel + contrat OpenAPI==app (G1/G2/H1/C1/D1/K1)
+run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
+run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
+run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, cliquet des écarts hérités
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)
+run bash "$ROOT/harness/run-agents.sh"      # MCP + LangGraph sur modèle simulé, sans réseau
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — CQRS **et** ORM
 run bash "$ROOT/harness/e2e-smoke.sh"                    # adaptateur HTTP FastAPI (défaut)
 run env TODO_HTTP=starlette bash "$ROOT/harness/e2e-smoke.sh"  # adaptateur HTTP Starlette (même contrat)

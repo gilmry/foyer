@@ -55,13 +55,13 @@ Chaque issue ouverte porte une étiquette `capacité:` et un jalon d'horizon.
 **Décisions du PO, tranchées le 2026-11-29**
 
 - Fusions : ADR k3d / K3s (Foyer #54, Sluis #116), kit-actix #55, la roadmap.
-- ADR-002 à 007 de kit-actix et ADR-001 de fastapi et php : acceptés ; alignement de l'empreinte de php (#68).
+- ADR-002 à 007 de kit-actix et ADR-001 de fastapi et php : acceptés ; l'empreinte des jetons de php est alignée sur le HMAC de fastapi (#68).
 - Sluis : PR #106 et #115 en revue ; le renouvellement de l'ADR-007 attend l'approbation Tier 1.
 
 **Travail d'agent**
 
 - #57 : fait. Le pod manquait de mémoire (256 Mi) ; sonde de vie sur `/api/health`.
-- #41 : jouer chez l'hébergeur les créations par l'API et `revenir.sh`.
+- #41 : les créations par l'API et `revenir.sh` sont prouvées chez l'hébergeur ; reste la phase L sur un projet réel.
 - #9 et #25 : le plancher rejoué, et `ci.sh` comme condition de sortie.
 
 ---

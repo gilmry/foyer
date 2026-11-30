@@ -1,11 +1,11 @@
 # ADR-001 — Authentification et cloisonnement par propriétaire
 
-- **Statut** : **accepté par le superviseur le 2026-11-29** ; l'empreinte des jetons s'alignera sur le HMAC avec clé d'instance de kit-fastapi (foyer#68)
+- **Statut** : **accepté par le superviseur le 2026-11-29**, amendé le même jour : l'empreinte des jetons est un HMAC avec clé d'instance, comme dans kit-fastapi (foyer#68)
 - **Déjà tranché par le superviseur** (2026-11-17 et 2026-11-18, issues #31, #34, #35) — le cadre
   seulement : API Platform / Symfony est l'adaptateur HTTP de référence et l'adaptateur vanilla
   reste prouvé ; les deux mécanismes, session par cookie ET jeton porteur.
 - **Décisions de l'auteur de cet ADR, acceptées le 2026-11-29** :
-  1. jetons porteurs **opaques**, stockés en empreinte SHA-256, 30 jours, plutôt qu'un JWT ;
+  1. jetons porteurs **opaques**, stockés en empreinte HMAC-SHA-256 avec une clé de l'instance, 30 jours, plutôt qu'un JWT ;
   2. **contrat 2.0.0 aligné sur les conventions d'API Platform** (liste en tableau, `DELETE` → 204,
      erreurs au format problème, 422) — une rupture pour l'ancien contrat de l'adaptateur vanilla ;
   3. adaptateur **vanilla en jeton porteur seul** (ni session, ni connexion, ni inscription) ;
@@ -83,11 +83,20 @@ Contraintes reçues :
 | Fin | `POST /api/logout` | `DELETE /api/tokens/current`, ou l'échéance |
 
 - **Jetons opaques, pas de JWT.** 32 octets tirés au hasard, préfixe `kit_` ; seule leur empreinte
-  **SHA-256** est en base (`access_tokens`), avec une échéance (30 jours). Un jeton volé se révoque
+  **HMAC-SHA-256** est en base (`access_tokens`), avec une échéance (30 jours). Un jeton volé se révoque
   en supprimant une ligne ; une base lue ne livre aucun jeton utilisable. Un JWT ne se révoque pas
   sans liste noire, donc sans état : il n'apporte rien ici (une seule application, une seule base)
-  et ajoute une clé de signature à garder. SHA-256 sans sel suffit parce que le jeton a 256 bits
-  d'entropie ; un hachage lent ne protégerait rien de plus et coûterait à chaque requête.
+  et ajoute une clé de signature à garder. Un hachage lent ne protégerait rien de plus (le jeton a 256 bits d'entropie) et
+  coûterait à chaque requête.
+- **Amendement du 2026-11-29 (foyer#68) : HMAC avec une clé de l'instance.** L'empreinte n'est plus
+  un SHA-256 nu mais un HMAC-SHA-256 (`TokenFingerprint`). Sa clé est dérivée par HKDF du secret de
+  l'instance (clé « secret », `KIT_SECRET`, tiré sur le serveur par `deployer.sh`), avec un contexte
+  propre aux jetons : un seul secret à poser, deux usages séparés. Si la base fuit seule, ses
+  empreintes ne permettent ni de vérifier un jeton candidat, ni de les rejouer contre une autre
+  instance. Le secret devient exigé par les **deux** adaptateurs HTTP (vanilla compris) : sans lui,
+  l'API répond 503. Changer le secret révoque tous les jetons ; le passage du SHA-256 nu au HMAC les
+  révoque une fois (il suffit d'en émettre de nouveaux). Test : un jeton dont l'empreinte a été
+  calculée avec une autre clé ne résout aucun compte.
 - **Trois pare-feu**, dans cet ordre : `token_issue` (`POST /api/tokens`, sans état, `json_login`
   qui émet un jeton) ; `bearer` (toute requête `/api` qui porte un en-tête `Authorization`, sans
   état, authentificateur `access_token`) ; `main` (le reste de `/api`, session). Un client à jeton

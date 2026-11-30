@@ -20,6 +20,11 @@ rétrofit, fusion vers la branche source de vérité, mise en production approuv
 3. **Les quatre classes** (`@happy`, `@negative`, `@edge`, `@security`) : présentes **et
    exécutées**, pas seulement déclarées.
 
+**Sans CI hébergée** (facturation, panne), les gates se lisent sur le vert local de
+`bash harness/ci.sh`, joué sur le head de la branche et rattaché à son commit ; c'est la même
+preuve, puisque ce sont les mêmes commandes (`../gates/ci-complet.sh` vérifie qu'il n'en manque
+aucune). La vitrine se rejoue de même en local et se transmet au PO.
+
 Le gate `promotion` (`../gates/README.md`) vérifie que ces trois entrées **existent** avant que
 l'arbitrage commence. Une branche qui ne le passe pas est inarbitrable : elle retourne au rôle qui
 l'a produite, sans jugement.

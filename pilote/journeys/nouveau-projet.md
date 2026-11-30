@@ -38,7 +38,7 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 3. **Sinon, scaffolder** un squelette minimal conforme à l'archétype (couches + harnais + un gate
    plancher qui passe « à vide »).
 4. **Choisir le substrat** (cf. `../parcours.md` 0bis) : si le runtime du kit n'est pas installé,
-   exécuter les gates via conteneur. Inscrire kit + substrat au registre, **en une phrase au PO**
+   exécuter les gates via conteneur. Inscrire kit (avec son origine, geste 1 de la phase B) + substrat au registre, **en une phrase au PO**
    (défaut annoncé, cf. [`../defaults.md`](../defaults.md)), puis continuer sans attendre.
 
 > La pile concrète est un **défaut annoncé**, pas une question au PO (friction F1/F2 du dogfood n°1).
@@ -46,7 +46,12 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 ## Phase B — Bootstrap du kit (les 7 gestes)
 - **Rôle** : conception-bmad → puis extracteur-couche / frontend-ilots pour le 1er domaine.
 - **Gestes** (`../../skills/bootstrap-nouveau-projet.md`) :
-  1. Kit résolu en B0 → poser le squelette correspondant.
+  1. Kit résolu en B0 → poser le squelette correspondant, et noter au registre son **origine** :
+     `kit-<nom> @ <commit Foyer> (date)`, lue par `git -C <dépôt Foyer> rev-parse --short HEAD`, et
+     la même valeur sans la date dans la clé `kit-origine` de l'en-tête machine (lue par le cockpit).
+     Le socle du kit (`socle.txt`) ne se modifie pas dans le projet ; son journal
+     (`EVOLUTIONS.md`) dira ce qu'il faudra reporter
+     ([`../ADR-evolution-des-kits.md`](../ADR-evolution-des-kits.md)).
   2. **Reproductibilité** en une commande (`../../skills/bootstrap-delivrabilite.md`).
   3. **Vérifier le kit** (gates verts « à vide ») — [`../gates/README.md`](../gates/README.md).
   4. **Premier domaine** : Domaine pur → cas d'usage → adaptateurs → contrat (ordre des couches).
@@ -60,11 +65,39 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 - **Sortie** : squelette exécutable, **tous les gates 🟢 jusqu'à la preuve de valeur** (E2E +
   visuel + vitrine), 1re story livrée. La preuve de valeur (vitrine) est produite, pas différée.
 
+## Phase M — Maquette cliquable (facultative, avant le back)
+- **Déclencheur** : le contrat issu de la conception existe, et l'écran gagne à être vu avant que
+  le back soit construit (un parcours nouveau, un écran dense, un utilisateur à convaincre). Sinon,
+  la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md) (§ La maquette), dans le mode
+  maquette de l'atelier du kit : front seul, API simulée depuis le contrat et ses exemples.
+- **Faire** : construire et montrer l'îlot à un utilisateur ; vibe coding libre dans l'îlot.
+  L'écran ne peut montrer que ce que le contrat offre ; s'il lui manque un champ ou une règle :
+  **arrêt**, demande de changement de domaine, retour à la conception. Le contrat ne change pas
+  dans la maquette.
+- **Sortie** : l'îlot commité, construit sur le client généré, qui servira tel quel sur le vrai
+  back ; les demandes de changement de domaine au backlog.
+
 ## Phase C — Cycle-dev sur le backlog
 - **Rôle** : extracteur-couche + frontend-ilots, boucle `../../skills/cycle-dev.md` (rouge/vert/bleu).
 - **Faire** : dérouler les stories « Agent IA Ready », un commit par étape conclusive, la doc
   vivante s'enrichit du même parcours de référence.
 - **Sortie** : incréments prêts, gates verts, preuve de valeur à jour.
+
+## Phase U — Retouche UX (facultative, quand l'écran gêne)
+- **Déclencheur** : un utilisateur réel revoit l'écran et bute (« je n'y arrive pas », pas « c'est
+  faux »), ou une doléance d'ergonomie routée par [`../signaux.md`](../signaux.md). Aucun
+  déclencheur : la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md), dans le mode atelier du kit.
+- **Faire** : retoucher l'îlot (composants, styles, libellés, enchaînement des écrans), gates
+  structurels rejoués à chaque sauvegarde. Si la retouche touche le contrat ou le domaine :
+  **arrêt**, demande de changement de domaine au backlog, retour à la conception.
+- **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
+  demandes de changement de domaine au backlog.
 
 ## Phase L — Livrer (quand tout est vert, sans qu'on le demande)
 - **Déclencheur** : **tous les gates bloquants verts sur le head**, gate `deploiement` compris

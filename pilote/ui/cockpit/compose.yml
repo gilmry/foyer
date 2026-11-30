@@ -1,0 +1,94 @@
+# Cockpit Foyer v0, sur un poste (ADR-007 de kit-actix ; pilote/signaux.md, règle 5).
+#
+#   api            reçoit les signaux signés, relève les sondes, route par la table du cœur,
+#                  tient la file ; ni socket Docker, ni écriture dans un dépôt
+#   lanceur        seule pièce qui agit : démarre ou arrête le conteneur d'agent d'un produit,
+#                  déclaré d'avance ; il refait le routage lui-même et écrit l'ordre de l'instance
+#   socket-lecture proxy du socket Docker en lecture seule (état des conteneurs)
+#   socket-lanceur proxy qui n'autorise que start et stop ; création, exec, images refusées
+#   page           la liste des pilotes et le terminal de l'instance choisie, sur 127.0.0.1
+#
+# Les conteneurs d'agent, un par produit, sont générés depuis produits.json (generer.py, dans
+# compose.produits.yml, ignoré par git) et créés arrêtés par lancer.sh. Lancement : bash lancer.sh
+name: ${COCKPIT_PROJET:-cockpit-foyer}
+
+x-durci: &durci
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  api:
+    <<: *durci
+    build: {context: ../../.., dockerfile: pilote/ui/cockpit/Dockerfile}
+    image: cockpit-foyer:local
+    command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./app:/app:ro
+      - ${FOYER_DEPOT:?FOYER_DEPOT manquant}:/foyer:ro
+      - ${COCKPIT_PRODUITS:?COCKPIT_PRODUITS manquant}:/config/produits.json:ro
+      - ${COCKPIT_ETAT_DIR:?COCKPIT_ETAT_DIR manquant}/api:/etat/api
+      - ${COCKPIT_ETAT_DIR}/ordres:/etat/ordres:ro
+    environment:
+      COCKPIT_INTERVALLE: ${COCKPIT_INTERVALLE:-3}
+      COCKPIT_SEUIL_ROUGE_JOURS: ${COCKPIT_SEUIL_ROUGE_JOURS:-1}
+      COCKPIT_SEUIL_ECHEANCE_JOURS: ${COCKPIT_SEUIL_ECHEANCE_JOURS:-7}
+      COCKPIT_SEUIL_DESTRUCTION_JOURS: ${COCKPIT_SEUIL_DESTRUCTION_JOURS:-30}
+    depends_on: [lanceur]
+    networks: [web, commande, releve]
+
+  lanceur:
+    <<: *durci
+    image: cockpit-foyer:local
+    command: ["python", "/app/lanceur.py"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./app:/app:ro
+      - ${FOYER_DEPOT}:/foyer:ro
+      - ${COCKPIT_PRODUITS}:/config/produits.json:ro
+      - ${COCKPIT_ETAT_DIR}/ordres:/etat/ordres
+    depends_on: [socket-lecture, socket-lanceur]
+    networks: [commande, docker-lecture, docker-lanceur]
+
+  socket-lecture:
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
+    read_only: true
+    tmpfs: [/run, /tmp]
+    environment: {CONTAINERS: "1", POST: "0", EVENTS: "0", EXEC: "0", IMAGES: "0", NETWORKS: "0", VOLUMES: "0"}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [docker-lecture]
+
+  socket-lanceur:
+    # POST est ouvert, mais seules les routes start et stop d'un conteneur existant sont permises :
+    # /containers (création, exec, suppression) reste fermé, comme le reste de l'API.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
+    read_only: true
+    tmpfs: [/run, /tmp]
+    environment: {POST: "1", ALLOW_START: "1", ALLOW_STOP: "1", CONTAINERS: "0", EVENTS: "0", EXEC: "0",
+                  IMAGES: "0", NETWORKS: "0", VOLUMES: "0", BUILD: "0", INFO: "0"}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [docker-lanceur]
+
+  page:
+    <<: *durci
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./page/index.html:/usr/share/nginx/html/index.html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports: ["127.0.0.1:${COCKPIT_PORT:-3100}:8080"]
+    depends_on: [api]
+    networks: [web, instances, entree]
+
+networks:
+  web: {internal: true}
+  commande: {internal: true}
+  docker-lecture: {internal: true}
+  docker-lanceur: {internal: true}
+  instances: {internal: true}
+  releve: {}      # la relève des sondes sort vers leur URL
+  sortie: {}      # les agents joignent le fournisseur de leur modèle
+  entree: {}      # un port publié exige un réseau non interne

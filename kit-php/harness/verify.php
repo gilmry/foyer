@@ -8,7 +8,8 @@ declare(strict_types=1);
  * Checks : G1 (secrets hors dépôt, secret du noyau fourni par configuration),
  *          G2 (migrations réversibles + SQL portable),
  *          H1 (pureté hexagonale Domain/Application), C1 (contrat OpenAPI présent),
- *          D1 (déployable : composer.lock versionné, un seul PHP dans public/, outils bin/ sans Composer).
+ *          D1 (déployable : composer.lock versionné, un seul PHP dans public/, outils bin/ sans Composer),
+ *          K1 (socle du kit intact : chaque fichier de socle.txt a l'empreinte de socle.sha256, foyer#70).
  */
 $root = dirname(__DIR__);
 $failures = [];
@@ -88,6 +89,30 @@ foreach (['bin/migrate.php', 'bin/account.php'] as $tool) {
     $code = strip_php_comments((string) @file_get_contents($root . '/' . $tool));
     if ($code === '' || str_contains($code, 'vendor/')) {
         $failures[] = 'D1: ' . $tool . ' doit exister et tourner sans Composer (commande courte sur le serveur).';
+    }
+}
+
+/** K1 — socle du kit intact (foyer#70). */
+if (is_file($root . '/socle.txt')) {
+    if (!is_file($root . '/socle.sha256')) {
+        $failures[] = 'K1: socle.sha256 absent';
+    } else {
+        $attendues = [];
+        foreach (file($root . '/socle.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $ligne) {
+            [$empreinte, $chemin] = preg_split('/\s+/', trim($ligne), 2) + [1 => ''];
+            $attendues[$chemin] = $empreinte;
+        }
+        foreach (file($root . '/socle.txt', FILE_IGNORE_NEW_LINES) ?: [] as $ligne) {
+            $chemin = trim($ligne);
+            if ($chemin === '' || str_starts_with($chemin, '#')) {
+                continue;
+            }
+            if (!isset($attendues[$chemin])) {
+                $failures[] = 'K1: ' . $chemin . ' est dans socle.txt sans empreinte dans socle.sha256';
+            } elseif (!is_file($root . '/' . $chemin) || hash_file('sha256', $root . '/' . $chemin) !== $attendues[$chemin]) {
+                $failures[] = 'K1: fichier du socle modifié : ' . $chemin . ' (le rendre au kit, ou le sortir du socle par ADR du projet ; dans le kit : bash harness/socle.sh --regenerer)';
+            }
+        }
     }
 }
 

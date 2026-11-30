@@ -11,8 +11,45 @@
 - **Archétype** : stateless | stateful | api-first | full-stack  <!-- défaut inféré, cf. defaults.md -->
 - **Niveau CyFun® visé** : Basic | Important | Essential  <!-- défaut inféré, cf. defaults.md ; abaissement sous Essential = ADR -->
 - **Substrat d'exécution** : runtime local | conteneur (Docker) | …  <!-- sonde 0bis, cf. parcours.md -->
+- **Kit d'origine** : kit-<nom> @ <commit Foyer> (AAAA-MM-JJ) | reconstitué | aucun  <!-- écrit en phase B, geste 1 ; réécrit après une mise à jour du kit, gates verts ; ni jeton, ni compte, ni chemin local (pilote/ADR-evolution-des-kits.md) -->
 - **Démarré le** : AAAA-MM-JJ
 - **Dernière mise à jour** : AAAA-MM-JJ (par : <agent/humain>)
+
+## En-tête machine
+
+<!-- Lu par le portefeuille du cockpit (ADR-007 de kit-actix, point 2) : une clé par ligne, des
+     valeurs de forme fermée, « — » tant que rien n'est renseigné. Il résume le reste du registre et
+     se met à jour dans le même commit que lui. Jamais de texte libre, de nom ni de secret ici :
+     une valeur hors forme est ignorée par le cockpit.
+       portes                  liste séparée par des virgules : nouveau, retrofit, release,
+                               exploitation, export, decommissionnement
+       phase                   l'identifiant de la phase courante (A, B, C, L, E1bis, 2…)
+       gates-rouges            noms des gates bloquants rouges, séparés par des virgules, ou « aucun »
+       rouge-depuis            date du premier de ces rouges
+       version                 version en service ; version-precedente : celle du retour arrière
+       precedente-sur-serveur  oui | non : la version précédente est-elle encore sur le serveur ?
+       budget-erreur           restant | epuise (SLO de la phase E0, skills/fiabilite-sre.md)
+       echeance-vulnerabilite  la plus proche échéance de correctif (plan de gestion des vulnérabilités)
+       echeance-export         la plus proche échéance d'une demande ouverte du bloc « Exports »
+       echeance-destruction    l'échéance de destruction de l'archive légale (bloc « Cycle de vie »)
+       kit-origine             « kit-<nom> @ <commit Foyer> », comme la ligne « Kit d'origine » ; le
+                               cockpit compare le journal EVOLUTIONS.md du projet à celui du kit
+     Les dates en AAAA-MM-JJ. -->
+
+```foyer-etat
+portes: —
+phase: —
+gates-rouges: —
+rouge-depuis: —
+version: —
+version-precedente: —
+precedente-sur-serveur: —
+budget-erreur: —
+echeance-vulnerabilite: —
+echeance-export: —
+echeance-destruction: —
+kit-origine: —
+```
 
 ## Répartition des rôles
 
@@ -107,6 +144,15 @@
 | Le | Type | Source | Référence | Porte · phase | Persona · skill | État |
 |---|---|---|---|---|---|---|
 | AAAA-MM-JJ | <ex. avis de sécurité> | <source déclarée> | <id> | exploitation · E1bis | mainteneur sécurité · correctif-securite | en cours / en attente (rang) / traité |
+
+## Reprises du kit
+
+<!-- Phase K de la porte release, ou E1bis pour un correctif 🔒 (pilote/kit-depuis.sh). Une ligne par
+     ligne de sa sortie ; une entrée refusée garde sa raison et ne revient pas. -->
+
+| Le | Depuis → vers (commits Foyer) | Type | Entrée ou fichier | Décision | Raison |
+|---|---|---|---|---|---|
+| AAAA-MM-JJ | <origine> → <commit> | correctif-kit / cassant / facultatif / socle / socle-projet | <titre ou chemin> | repris / adapté / refusé / sorti du socle (ADR) | <une phrase> |
 
 ## Exports
 

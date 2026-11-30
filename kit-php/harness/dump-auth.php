@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Harnais : vide les tables `accounts` et `access_tokens` sur la sortie standard et compte les
- * lignes qui ne sont PAS un hachage (bcrypt ou argon2 pour un mot de passe, SHA-256 pour un jeton).
+ * lignes qui ne sont PAS un hachage (bcrypt ou argon2 pour un mot de passe, HMAC-SHA-256 pour un jeton).
  * Sert aux gates à prouver qu'aucun mot de passe ni jeton n'est stocké en clair.
  * Avec l'argument `todos` : rend seulement le nombre de lignes de la table todos.
  */

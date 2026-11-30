@@ -46,6 +46,9 @@ final class Front
                     @mkdir($config['var_dir'] . '/' . $dir, 0700, true);
                 }
             }
+            // Le secret de l'instance est exigé par les deux adaptateurs : il porte la clé des
+            // empreintes de jetons (TokenFingerprint). Sans lui, l'API ne sert rien.
+            new \TodoApp\Application\Account\TokenFingerprint((string) $config['secret']);
             if ($config['http'] === 'vanilla') {
                 (new Application(new Services($config)))->handle();
 

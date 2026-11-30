@@ -36,6 +36,7 @@ use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Application\Todo\CreateTodo;
 use TodoApp\Application\Todo\DeleteTodo;
 use TodoApp\Application\Todo\GetTodo;
@@ -171,17 +172,18 @@ if (class_exists(PasswordHasherFactory::class)) {
     check('vendor/ présent pour vérifier la compatibilité avec le hacheur de Symfony', false);
 }
 
-$issued = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock))->execute($a->id());
-$resolve = new ResolveAccessToken($tokens, $clock);
+$empreinte = new TokenFingerprint(bin2hex(random_bytes(32)));  // secret d'instance jetable
+$issued = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id());
+$resolve = new ResolveAccessToken($tokens, $clock, $empreinte);
 $stored = $db->query('SELECT * FROM access_tokens')->fetchAll();
-check('le jeton est stocké en empreinte SHA-256, jamais en clair', count($stored) === 1 && $stored[0]['token_hash'] === hash('sha256', $issued['token']) && !str_contains(json_encode($stored), $issued['token']));
+check('le jeton est stocké en empreinte HMAC avec la clé de l\'instance, jamais en clair ni en SHA-256 nu', count($stored) === 1 && $stored[0]['token_hash'] === $empreinte->of($issued['token']) && $stored[0]['token_hash'] !== hash('sha256', $issued['token']) && !str_contains(json_encode($stored), $issued['token']));
 check('le jeton se résout vers son compte', $resolve->execute($issued['token']) === $a->id());
 check('un jeton inconnu ne se résout pas', $resolve->execute('kit_' . bin2hex(random_bytes(16))) === null);
 $db->exec("UPDATE access_tokens SET expires_at = '2000-01-01 00:00:00'");
 check('un jeton échu ne se résout plus', $resolve->execute($issued['token']) === null);
-$fresh = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock))->execute($a->id())['token'];
+$fresh = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id())['token'];
 check('émettre un jeton purge les jetons échus', (int) $db->query('SELECT COUNT(*) FROM access_tokens')->fetchColumn() === 1);
-(new RevokeAccessToken($tokens))->execute($fresh);
+(new RevokeAccessToken($tokens, $empreinte))->execute($fresh);
 check('un jeton révoqué ne se résout plus', $resolve->execute($fresh) === null);
 
 // ---------------------------------------------------------------------------------------------

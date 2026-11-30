@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴). Pur (grep/fichiers).
 #   G1 secrets hors code · G2 migrations réversibles + SQL portable · G3 aucun compte par migration · H1 pureté hexagonale
-#   (domaine/application sans infra) · C1 contrat OpenAPI présent.
+#   (domaine/application sans infra) · C1 contrat OpenAPI présent · K1 socle du kit intact.
 set -uo pipefail
 # Jamais « … | grep -q » sous pipefail : grep -q s'arrête au premier résultat, l'amont reçoit
 # SIGPIPE, le pipeline échoue et le « if » conclut à l'absence. Une règle trouvait sans le dire.
@@ -9,6 +9,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 add() { echo "  ✗ $1"; fail=1; }
+MSG_SOCLE="le rendre au kit, ou le sortir du socle par ADR du projet ; dans le kit : bash harness/socle.sh --regenerer"
 
 # G1 — pas de mot de passe en dur dans le code.
 if grep -rniE 'password[[:space:]]*[:=][[:space:]]*"[^"]{3,}"' "$ROOT/src" 2>/dev/null | grep -v 'DB_PASSWORD' >/dev/null; then
@@ -41,6 +42,19 @@ fi
 
 # C1 — contrat OpenAPI présent (le drift d'api.ts est vérifié par le gate `contrat`).
 [ -f "$ROOT/openapi/todos.openapi.json" ] || add "C1: openapi/todos.openapi.json absent"
+
+# K1 — socle du kit intact (foyer#70) : chaque fichier de socle.txt a l'empreinte de socle.sha256.
+if [ -f "$ROOT/socle.txt" ]; then
+  if [ ! -f "$ROOT/socle.sha256" ]; then add "K1: socle.sha256 absent"; else
+    while read -r f; do
+      attendue="$(awk -v f="$f" '$2 == f {print $1}' "$ROOT/socle.sha256")"
+      if [ -z "$attendue" ]; then add "K1: $f est dans socle.txt sans empreinte dans socle.sha256"
+      elif [ ! -f "$ROOT/$f" ] || [ "$(sha256sum "$ROOT/$f" | cut -d' ' -f1)" != "$attendue" ]; then
+        add "K1: fichier du socle modifié : $f ($MSG_SOCLE)"
+      fi
+    done < <(grep -vE '^[[:space:]]*(#|$)' "$ROOT/socle.txt")
+  fi
+fi
 
 if [ "$fail" = 0 ]; then echo "verify: 🟢 tous les invariants sont verts."; else echo "verify: 🔴"; fi
 exit "$fail"

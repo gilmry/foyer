@@ -107,6 +107,27 @@ répétition locale ne montrait pas (un refus 413 perdu derrière le frontal), c
   prouvé chez l'hébergeur » (pannes provoquées, arrêt pour inactivité, parcours complet du smoke).
 - **kit-actix · adaptateur HTTP alternatif** — un second choix (ex. Axum) pour l'axe HTTP côté Rust.
 
+## Évolution des kits et projets dérivés
+
+Un projet reçoit une **copie** du kit, puis vit séparément. Pour qu'il sache ce qu'il doit
+reprendre ensuite ([`pilote/ADR-evolution-des-kits.md`](pilote/ADR-evolution-des-kits.md)) :
+
+- le registre du projet note son **origine** : `kit-<nom> @ <commit Foyer> (date)`, écrite en
+  phase B ; un projet plus ancien la reconstitue depuis la date de son premier commit ;
+- chaque kit sépare son **socle** ([`socle.txt`](kit-actix/socle.txt)), que le projet ne modifie pas
+  et qui se remplace en bloc, du **code du projet**, qui ne reçoit que des propositions ; la règle
+  K1 du gate `verify` compare le socle à ses empreintes (`socle.sha256`) ;
+- chaque kit tient un **journal des évolutions** classées : correctif de sécurité, amélioration
+  facultative, changement cassant avec sa conduite. Les journaux de
+  [kit-actix](kit-actix/EVOLUTIONS.md), [kit-fastapi](kit-fastapi/EVOLUTIONS.md) et
+  [kit-php](kit-php/EVOLUTIONS.md) sont tenus depuis le 2026-11-14.
+
+Une PR qui change un kit ajoute son entrée au journal, dans le même commit ; si elle change un
+fichier du socle, elle régénère `socle.sha256` (`bash harness/socle.sh --regenerer`). La suite
+est dans la phase K de la porte `release` (reprendre le kit, `pilote/kit-depuis.sh`) et les
+signaux `correctif-kit` et `evolution-kit` de `pilote/signaux.md` ; le rejeu sur un projet dérivé
+réel reste à faire (#70).
+
 ## Choix du kit par le pilote (sans friction pour le PO)
 
 L'archétype et la pile sont des **défauts annoncés**, pas des questions au PO non-développeur
@@ -120,4 +141,5 @@ Un nouveau kit est « prêt » quand, sur un clone frais : `bash docker/build.sh
 `bash harness/ci.sh` passent **tous les gates au vert jusqu'à la preuve de valeur** (gate
 `deploiement` compris), avec un
 domaine d'exemple trivial (une entité, 4 opérations) et les mêmes **noms de gates** que
-`pilote/gates/README.md`.
+`pilote/gates/README.md`. Il porte aussi un `socle.txt`, son `socle.sha256` vérifié par `verify`
+(K1), et un `EVOLUTIONS.md` (section précédente).

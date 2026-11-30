@@ -1,0 +1,17 @@
+{
+  "produits": [
+    {
+      "nom": "demo",
+      "depot": "/chemin/absolu/vers/le/depot-du-produit",
+      "image": "atelier-kit-actix-agent:local",
+      "harnais": "claude",
+      "po": "po",
+      "astreintes": {"platform-engineer": "po", "mainteneur-securite": "po"},
+      "sources": [
+        {"nom": "sonde", "types": ["sonde-rouge"], "releve": "https://demo.example.org/api/health"},
+        {"nom": "gate-runner", "types": ["gate-rouge", "gates-verts"]},
+        {"nom": "issues", "types": ["doleance"]}
+      ]
+    }
+  ]
+}

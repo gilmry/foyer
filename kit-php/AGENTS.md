@@ -77,7 +77,9 @@ d'environnement** (`TODO_HTTP`, `TODO_PERSISTENCE`, `DB_*`, `KIT_SECRET`, `KIT_P
 `KIT_SESSION_MAX`), prioritaires. Sur un hébergeur, le fichier
 fait foi ; le harnais passe par les variables.
 
-- `secret` : secret du noyau Symfony, 32 caractères au moins. **Aucun défaut, aucun littéral** (gate G1) ; tiré au hasard
+- `secret` : secret de l'instance, 32 caractères au moins : secret du noyau Symfony et, dérivée par HKDF, clé
+  HMAC des empreintes de jetons porteurs (ADR-001, amendé). **Exigé par les deux adaptateurs HTTP** ; le changer
+  révoque tous les jetons. **Aucun défaut, aucun littéral** (gate G1) ; tiré au hasard
   par le harnais (`var/harness/kit.env`) et par `deployer.sh` sur le serveur.
 - `public_url` : fixe l'origine admise (CSRF), le drapeau `Secure` et HSTS, sans regarder la requête.
 - `registration` : `open` | `closed` (défaut `closed`).
@@ -104,7 +106,10 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 
 | Gate | Commande | DB requise |
 |---|---|---|
-| `verify` / `plancher` (G1/G2/H1/C1/D1) | `bash harness/run-verify.sh` | non |
+| `verify` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | non |
+| `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | non (Docker ; réseau pour la base de Trivy) |
+| `lint` (PHPStan niveau 5 (JSON), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
+| `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | non |
 | `unit` + `bdd` (domaine + application) | `bash harness/run-phpunit.sh` | non |
 | `contrat` (client typé api.ts à jour) | `bash harness/run-contract.sh` | non |
 | `integration` (login sans privilège, migrations, cloisonnement CQRS + Doctrine) | `bash harness/run-integration.sh` | **oui** |
@@ -113,6 +118,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | **oui** |
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur, **non bloquant**) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
+| `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | **tous** | `bash harness/ci.sh` | **oui** |
 
 Un seul test : `bash harness/run-phpunit.sh --filter TodoTest`.
@@ -194,10 +200,69 @@ trois** (le gate `deploiement` le vérifie).
 Guide, retour arrière et tableau de ce qui est prouvé : [`deploiement/alwaysdata/README.md`](deploiement/alwaysdata/README.md).
 Séquence du rôle : `pilote/roles/deployeur-heberge.md`.
 
+## Socle et évolutions du kit
+
+- Les fichiers de `socle.txt` appartiennent au kit : un projet dérivé **ne les modifie pas**. Ils
+  sont remplacés en bloc à la mise à jour du kit. Un fichier qu'il faut changer sort de la liste
+  par ADR du projet.
+- `EVOLUTIONS.md` classe chaque changement du kit qui compte pour un projet dérivé : correctif de
+  sécurité, amélioration facultative, changement cassant avec sa conduite. Une PR qui change le kit
+  y ajoute son entrée dans le même commit.
+- Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
+  (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
+## Dans l'atelier (retouche UX)
+
+`bash atelier/lancer.sh` monte l'atelier : l'agent dans un terminal web, l'îlot servi par Vite en
+rechargement à chaud, le back par le serveur intégré de PHP (même contrôleur frontal que sur
+l'hébergeur, API Platform), sa propre base MySQL, les journaux, et une page de pilotage sur
+`127.0.0.1:3002` qui montre l'application au format mobile (application seule : `127.0.0.1:4323`).
+On y **retouche l'UX** d'un écran qui a émergé du domaine (`../skills/retouche-ux.md`).
+
+- **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
+  écrans). Si la retouche demande de toucher `openapi/`, `src/Domain/`, `src/Application/` ou
+  `database/migrations/`, **ne le fais pas** : écris une demande de changement de domaine (la
+  phrase de l'utilisateur, l'écran, le changement de contrat pressenti, ce que l'îlot a déjà
+  essayé) dans `docs/demandes-domaine/` (modèle : `MODELE.md`), et arrête-toi. Elle repart en
+  conception. Ce périmètre est tenu, pas seulement dit : `bash harness/perimetre.sh` compare ces
+  zones à leur empreinte d'entrée en session (posée par le service `garde`, effacée à chaque
+  `lancer.sh`, montée en lecture seule pour toi) ; le voyant passe alors à **arbitrage**, la fin de
+  tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
+- **Rechargement du back** : PHP relit le code à chaque requête ; le conteneur compilé de Symfony
+  (noyau en « prod », sans débogage) est vidé par le back à chaque sauvegarde dans `src/` (« [back]
+  rechargé » dans les journaux). Les dépendances Composer et `var/` de l'atelier vivent dans des
+  volumes : le code est monté en lecture seule pour le back.
+- **Voyant** : le service `garde` rejoue `bash harness/structure.sh` (gates `verify` et
+  `architecture`, PHP seul, sans Composer) et `bash harness/perimetre.sh` à chaque sauvegarde, et
+  écrit leur verdict dans `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre
+  demande, même si l'écran marche.
+- **Trois verrous, pas une consigne** : le voyant rouge (ou en arbitrage) se voit ; un tour de
+  l'agent ne se termine pas en rouge ni hors du périmètre (hook `Stop` de `.claude/settings.json`,
+  trois refus au plus, puis l'humain tranche) ; rien ne se committe en rouge, ni hors du périmètre
+  depuis l'atelier (hook `pre-commit`, posé par `atelier/lancer.sh` quand le kit est la racine du
+  dépôt). L'agent a PHP : ses hooks jouent les gates sans Docker. OpenCode n'a pas encore son
+  équivalent du hook `Stop`.
+- **Pilote** : le dépôt Foyer est monté en lecture seule sur `/foyer` ; les commandes
+  `.claude/commands/foyer-*.md` et les sous-agents `.claude/agents/foyer-*.md` y renvoient.
+- **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
+  de la règle (la couche HTTP reçoit la racine de composition `TodoApp\Adapter\Services`). On en
+  retire, on n'en ajoute jamais sans ADR.
+- **Réseau sortant borné** (#74) : l'agent n'est que sur des réseaux internes ; sa seule sortie
+  est le service `sortant` (tinyproxy), qui n'admet que les domaines de
+  `atelier/sortant/liste-blanche.txt` (fournisseur du modèle, connexion `/login`, registre npm),
+  en HTTPS sur 443. Un domaine refusé est écrit dans le journal du service. Ajouter un domaine est
+  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent. Limites : le filtre
+  porte sur le nom d'hôte, pas sur l'usage. `registry.npmjs.org` admet un `npm publish`, et
+  `api.anthropic.com` un envoi vers un autre compte : l'exfiltration est **bornée**, pas
+  impossible. OpenCode à travers le filtre n'est pas prouvé (d'autres domaines sont probables).
+- **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
+- L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
+- `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).
+
 ## Règles de l'agent
 
 - **Respecter l'ordre des couches** ; ne pas mettre de logique métier dans un adaptateur HTTP ni
-  d'infra dans le domaine.
+  d'infra dans le domaine (gates H1 et `architecture`).
 - **Le propriétaire ne vient jamais de la requête.** Tout nouveau port de repository prend le
   propriétaire dans chaque méthode ; toute nouvelle ressource API Platform déclare sa sécurité,
   a un DTO d'entrée validé et une désérialisation stricte.

@@ -58,7 +58,7 @@ def websocket():
     with socket.create_connection((HOTE, PORT), timeout=DELAI) as s:
         s.sendall(
             b"GET /ws HTTP/1.1\r\nHost: sonde\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")  # gitleaks:allow (nonce d'exemple de la RFC 6455, pas un secret)
         return s.recv(200).split(b"\r\n", 1)[0].decode("latin-1")
 
 

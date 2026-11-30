@@ -6,6 +6,10 @@
 
 ## Phase 3 — Verrouillage (empêcher la dérive de se reformer)
 - **Gates plancher bloquants en CI** (secrets, migrations, SBOM).
+- **Une entrée unique**, `bash harness/ci.sh`, rejoue tous les gates bloquants en local, mêmes
+  commandes qu'en CI hébergée. Prouvé par `bash pilote/gates/ci-complet.sh <projet>` (complet)
+  puis `bash harness/ci.sh` (vert). Un gate déclaré dans `AGENTS.md` et absent de ci.sh est rouge,
+  à moins que sa ligne ne dise « hors `ci.sh` » et pourquoi.
 - **Protection de branche** : la source de vérité (branche GitFlow) n'est pas poussable sans CI verte.
 - **`AGENTS.md` du projet** engage l'architecture : le prochain agent sait que le domaine reste pur,
   qu'on ne modifie pas `vendor/`, qu'on ne touche pas aux artefacts générés.
@@ -17,7 +21,8 @@
 - **Point irréversible 5** : « passage à l'architecture engagée » → **validation humaine** sur preuve.
 
 ## Sorties (au registre)
-- CI bloquante active, protection de branche active, diagnostic re-mesuré (tableau 7 dimensions),
+- CI bloquante active, `ci-complet` 🟢 et `bash harness/ci.sh` 🟢 (commit noté), protection de
+  branche active, diagnostic re-mesuré (tableau 7 dimensions),
   ADR de convergence, arbitrage n°5 tranché.
 
 ## Rappel

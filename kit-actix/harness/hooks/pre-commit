@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Hook git pre-commit : rien ne se committe si l'architecture est rouge (gates verify et
+# architecture, purs, moins d'une seconde). Posé par atelier/lancer.sh quand le kit est la racine
+# du dépôt (core.hooksPath=harness/hooks). Contourner (--no-verify) ne sert à rien : la CI et la
+# phase L du pilote rejouent les mêmes gates.
+# Dans l'atelier (FOYER_ATELIER=1), il refuse aussi tout commit qui touche le contrat, le domaine,
+# l'application ou les migrations : ces changements passent par une demande de changement de
+# domaine (docs/demandes-domaine/), puis par la conception et cycle-dev, jamais par la retouche.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+sortie="$(bash harness/verify.sh 2>&1)"; c1=$?
+sortie="$sortie"$'\n'"$(bash harness/architecture.sh 2>&1)"; c2=$?
+if [ "$c1" != 0 ] || [ "$c2" != 0 ]; then
+  echo "$sortie" >&2
+  echo "commit refusé : architecture rouge. Corriger, puis committer de nouveau." >&2
+  exit 1
+fi
+if [ "${FOYER_ATELIER:-0}" = 1 ]; then
+  hors="$(git diff --cached --name-only --no-renames | bash harness/perimetre.sh --filtre)"
+  if [ -n "$hors" ]; then
+    echo "$hors" | sed 's/^/  ✗ /' >&2
+    echo "commit refusé depuis l'atelier : ces fichiers sortent du périmètre de la retouche UX." >&2
+    echo "Les retirer du commit, et rédiger une demande dans docs/demandes-domaine/ (modèle : MODELE.md)." >&2
+    exit 1
+  fi
+fi

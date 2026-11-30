@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Gate `maquette` : la maquette cliquable de l'atelier (front seul, API simulée depuis le contrat)
+# démarre et ne peut montrer que ce que le contrat offre. Léger : ni base, ni back, ni compilation.
+# Joué sur une COPIE jetable du kit, sous un projet compose à lui, détruit à la fin, volumes compris.
+#
+# Prouve :
+#   1. ni base ni back ne tournent ; la page de pilotage annonce le mode maquette, voyant vert ;
+#   2. l'îlot est servi par Vite, et /api est l'API simulée : les réponses sont les exemples du
+#      contrat (openapi/todos.openapi.json) ;
+#   3. la session de maquette du relais : refus avant connexion, connexion, données, déconnexion ;
+#   4. hors contrat, rien : un chemin absent du contrat répond 404, un corps invalide reçoit l'erreur que le contrat déclare (400) ;
+#   5. une sauvegarde dans l'îlot est servie sans redémarrage ;
+#   6. toucher le contrat fait passer le voyant à « arbitrage » ; revenu en l'état, vert.
+# Ne prouve pas : l'agent lui-même, ni la persistance (l'API simulée est sans état, par construction).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJET="maquette-gate-$$"
+PORT_PILOTAGE="${MAQUETTE_GATE_PORT:-23100}"
+PORT_APP="${MAQUETTE_GATE_PORT_APP:-24421}"
+COPIE="$(mktemp -d)"
+
+export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP"
+export COMPOSE_PROFILES=maquette ATELIER_MODE=maquette ATELIER_API=http://simulation:4010
+dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
+
+fin() {
+  local code=$?
+  if [ "$code" != 0 ]; then echo "--- derniers journaux ---"; dc logs --tail 30 2>/dev/null || true; fi
+  COMPOSE_PROFILES=complet,maquette dc down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$COPIE"
+  exit "$code"
+}
+trap fin EXIT
+echec() { echo "maquette: 🔴 $*"; exit 1; }
+attendre() {  # secondes, description, commande…
+  local n="$1" quoi="$2"; shift 2
+  for _ in $(seq 1 "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done
+  echec "$quoi (après ${n} s)"
+}
+
+( cd "$ROOT" && git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "$COPIE" )
+mkdir -p "$COPIE/atelier/etat"
+
+echo "▶ démarrage ($PROJET, pilotage :$PORT_PILOTAGE, application :$PORT_APP)"
+dc up --build -d --quiet-pull >"$COPIE/demarrage.log" 2>&1 || { tail -20 "$COPIE/demarrage.log"; echec "la composition ne démarre pas"; }
+
+P="http://127.0.0.1:$PORT_PILOTAGE"
+A="http://127.0.0.1:$PORT_APP"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+voyant() { curl -sf "$P/etat/architecture.json" 2>/dev/null || true; }
+statut() { voyant | grep "\"statut\":\"$1\"" >/dev/null; }
+
+# 1. Ni base ni back ; mode annoncé.
+services="$(dc ps --services 2>/dev/null)"
+grep -qx back <<<"$services" && echec "le back tourne en mode maquette"
+grep -qx base <<<"$services" && echec "la base tourne en mode maquette"
+grep -qx simulation <<<"$services" || echec "l'API simulée ne tourne pas"
+attendre 120 "page de pilotage injoignable" curl -sf "$P/"
+curl -sf "$P/" | grep 'id="mode"' >/dev/null || echec "la page n'affiche pas le mode"
+attendre 60 "voyant pas vert au départ" statut vert
+voyant | grep '"mode":"maquette"' >/dev/null || echec "le voyant n'annonce pas le mode maquette"
+echo "  ✓ ni base ni back ; page et voyant en mode maquette, vert"
+
+# 2. L'îlot par Vite, /api simulée depuis le contrat.
+attendre 180 "Vite ne sert pas l'application" curl -sf "$A/"
+curl -sf "$A/" | grep 'id="todoSection"' >/dev/null || echec "la page de l'îlot n'est pas servie"
+attendre 60 "l'API simulée ne répond pas par Vite" curl -sf "$A/api/auth/config"
+curl -sf "$A/api/auth/config" | grep '"mode":"interne"' >/dev/null || echec "/api/auth/config ne rend pas l'exemple du contrat"
+echo "  ✓ îlot par Vite ; /api rend les exemples du contrat"
+
+# 3. Session de maquette.
+[ "$(code "$A/api/todos")" = 401 ] || echec "/api/todos accepté avant connexion"
+J='Content-Type: application/json'
+[ "$(code -X POST -H "$J" -d '{"email":"camille@exemple.invalid","password":"maquette-fictive"}' "$A/api/auth/login")" = 200 ] \
+  || echec "la connexion de maquette échoue"
+curl -sf "$A/api/todos" | grep "Relire la proposition" >/dev/null || echec "/api/todos ne rend pas l'exemple après connexion"
+echo "  ✓ session de maquette : refus, connexion, exemples du contrat"
+
+# 4. Hors contrat.
+[ "$(code "$A/api/factures")" = 404 ] || echec "un chemin absent du contrat ne répond pas 404"
+[ "$(code -X POST -H "$J" -d '{"titre":1}' "$A/api/todos")" = 400 ] || echec "un corps hors contrat ne reçoit pas l'erreur déclarée par le contrat (400)"
+code -X POST "$A/api/auth/logout" >/dev/null
+[ "$(code "$A/api/todos")" = 401 ] || echec "la déconnexion ne ferme pas la session de maquette"
+echo "  ✓ hors contrat : 404 sur un chemin absent, 400 déclaré sur un corps invalide ; déconnexion"
+
+# 5. Front : une sauvegarde est servie.
+MARQUE="marque-maquette-$$"
+printf '\n<p hidden>%s</p>\n' "$MARQUE" >> "$COPIE/frontend-todos/src/Todos.svelte"
+module_marque() { curl -sf "$A/src/Todos.svelte?t=$(date +%s%N)" | grep "$MARQUE" >/dev/null; }
+attendre 30 "Vite ne sert pas la modification de l'îlot" module_marque
+echo "  ✓ front : la modification de l'îlot est servie"
+
+# 6. Le contrat est hors du périmètre de la maquette.
+CONTRAT="$COPIE/openapi/todos.openapi.json"
+cp "$CONTRAT" "$COPIE/contrat.orig"
+printf '\n' >> "$CONTRAT"
+attendre 30 "voyant pas en arbitrage quand la maquette touche le contrat" statut arbitrage
+cp "$COPIE/contrat.orig" "$CONTRAT"
+attendre 30 "voyant pas revenu au vert" statut vert
+echo "  ✓ voyant : arbitrage quand la maquette touche le contrat, vert en l'état"
+
+echo "maquette: 🟢 la maquette cliquable démarre sans back et ne montre que ce que le contrat offre."

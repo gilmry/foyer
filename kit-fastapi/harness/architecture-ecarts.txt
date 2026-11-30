@@ -1,0 +1,22 @@
+# Écarts hérités du gate `architecture` (harness/architecture.py), relevés le 2026-11-30, quand la
+# règle est née. Une ligne par écart : « code fichier module ». Un écart corrigé se retire ; on n'en
+# ajoute jamais sans décision tracée (ADR du kit). Le gate est rouge sur tout écart absent d'ici.
+#
+# A4 : la composition (choix des adaptateurs : persistance, horloge, générateurs, empreinte des
+# mots de passe) est faite dans la couche HTTP, par les deux adaptateurs HTTP et leur partie
+# commune. À sortir vers une racine de composition, comme dans kit-actix (H0 de ROADMAP.md).
+A4 app/http/api.py app.adapter.factory
+A4 app/http/api.py app.adapter.todo.real_clock
+A4 app/http/api.py app.adapter.todo.uuid_generator
+A4 app/http/common.py app.adapter.factory
+A4 app/http/common.py app.adapter.identity.argon2_password_hasher
+A4 app/http/common.py app.adapter.identity.random_token_generator
+A4 app/http/common.py app.adapter.todo.real_clock
+A4 app/http/common.py app.adapter.todo.uuid_generator
+A4 app/http/starlette_app.py app.adapter.factory
+A4 app/http/starlette_app.py app.adapter.todo.real_clock
+A4 app/http/starlette_app.py app.adapter.todo.uuid_generator
+#
+# A5 : le cas d'usage GetAccount n'est nommé dans aucun test (la route /api/auth/me est couverte
+# par le gate e2e, pas au niveau de l'application).
+A5 app/application/identity/get_account.py GetAccount sans test

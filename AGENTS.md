@@ -23,7 +23,7 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
 - User guide for the human driving a project (what to type, what to prepare before going live, when the driver stops): `pilote/MODE-D-EMPLOI.md`
 - Shared state (PO↔dev source of truth): `pilote/state.template.md`
 - Irreversible-point arbitration (modality, never destination): `pilote/arbitrage.md`
-- Gate CLI contract (stable names, exit codes): `pilote/gates/README.md`
+- Gate CLI contract (stable names, exit codes): `pilote/gates/README.md` ; `bash harness/ci.sh` replays all blocking gates, `pilote/gates/ci-complet.sh <project>` checks none is missing
 - Adapters: `pilote/adapters/{claude,generic,opencode}/` — Claude Code gets one sub-agent per role
   of `pilote/roles/` plus `foyer-persona` for personas without a role (`pilote/adapters/claude/agents/`, installed at this repo's root in
   `.claude/agents/`); OpenCode and generic chats read the role files directly (announced gap).
@@ -37,7 +37,9 @@ scripts), thin per-tool adapters. Devs run it on Claude Code, POs on ChatGPT/Qwe
   `pilote/signaux.md`: door and phase, **persona** to take on, **skill** to load. Routing uses the
   signal's type and declared source, never its content; an unknown signal goes to the PO. The Foyer
   UI cockpit can instantiate a pilote by itself on a signal; no automatic instance passes an
-  irreversible point. Decision: `pilote/ADR-cycle-de-vie.md`.
+  irreversible point. Cockpit v0: `pilote/ui/cockpit/` (one workstation, one member); it reads the
+  type and rank column of the routing table, so that column is a contract; its portfolio reads the
+  « En-tête machine » block of each registre (`pilote/state.template.md`), another contract. Decision: `pilote/ADR-cycle-de-vie.md`.
 - Full lifecycle: rolling release (`skills/deploiement-progressif.md`, phase E1ter), data export
   (`pilote/journeys/export.md`), decommissioning with legal archive and proven destruction
   (`pilote/journeys/decommissionnement.md`).
@@ -93,10 +95,19 @@ This is a methodology repository for the Foyer framework. Key directories:
   `deploiement/alwaysdata/` (script rejouable et guide ; gate `deploiement` = répétition locale
   sur une cible jetable). kit-php et kit-fastapi portent une authentification avec cloisonnement
   par propriétaire (`docs/adr/ADR-001-authentification.md`). Voir `KITS.md`.
+  Each kit also carries `socle.txt` (files a derived project never edits, replaced as a block on a
+  kit update) and `EVOLUTIONS.md` (every change classified: security fix, optional improvement,
+  breaking change with its conduct). A PR that changes a kit adds its entry there. The state
+  register records the kit's origin (`kit-<name> @ <Foyer commit>`). Rule K1 of each kit's
+  `verify` checks the socle against `socle.sha256`. Taking up kit changes is phase K of the
+  `release` door (`pilote/kit-depuis.sh` measures the gap; signals `correctif-kit` and
+  `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
   experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,
-  support-trois-lignes, prototypage-atelier)
+  support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent
+  as an adapter, MCP as the exposed contract, one native library per kit, an `agents` gate on a
+  simulated model; decision in `skills/ADR-agents-workflows.md`)
 - `Gouvernance-emboitee.md` - TOGAF, Essential SAFe, Scrum/Nexus and ITIL nested; every persona
   placed in its TOGAF phase
 - `ROADMAP.md` - roadmap by capability (method, the three kits, Sluis): proven, partial or absent,

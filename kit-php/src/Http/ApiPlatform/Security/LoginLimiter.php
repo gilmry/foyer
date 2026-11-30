@@ -30,13 +30,41 @@ final class LoginLimiter implements PeekableRequestRateLimiterInterface
 {
     public const ACCOUNT_LIMIT = 5;
     public const WINDOW = 60;
+    /** Attribut de requête : l'essai est déjà compté (par peek ou par consume), une seule fois. */
+    private const RESERVE = '_kit_login_essai_compte';
 
     public function __construct(private readonly Services $services)
     {
     }
 
     /** Appelé par Symfony avant la vérification du mot de passe : c'est ici que l'essai est réservé. */
+    /**
+     * Pare-feu sans état : Symfony appelle peek() avant de vérifier le mot de passe, puis consume().
+     * L'essai est compté ici, une fois.
+     */
     public function peek(Request $request): RateLimit
+    {
+        $request->attributes->set(self::RESERVE, true);
+
+        return $this->reserver($request);
+    }
+
+    /**
+     * Pare-feu à session : depuis Symfony 7.4.24, le listener n'appelle plus peek() mais seulement
+     * consume() (paramètre « stateless » de LoginThrottlingListener). L'essai est alors compté ici ;
+     * sinon, peek() l'a déjà fait et consume() ne recompte pas.
+     */
+    public function consume(Request $request): RateLimit
+    {
+        if ($request->attributes->get(self::RESERVE, false)) {
+            return new RateLimit(0, new \DateTimeImmutable('+' . self::WINDOW . ' seconds'), true, self::ACCOUNT_LIMIT + 1);
+        }
+        $request->attributes->set(self::RESERVE, true);
+
+        return $this->reserver($request);
+    }
+
+    private function reserver(Request $request): RateLimit
     {
         $ipLimit = (int) $this->services->config()['login_ip_limit'];
         if ($ipLimit > 0) {
@@ -62,11 +90,6 @@ final class LoginLimiter implements PeekableRequestRateLimiterInterface
     }
 
     /** Appelé après un échec : l'essai est déjà compté, il n'y a rien à ajouter. */
-    public function consume(Request $request): RateLimit
-    {
-        return new RateLimit(0, new \DateTimeImmutable('+' . self::WINDOW . ' seconds'), true, self::ACCOUNT_LIMIT + 1);
-    }
-
     /** Appelé après une connexion réussie. */
     public function reset(Request $request): void
     {

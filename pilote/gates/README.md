@@ -48,23 +48,26 @@ preuves du cycle de craft (`../../skills/cycle-dev.md`), pas des analyseurs. Un 
 bloque jamais un commit ; le bloquer le ferait contourner, pas corriger. Les rapports sont aussi des
 preuves pour l'autoévaluation CyFun (`../../skills/conformite.md` §2ter et §2quater).
 
-## Référence KIT (`foyer/kit-php/`)
+## Référence KIT (`foyer/kit-php/`, tout par Docker, aucun PHP local)
 
 ```
-plancher/verify   php scripts/verify.php
-contrat           php bin/console app:gate:contract
-unit              php bin/phpunit --testsuite Unit
-integration       php bin/phpunit --testsuite Integration
-bdd               php bin/behat
-e2e               (cd frontend && npm run e2e)
-typecheck         (cd frontend && npm run typecheck)
-test-front        (cd frontend && npm run test)
-doc-vivante       (cd frontend && npm run docs:living)      # non bloquant
-migrations        php bin/console app:migrate                # up/down réversible
-sbom              composer CycloneDX:make-sbom --output-format=JSON --output-file=sbom.cdx.json --omit=dev
+plancher          bash harness/run-plancher.sh       # secrets (Gitleaks), SBOM CycloneDX back et front (Trivy) ; SCA en rapport
+verify            bash harness/run-verify.sh         # G1/G2/H1/C1/D1/K1
+architecture      bash harness/run-architecture.sh   # sens des couches, un test par cas d'usage, cliquet
+contrat           bash harness/run-contract.sh       # client typé api.ts à jour du contrat
+unit + bdd        bash harness/run-phpunit.sh
+integration       bash harness/run-integration.sh    # login sans privilège, migrations, cloisonnement
+e2e               bash harness/e2e-smoke.sh ; bash harness/e2e-apiplatform.sh
+visuel            bash harness/run-visual.sh         # goldens Chromium
+deploiement       bash harness/repeter-deploiement.sh
+lint              bash harness/run-lint.sh           # PHPStan, rapport de jalon, non bloquant
+doc-vivante       bash harness/run-demo.sh           # non bloquant
+ci (tous)         bash harness/ci.sh                 # vérifié complet par pilote/gates/ci-complet.sh
 ```
 
-Le scan conteneur et les rapports de jalon vivent en CI : gabarits dans [`../../tools/gates/`](../../tools/gates/).
+Les deux autres kits suivent les mêmes noms (`kit-*/AGENTS.md`). Le scan d'une **image** livrée
+se joue là où l'image est construite (gate `k8s` de kit-actix) ; les gabarits CI sont dans
+[`../../tools/gates/`](../../tools/gates/).
 
 ## Référence DOGFOOD RÉTROFIT (`stagesmed-retrofit-test/harness/`)
 
@@ -79,3 +82,8 @@ doc-vivante               bash harness/run-demo.sh [filtre]        # non bloquan
 
 > Convention : tout nouveau projet expose ses gates sous ces mêmes **noms** dans son `AGENTS.md`,
 > pour que le pilote soit rejouable à l'identique quel que soit le runtime.
+
+> **Une entrée unique** : `bash harness/ci.sh` rejoue tous les gates bloquants, en local comme en
+> CI hébergée. `bash pilote/gates/ci-complet.sh <projet>` vérifie, sans rien exécuter, qu'aucun
+> gate du tableau de l'`AGENTS.md` n'y manque (sauf `doc-vivante` et ce qui se dit « hors
+> `ci.sh` »). Condition de sortie de la phase 3 du rétrofit (#25) ; les trois kits la passent.

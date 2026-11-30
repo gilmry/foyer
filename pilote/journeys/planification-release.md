@@ -5,6 +5,31 @@
 > [`../../skills/abaque-cout-capacite.md`](../../skills/abaque-cout-capacite.md) pour chiffrer.
 > Le produit **tourne déjà** (et est censé conforme) ; on cadre et livre un **gros incrément**.
 
+## Phase K — Reprendre le kit (quand le kit d'origine a évolué)
+> Ouverte par le signal `evolution-kit` (`../signaux.md`), ou à la demande. Décision :
+> [`../ADR-evolution-des-kits.md`](../ADR-evolution-des-kits.md). Un correctif de sécurité du kit
+> (`correctif-kit`) ne passe pas par ici : il part en `exploitation` · E1bis, sans attendre une release.
+- **Rôle** : [`../roles/gate-runner.md`](../roles/gate-runner.md) pour les gates, persona
+  [lead developer](../../personas/lead-developer.md) pour les propositions.
+- **Faire** :
+  1. **Mesurer l'écart** : `bash <dépôt Foyer>/pilote/kit-depuis.sh <kit> <origine> <projet>`, avec
+     le kit et le commit de la ligne « Kit d'origine » du registre, sur le dépôt Foyer à jour de
+     `main`. Chaque ligne de la sortie devient une ligne du bloc « Reprises du kit » du registre.
+  2. **Socle** (lignes `socle`) : remplacer en bloc chaque fichier du socle par celui du kit, avec
+     `socle.txt` et `socle.sha256`. Une ligne `socle-projet` (fichier du socle modifié par le
+     projet) arrête : on le rend au kit, ou on le sort du socle par ADR du projet (point d'arbitrage
+     « Fichier du socle modifié par le projet »). Sortie : règle K1 de `verify` 🟢.
+  3. **Propositions** (lignes `facultatif`) : pour chacune, adopter, adapter ou refuser, avec une
+     phrase de raison au registre. Une adoption suit le cycle-dev (phase C), à son échelle.
+  4. **Changements cassants** (lignes `cassant`) : la conduite de l'entrée du journal est la preuve
+     ; reprendre est un **point d'arbitrage** (« Reprise d'un changement cassant du kit »).
+  5. **Gates** : `bash harness/ci.sh` 🟢 (et `bash pilote/gates/ci-complet.sh <projet>` 🟢).
+  6. **Origine** : réécrire la ligne « Kit d'origine » et la clé `kit-origine` de l'en-tête machine
+     au commit Foyer repris, et copier le journal `EVOLUTIONS.md` du kit dans le projet, **seulement**
+     gates verts. Le cockpit compare ce journal à celui du kit : une entrée absente reste « à
+     reprendre ». Une entrée refusée reste notée au registre, avec sa raison.
+- **Sortie** : registre à jour (origine, reprises), gates verts. La livraison suit la phase L.
+
 ## Phase A — Conception BMAD ciblée sur la release
 - **Rôle** : [`../roles/conception-bmad.md`](../roles/conception-bmad.md)
 - **Faire** :
@@ -31,6 +56,21 @@
   partir d'un **vert connu**. Rouge → corriger la cause **avant** d'empiler la release.
 - **Sortie** : socle 🟢 documenté au registre.
 
+## Phase M — Maquette cliquable (facultative, avant le back)
+- **Déclencheur** : le contrat issu de la conception existe, et l'écran gagne à être vu avant que
+  le back soit construit (un parcours nouveau, un écran dense, un utilisateur à convaincre). Sinon,
+  la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md) (§ La maquette), dans le mode
+  maquette de l'atelier du kit : front seul, API simulée depuis le contrat et ses exemples.
+- **Faire** : construire et montrer l'îlot à un utilisateur ; vibe coding libre dans l'îlot.
+  L'écran ne peut montrer que ce que le contrat offre ; s'il lui manque un champ ou une règle :
+  **arrêt**, demande de changement de domaine, retour à la conception. Le contrat ne change pas
+  dans la maquette.
+- **Sortie** : l'îlot commité, construit sur le client généré, qui servira tel quel sur le vrai
+  back ; les demandes de changement de domaine au backlog.
+
 ## Phase C — Cycle-dev de la release
 - **Rôle** : extracteur-couche (back) + [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md) (front)
 - **Faire** : dérouler les stories en rouge/vert/bleu, dans l'ordre des couches ; **contrat**
@@ -40,6 +80,19 @@
   contrat → arbitrage (`../arbitrage.md`).
 - **Sortie** : release prête, gates verts, preuve de valeur à jour, un commit par étape
   (`release(<périmètre>): <étape>`).
+
+## Phase U — Retouche UX (facultative, quand l'écran gêne)
+- **Déclencheur** : un utilisateur réel revoit l'écran et bute (« je n'y arrive pas », pas « c'est
+  faux »), ou une doléance d'ergonomie routée par [`../signaux.md`](../signaux.md). Aucun
+  déclencheur : la phase est sautée.
+- **Rôle** : [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md), sous le persona
+  [`../../personas/chercheur-ux.md`](../../personas/chercheur-ux.md), skill
+  [`../../skills/retouche-ux.md`](../../skills/retouche-ux.md), dans le mode atelier du kit.
+- **Faire** : retoucher l'îlot (composants, styles, libellés, enchaînement des écrans), gates
+  structurels rejoués à chaque sauvegarde. Si la retouche touche le contrat ou le domaine :
+  **arrêt**, demande de changement de domaine au backlog, retour à la conception.
+- **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
+  demandes de changement de domaine au backlog.
 
 ## Phase D — Clôture
 - **Rôle** : [`../roles/verrouillage-convergence.md`](../roles/verrouillage-convergence.md)

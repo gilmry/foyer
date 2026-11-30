@@ -1,10 +1,18 @@
-# Atelier de vibe coding du kit-actix : on parle à l'agent, l'application change sous ses yeux.
+# Atelier de retouche UX du kit-actix : on parle à l'agent, l'îlot change sous ses yeux.
 #
 #   back       cargo watch : le serveur actix se recompile et redémarre à chaque sauvegarde
-#   front      Astro + Svelte en dev (HMR), mobile first ; /api relayé vers le back
+#   front      l'îlot Svelte servi par Vite en dev (HMR), mobile first ; /api relayé vers le back
 #   agent      Claude Code (ou OpenCode) dans un terminal web (ttyd)
 #   journaux   Dozzle, derrière un proxy de socket Docker en LECTURE SEULE
-#   pilotage   la page qui réunit terminal, application et journaux (iframes)
+#   garde      le voyant : rejoue verify et architecture à chaque sauvegarde, et tient le périmètre
+#              de la retouche UX (harness/perimetre.sh : contrat et domaine touchés = arbitrage)
+#   pilotage   la page qui réunit terminal, application, journaux et voyant
+#
+# Deux modes (profils compose, choisis par atelier/lancer.sh) :
+#   complet    base et back réels : la retouche UX d'un écran qui a émergé du domaine
+#   maquette   ni base ni back : « simulation » (Prism) sert le contrat OpenAPI et ses exemples,
+#              l'îlot devient une maquette cliquable, front seul. Le contrat vient de la conception
+#              (BMAD) ; la maquette ne le change pas, elle en fait une demande (périmètre).
 #
 # Mêmes standards que la production : identité interne, protection par personne (une clé par
 # personne, coffre de clés dans une base séparée), migrations jouées au démarrage. Seule
@@ -12,7 +20,9 @@
 # uniquement avec TODO_ENV=development. Pour OpenBao, voir harness/e2e-coffre-serveur.sh.
 #
 # Lancement (depuis kit-actix/) : bash atelier/lancer.sh   — ou à la main :
-#   sops exec-env atelier/secrets.sops.env 'docker compose -f atelier/compose.yml up --build'
+#   COMPOSE_PROFILES=complet sops exec-env atelier/secrets.sops.env \
+#     'docker compose -f atelier/compose.yml up --build'
+# (sans profil, ni base ni back ne démarrent ; FOYER_DEPOT désigne le dépôt Foyer, voir lancer.sh)
 # Tous les ports sont liés à 127.0.0.1 : un accès distant passe par un reverse proxy HTTPS avec
 # une vraie authentification, jamais par une ouverture directe.
 name: atelier-kit-actix
@@ -23,6 +33,7 @@ x-durci: &durci
 
 services:
   base:
+    profiles: [complet]
     image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       POSTGRES_PASSWORD: atelier
@@ -37,6 +48,7 @@ services:
 
   back:
     <<: *durci
+    profiles: [complet]
     build: {context: images, dockerfile: back.Dockerfile}
     image: atelier-kit-actix-back:local
     # -w : ne surveiller que ce qui compile (pas public/ ni le front, servis à part).
@@ -66,19 +78,34 @@ services:
 
   front:
     <<: *durci
-    image: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-    user: "1000:1000"
-    working_dir: /workspace/frontend-site
-    command: sh -c "npm ci --no-audit --no-fund && npx astro dev --host 0.0.0.0 --port 4321"
+    build: {context: images, dockerfile: front.Dockerfile}
+    image: atelier-kit-actix-front:local
+    working_dir: /workspace/frontend-todos
+    command: sh -c "npm ci --no-audit --no-fund && exec npx vite --config vite.atelier.config.mjs"
     volumes:
       - ..:/workspace
-      - front_modules:/workspace/frontend-site/node_modules
+      - front_modules:/workspace/frontend-todos/node_modules
     environment:
       HOME: /tmp
-      ATELIER_API: http://back:8080
-      CHOKIDAR_USEPOLLING: "true"   # sauvegardes faites depuis un autre conteneur ou depuis WSL
+      ATELIER_API: ${ATELIER_API:-http://back:8080}
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
     ports:
       - "127.0.0.1:${ATELIER_PORT_APP:-4321}:4321"
+    networks: [application]
+
+  simulation:
+    <<: *durci
+    profiles: [maquette]
+    # L'API simulée depuis le contrat : réponses tirées des exemples, requête hors contrat refusée
+    # (404 sur un chemin absent ; sur un corps invalide, l'erreur que le contrat déclare). Sans état : une création ne s'ajoute pas
+    # à la liste. -m false : le mode multiprocessus de Prism 5.15 ne démarre pas.
+    image: stoplight/prism:5.15.10@sha256:586d1f0f94f8d0eaf20b26b8b41f985f2a2d494bea297bd3988c3de3eb87094e
+    command: ["mock", "/contrat/todos.openapi.json", "-h", "0.0.0.0", "-p", "4010", "-m", "false"]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ../openapi:/contrat:ro
     networks: [application]
 
   agent:
@@ -87,13 +114,49 @@ services:
     image: atelier-kit-actix-agent:local
     volumes:
       - ..:/workspace        # le kit seulement : ni socket Docker, ni clés, ni $HOME de l'hôte
+      - ./etat:/workspace/atelier/etat:ro   # le verdict et l'empreinte d'entrée : lus, jamais réécrits
+      - ${FOYER_DEPOT:-./sans-foyer}:/foyer:ro   # le cœur Foyer (pilote/, skills/…) : lu, jamais écrit
     environment:
+      FOYER_ATELIER: "1"     # les hooks Stop et pre-commit tiennent alors le périmètre de la retouche
+      FOYER_DEPOT: /foyer
+      FOYER_PILOTE: ${TTYD_USER:-}   # qui pilote : la personne authentifiée par le terminal (ADR-005)
       CLAUDE_CODE_OAUTH_TOKEN:   # injecté par « sops exec-env », jamais écrit sur disque
       TTYD_USER: ${TTYD_USER:?TTYD_USER manquant (secrets.sops.env)}
       TTYD_PASS: ${TTYD_PASS:?TTYD_PASS manquant (secrets.sops.env)}
       AGENT_HARNAIS: ${AGENT_HARNAIS:-claude}
-    # Durcissement suivant : réseau sortant limité au fournisseur du modèle et aux registres.
-    networks: [pilotage, sortie]
+      # Toute sortie passe par le mandataire à liste blanche (#74) ; l'agent n'a aucune autre route.
+      HTTPS_PROXY: http://sortant:8888
+      HTTP_PROXY: http://sortant:8888
+      https_proxy: http://sortant:8888
+      http_proxy: http://sortant:8888
+      NO_PROXY: localhost,127.0.0.1
+      no_proxy: localhost,127.0.0.1
+      # Ni télémétrie, ni rapport d'erreur, ni vérification de mise à jour : moins de domaines à ouvrir.
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    depends_on: [sortant]
+    networks: [pilotage, filtre]
+
+  sortant:
+    <<: *durci
+    # Le seul chemin de l'agent vers internet : liste blanche de domaines (atelier/sortant/).
+    build: {context: sortant}
+    image: atelier-kit-actix-sortant:local
+    read_only: true
+    networks: [filtre, sortie]
+
+  garde:
+    <<: *durci
+    # Même image que le front : bash, find, grep, sed et node pour écrire le verdict en JSON.
+    image: node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+    user: "1000:1000"
+    read_only: true
+    command: ["bash", "/workspace/atelier/garde.sh"]
+    environment:
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
+    volumes:
+      - ..:/workspace:ro     # il lit le code, il n'y écrit jamais
+      - ./etat:/etat         # seul endroit où il écrit : le verdict
+    network_mode: none
 
   socket:
     # Seul conteneur à voir le socket Docker : lecture des conteneurs et de leurs journaux,
@@ -127,16 +190,21 @@ services:
       DOZZLE_ENABLE_ACTIONS: "false"
       DOZZLE_ENABLE_SHELL: "false"
     depends_on: [socket]
+    # Dozzle s'arrête si le proxy du socket ne répond pas encore : il réessaie (course au démarrage).
+    restart: on-failure
     networks: [journaux, pilotage]
 
   pilotage:
     <<: *durci
     image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    # nginx s'arrête s'il ne résout pas « journaux » au démarrage : il réessaie.
+    restart: on-failure
     read_only: true
     tmpfs: [/tmp]
     volumes:
       - ./pilotage/index.html:/usr/share/nginx/html/index.html:ro
       - ./pilotage/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./etat:/usr/share/nginx/html/etat:ro
     environment:
       ATELIER_PORT_APP: ${ATELIER_PORT_APP:-4321}
     ports:
@@ -150,6 +218,7 @@ networks:
   application: {}
   pilotage: {internal: true}
   journaux: {internal: true}
+  filtre: {internal: true}   # l'agent et son mandataire sortant, rien d'autre
   sortie: {}
   entree: {}
 

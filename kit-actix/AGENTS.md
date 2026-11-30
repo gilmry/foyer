@@ -33,7 +33,9 @@ Volumes de cache cargo → compilations rapides après la première.
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify`/`plancher` (G1/G2/H1/C1) | `bash harness/verify.sh` | — |
+| `verify` (G1/G2/G3/H1/C1/K1) | `bash harness/verify.sh` | — |
+| `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
+| `lint` (clippy (JSON de cargo), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine+application, protection par personne) | `bash harness/run-tests.sh` | — |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
@@ -45,9 +47,13 @@ Volumes de cache cargo → compilations rapides après la première.
 | `restauration-cle` (perte d'OpenBao, clé maîtresse SOPS/age du dépôt, ADR-002) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev (auto) |
 | `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
-| `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste) | k3d (auto, détruit en fin) |
+| `k8s` (k3s jetable monté comme Sluis : CNPG et OpenBao raft par Helm, zones Kustomize, smoke HTTPS, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age, ADR-004) | `bash harness/e2e-k8s.sh` (k3d, kubectl, kustomize, helm sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
+| `architecture` (sens des dépendances : domaine ← application ← adaptateurs, HTTP sans adaptateur concret, un test par cas d'usage ; cliquet sur les écarts hérités de `harness/architecture-ecarts.txt`) | `bash harness/architecture.sh` | — |
+| `atelier` (l'atelier de retouche UX démarre : terminal à identifiants, socket Docker en lecture seule, Vite et `/api`, rechargement du front et du back, voyant rouge, arbitrage puis vert, hooks Stop et pre-commit qui tiennent l'architecture et le périmètre ; sur une copie jetable du kit, #62, #73) | `bash harness/e2e-atelier.sh`. Sauté par `KIT_ATELIER=0 bash harness/ci.sh`, alors écrit « non joué » | images de l'atelier, projet compose à lui (auto, détruit en fin) |
+| `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image Prism épinglée, projet compose à lui (auto, détruit en fin) |
+| `ui-foyer` (UI Foyer v0 : le journal refuse ce qui n'a pas sa forme, les hooks ne gardent que le nom d'une commande `/foyer-*`, le garde écarte les lignes piégées, la page affiche qui pilote en texte, le bouton « État » écrit `/foyer-status` dans le terminal et le soumet ; Chromium sur une copie jetable, agent shell, #78) | `bash harness/e2e-ui-foyer.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image du gate visuel, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
-| **tous** | `bash harness/ci.sh` | PostgreSQL + OpenBao + Keycloak dev (auto) |
+| **tous** | `bash harness/ci.sh` (`KIT_K8S=0`, `KIT_ATELIER=0` : sans ces gates) | PostgreSQL + OpenBao + Keycloak dev (auto) |
 
 **Reconstruction totale** (OpenBao, base métier et coffre de clés perdus) : il suffit du dépôt (`secrets/cle-maitresse.sops.yaml` : clé maîtresse toutes versions et clé d'index), des deux sauvegardes (`pg_dump` métier, `pg_dump` des clés) et d'**une** clé age de secours. Sur un OpenBao neuf : `coffre-serveur.sh reconstruire`, `coffre-serveur.sh relever-version N`, `pg_restore` des deux bases, `accounts replay-journal`, puis report de `.secrets/openbao-app.env`. Les clés age ne sont jamais dans une sauvegarde (ADR-002, point 12 ; prouvé par `effacement`, étape 6).
 
@@ -146,6 +152,71 @@ trois** (le gate `deploiement` le vérifie).
 - **Limite du spike** : le harnais démarre OpenBao en **mode dev avec le jeton racine**. C'est
   réservé à la mesure ; la cible est un jeton court délivré à l'application (ADR-042 de Sluis,
   point 6). Index aveugles, rotation et effacement par destruction de clé : ADR-002, points 6 à 12.
+
+## Socle et évolutions du kit
+
+- Les fichiers de `socle.txt` appartiennent au kit : un projet dérivé **ne les modifie pas**. Ils
+  sont remplacés en bloc à la mise à jour du kit. Un fichier qu'il faut changer sort de la liste
+  par ADR du projet.
+- `EVOLUTIONS.md` classe chaque changement du kit qui compte pour un projet dérivé : correctif de
+  sécurité, amélioration facultative, changement cassant avec sa conduite. Une PR qui change le kit
+  y ajoute son entrée dans le même commit.
+- Le registre du projet note l'origine : `kit-<nom> @ <commit Foyer> (date)`
+  (`pilote/ADR-evolution-des-kits.md` dans le dépôt Foyer).
+
+## Dans l'atelier (retouche UX)
+
+`bash atelier/lancer.sh` monte l'atelier : l'agent dans un terminal web, l'îlot servi par Vite en
+rechargement à chaud, le back recompilé par `cargo watch`, les journaux, et une page de pilotage
+sur `127.0.0.1:3000` qui montre l'application au format mobile. On y **retouche l'UX** d'un écran
+qui a émergé du domaine (`../skills/retouche-ux.md`).
+
+`bash atelier/lancer.sh --maquette` monte la **maquette cliquable** : le même atelier, sans base
+ni back. `/api` est l'API simulée depuis `openapi/todos.openapi.json` (Prism) : chaque réponse est
+un exemple du contrat, un chemin absent répond 404. On y construit et montre l'îlot avant que le
+back existe ; il servira tel quel sur le vrai back. Elle est sans état (une création ne s'ajoute
+pas à la liste), et le relais de Vite tient une seule session fictive, ouverte par une connexion
+réussie. Le contrat vient de la conception : la maquette ne le change pas (même périmètre).
+
+- **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
+  écrans). Si la retouche demande de toucher `openapi/`, `src/domain/`, `src/application/` ou
+  `database/migrations/`, **ne le fais pas** : écris une demande de changement de domaine (la
+  phrase de l'utilisateur, l'écran, le changement de contrat pressenti, ce que l'îlot a déjà
+  essayé) dans `docs/demandes-domaine/` (modèle : `MODELE.md`), et arrête-toi. Elle repart en
+  conception. Ce périmètre est tenu, pas seulement dit : `bash harness/perimetre.sh` compare ces
+  zones à leur empreinte d'entrée en session (posée par le service `garde`, effacée à chaque
+  `lancer.sh`, montée en lecture seule pour l'agent) ; le voyant passe alors à **arbitrage**, la
+  fin de tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
+
+- **Pilote Foyer (UI Foyer v0)** : la page montre le registre (porte, phase, arbitrages), qui
+  pilote, sous quel rôle, avec quels skills, et le dernier statut des gates ; ses boutons écrivent
+  `/foyer-status`, `/foyer-next` ou `/foyer-bascule` dans ton terminal. Le dépôt Foyer est monté en
+  lecture seule sur `/foyer` : les commandes `.claude/commands/foyer-*.md` et les sous-agents
+  `.claude/agents/foyer-*.md` de ce projet y renvoient. Tes hooks (`.claude/settings.json`)
+  journalisent commandes, rôles et skills ; pour un événement que rien n'écrit (un arbitrage), lance
+  `bash harness/evenement.sh <type> <nom> [statut]`. Jamais de texte libre dans le journal : la
+  commande refuse ce qui n'a pas sa forme.
+- **Voyant** : le service `garde` rejoue `bash harness/verify.sh`,
+  `bash harness/architecture.sh` et `bash harness/perimetre.sh` à chaque sauvegarde et écrit leur verdict dans
+  `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran
+  marche.
+- **Trois verrous, pas une consigne** : le voyant rouge (ou en arbitrage) se voit ; un tour de
+  l'agent ne se termine pas en rouge ni hors du périmètre (hook `Stop` de `.claude/settings.json`, trois refus au plus, puis l'humain
+  tranche) ; rien ne se committe en rouge, ni hors du périmètre depuis l'atelier (hook `pre-commit`, posé par `atelier/lancer.sh` quand
+  le kit est la racine du dépôt). OpenCode n'a pas encore son équivalent du hook `Stop`.
+- **Écarts hérités** : `harness/architecture-ecarts.txt` liste ceux qui existaient à la naissance
+  de la règle. On en retire, on n'en ajoute jamais sans ADR.
+- **Réseau sortant borné** (#74) : l'agent n'est que sur des réseaux internes ; sa seule sortie
+  est le service `sortant` (tinyproxy), qui n'admet que les domaines de
+  `atelier/sortant/liste-blanche.txt` (fournisseur du modèle, connexion `/login`, registre npm),
+  en HTTPS sur 443. Un domaine refusé est écrit dans le journal du service. Ajouter un domaine est
+  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent. Limites : le filtre
+  porte sur le nom d'hôte, pas sur l'usage. `registry.npmjs.org` admet un `npm publish`, et
+  `api.anthropic.com` un envoi vers un autre compte : l'exfiltration est **bornée**, pas
+  impossible. OpenCode à travers le filtre n'est pas prouvé (d'autres domaines sont probables).
+- **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
+- L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
+- `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).
 
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).
