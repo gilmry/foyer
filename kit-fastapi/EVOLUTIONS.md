@@ -59,6 +59,8 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     pouvait l'envoyer n'importe où.
   - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
     domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
+    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
 
 - 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
   - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale

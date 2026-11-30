@@ -233,6 +233,15 @@ rm "$T/essai-a/RELEASE.md"
 [ "$(ligne essai-a "l['kit'], l['kit_manque']")" = "None None" ] || echec "portefeuille : un kit sans kit-origine au registre"
 [ "$(ligne essai-b "','.join(sorted(l['alertes']))")" = "correctif-kit,couverture,echeance-export,porte-bloquee,sonde-rouge" ] \
   || echec "portefeuille : alertes d'essai-b inattendues ($(ligne essai-b "l['alertes']"))"
+# Le correctif repris en E1bis : sa première ligne entre au journal du projet, l'alerte s'éteint.
+python3 - "$FOYER/kit-php/EVOLUTIONS.md" "$T/essai-b/EVOLUTIONS.md" <<'PY'
+import sys
+kit, projet = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[1:])
+manque = [l for l in kit if l.startswith("- 🔒 ") and l not in projet]
+open(sys.argv[2], "a", encoding="utf-8").write(manque[0] + "\n")
+PY
+[ "$(ligne essai-b "l['kit_manque']['correctifs'], l['kit_manque']['evolutions'], 'correctif-kit' in l['alertes']")" = "0 1 False" ] \
+  || echec "portefeuille : le correctif repris en E1bis n'éteint pas l'alerte ($(ligne essai-b "l['kit_manque']"))"
 curl -sf "$P/api/portefeuille" | grep "$INJECTION" >/dev/null && echec "le texte libre d'un registre sort par le portefeuille"
 grep -r "$INJECTION" "$COCKPIT_ETAT_DIR" >/dev/null && echec "le texte libre d'un registre est entré dans l'état du cockpit"
 echo "  ✓ cockpit-portefeuille : gabarit sans alerte, registre rempli et ses alertes, absent et ambigu nommés, texte libre retenu"

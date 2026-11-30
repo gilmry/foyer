@@ -99,7 +99,7 @@ Cycle rouge / vert / bleu avec ses gardiens de tags (`skills/cycle-dev.md`), pla
 de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabarits CI
 (`tools/gates/`).
 
-- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. Le **plancher** est complet depuis le 2026-11-30 (#56) : gate `plancher` dans les trois (secrets par Gitleaks, SBOM CycloneDX du back et du front par Trivy depuis les verrous, rattachés au commit ; SCA en rapport de jalon), et scan de l'image livrée dans le gate `k8s` de kit-actix (rouge sur critique ou haute corrigeable, exception datée pour une faille non atteignable de la base distroless). Le premier passage a trouvé, et fait corriger en versions de correctif : 12 CVE de Symfony (kit-php), vite, devalue et source-map-js (les trois îlots), rustls (kit-actix). La montée de Symfony a elle-même cassé sans bruit la limite des essais de connexion, vue par le gate `e2e-apiplatform` et corrigée dans `LoginLimiter`. Le lint suit le même jour, en rapport de jalon jamais bloquant (`harness/run-lint.sh` : clippy, ruff, PHPStan). Reste : le lint des îlots (ESLint, qui demande d'ajouter des paquets à chaque îlot), et jsonwebtoken 9 → 10 (montée majeure, à trier en gate review).
+- **Kits** : tests, e2e, visuel, secrets, migrations réversibles, pureté et contrat passent dans les trois. Le **plancher** est complet depuis le 2026-11-30 (#56) : gate `plancher` dans les trois (secrets par Gitleaks, SBOM CycloneDX du back et du front par Trivy depuis les verrous, rattachés au commit ; SCA en rapport de jalon), et scan de l'image livrée dans le gate `k8s` de kit-actix (rouge sur critique ou haute corrigeable, exception datée pour une faille non atteignable de la base distroless). Le premier passage a trouvé, et fait corriger en versions de correctif : 12 CVE de Symfony (kit-php), vite, devalue et source-map-js (les trois îlots), rustls (kit-actix). La montée de Symfony a elle-même cassé sans bruit la limite des essais de connexion, vue par le gate `e2e-apiplatform` et corrigée dans `LoginLimiter`. Le lint suit le même jour, en rapport de jalon jamais bloquant (`harness/run-lint.sh` : clippy, ruff, PHPStan). Reste : le lint des îlots (ESLint, qui demande d'ajouter des paquets à chaque îlot), et jsonwebtoken 9 → 10 (montée majeure, à trier en gate review, #80). L'exception datée du scan d'image expire le 2026-12-30 (#81).
 - **Sluis** : il juge le dépôt cible par son contrat. Les gabarits portent ses noms de job (34.7a et 34.7b fusionnées).
 - **H0** :
   - #9 : rejouer le plancher aligné dans la sandbox ;
@@ -296,7 +296,7 @@ exploration faite ailleurs entre par le rétrofit. Phase U des parcours `nouveau
     composition) ; périmètre (le contrat, écrit à la main dans ce kit, touché = arbitrage) ; hooks
     `Stop` (dans l'agent, qui a PHP) et `pre-commit`. Sans maquette cliquable ni panneau du pilote.
 - **Priorité** : les decks (#77) ; puis la maquette cliquable et le panneau du pilote dans
-  kit-fastapi et kit-php.
+  kit-fastapi et kit-php (#82).
 
 ### C12 · Piloter et cockpit
 
@@ -335,7 +335,7 @@ sont conçus dans les ADR-005 et 007 de kit-actix.
     kit » au registre. Le portefeuille du cockpit compte ce que chaque produit n'a pas repris de
     son kit, et lève l'alerte `correctif-kit` pour un correctif de sécurité non repris. Pas encore
     rejouée sur un projet dérivé réel ; le cockpit alerte, il n'instancie pas encore de pilote sur
-    ce signal (#70).
+    ce signal (#70, #83).
 - **Décisions** : les ADR-005 (UI Foyer) et 007 (cockpit) de kit-actix sont acceptés le 2026-11-29.
 - **Priorité** : le reste de l'ADR-005 (Traefik et authentification commune, SSE), puis le portefeuille
   du cockpit (collecteur des registres) ; #79 reste ouverte pour eux.

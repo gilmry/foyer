@@ -165,11 +165,15 @@ services:
       DOZZLE_ENABLE_ACTIONS: "false"
       DOZZLE_ENABLE_SHELL: "false"
     depends_on: [socket]
+    # Dozzle s'arrête si le proxy du socket ne répond pas encore : il réessaie (course au démarrage).
+    restart: on-failure
     networks: [journaux, pilotage]
 
   pilotage:
     <<: *durci
     image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    # nginx s'arrête s'il ne résout pas « journaux » au démarrage : il réessaie.
+    restart: on-failure
     read_only: true
     tmpfs: [/tmp]
     volumes:

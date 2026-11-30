@@ -251,7 +251,10 @@ On y **retouche l'UX** d'un écran qui a émergé du domaine (`../skills/retouch
   est le service `sortant` (tinyproxy), qui n'admet que les domaines de
   `atelier/sortant/liste-blanche.txt` (fournisseur du modèle, connexion `/login`, registre npm),
   en HTTPS sur 443. Un domaine refusé est écrit dans le journal du service. Ajouter un domaine est
-  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent.
+  un choix de sécurité, dit dans le commit : le jeton du modèle est dans la mémoire de l'agent. Limites : le filtre
+  porte sur le nom d'hôte, pas sur l'usage. `registry.npmjs.org` admet un `npm publish`, et
+  `api.anthropic.com` un envoi vers un autre compte : l'exfiltration est **bornée**, pas
+  impossible. OpenCode à travers le filtre n'est pas prouvé (d'autres domaines sont probables).
 - **Données fictives uniquement** : les prompts partent chez le fournisseur du modèle.
 - L'atelier ne livre rien : la mise en ligne passe par les gates et la phase L du pilote.
 - `bash atelier/lancer.sh --nettoyer` rend le disque (volumes et images de l'atelier).

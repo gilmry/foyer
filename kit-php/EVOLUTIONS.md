@@ -71,6 +71,8 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     pouvait l'envoyer n'importe où.
   - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
     domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
+    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
 
 - ➕ **Atelier de retouche UX** (#76), même contrat que ceux de kit-actix et kit-fastapi.
   - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,

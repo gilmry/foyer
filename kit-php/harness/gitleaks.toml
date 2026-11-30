@@ -7,4 +7,9 @@ useDefault = true
 
 [allowlist]
 description = "dépendances installées et sorties, jamais versionnées"
-paths = ['''(^|/)(vendor|node_modules|target|\.venv|var|harness/rapports)/''']
+# Ancré à la racine du kit (« /src/ » en mode dir, rien en mode git) ; node_modules partout, car
+# chaque îlot et chaque harnais Node a le sien. Un « src/var/ » du projet reste analysé.
+paths = [
+  '''^(/src/)?(vendor|target|\.venv|var|harness/rapports)/''',
+  '''(^|/)node_modules/''',
+]
