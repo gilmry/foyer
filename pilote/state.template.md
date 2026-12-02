@@ -102,6 +102,13 @@ kit-origine: —
 <!-- Télémétrie : relevée à la clôture de chaque story. Sans elle, le CSI n'a rien à recaler et les
      priors [caler] de l'abaque ne se resserrent jamais (gilmry/foyer#10). -->
 
+## Revues des gardiens
+<!-- Rôle gardien-de-tags : une ligne par story, classe et moment. `@happy` est au PO :
+     sans réponse, la ligne reste « non relu » et se voit à la promotion. -->
+| Story | Classe | Moment (fin du rouge / bleu) | Gardien | Verdict | Trouvailles (stories ouvertes) |
+|---|---|---|---|---|---|
+| | | | | | |
+
 ## Cible de déploiement
 
 <!-- Où livrer quand les gates sont verts (phase L des parcours, rôle pilote/roles/deployeur-heberge.md).

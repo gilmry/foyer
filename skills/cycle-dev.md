@@ -53,6 +53,8 @@ L'agent qui écrit les tests puis le code ne juge pas seul ses propres tests : s
 
 **Le backlog commun.** Toute trouvaille, d'où qu'elle vienne, devient une story portant sa classe : gardien, [pentester](../personas/pentester.md) avant une release, [testeur exploratoire](../personas/testeur-exploratoire.md), support, [mainteneur sécurité](../personas/mainteneur-securite.md) en production. Elle rouvre un rouge. C'est la boucle vertueuse : **une faille ou un bug trouvé une fois devient un test, et ne peut plus revenir.**
 
+*Dans le pilote.* Le rôle `gardien-de-tags` (`pilote/roles/gardien-de-tags.md`) rend ces deux revues exécutables : un appel par classe et par moment, sous le persona du gardien.
+
 *Coût.* Les deux revues ajoutent du wall-clock. Seul, un gardien est un agent distinct, à contexte frais, qui n'a pas écrit les tests qu'il relit ; l'humain garde `@happy` et tranche sur `@security`.
 
 ## Tracer `SEC-xxx` jusqu'au test

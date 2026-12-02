@@ -31,7 +31,7 @@ Rendre les commandes et sous-agents visibles de Claude Code (copie ou lien) :
 - `/foyer-bascule` — prépare un point irréversible et demande l'arbitrage de modalité.
 
 ## Sous-agents
-Un sous-agent par rôle (`pilote/roles/*.md`), dix, plus `foyer-persona`, qui joue un persona sans rôle exécutable avec le skill que désigne `pilote/signaux.md` — voir [`agents/README.md`](agents/README.md).
+Un sous-agent par rôle (`pilote/roles/*.md`), onze, plus `foyer-persona`, qui joue un persona sans rôle exécutable avec le skill que désigne `pilote/signaux.md` — voir [`agents/README.md`](agents/README.md).
 Le pilote leur délègue l'étape que le parcours désigne ; `foyer-deployeur-heberge` joue la phase
 « livrer » (phase L) quand tous les gates bloquants sont verts.
 

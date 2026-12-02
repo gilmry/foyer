@@ -17,6 +17,7 @@ run bash "$ROOT/harness/run-architecture.sh"   # sens des dépendances entre cou
 run bash "$ROOT/harness/run-contract.sh"
 
 # 3. Tests domaine + application (sans DB).
+run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
 run bash "$ROOT/harness/run-phpunit.sh"
 
 # 4. Intégration (MySQL réel, login sans privilège ; migrations, cloisonnement CQRS et Doctrine).

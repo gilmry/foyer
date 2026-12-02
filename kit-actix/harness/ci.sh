@@ -28,6 +28,7 @@ run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais b
 run bash "$ROOT/harness/architecture.sh"    # sens des dépendances entre couches, test par cas d'usage (A1-A5)
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-tests.sh"       # domaine + application (cargo test, sans DB)
+run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — sqlx CQRS et sea-orm
 run bash "$ROOT/harness/e2e-smoke.sh"       # serveur actix réel (correctness HTTP)
 run env TODO_PERSISTENCE=orm bash "$ROOT/harness/e2e-smoke.sh"  # même parcours, adaptateur sea-orm

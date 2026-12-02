@@ -62,5 +62,14 @@ class TraceSec(unittest.TestCase):
         self.assertEqual(r["sans_test"], ["SEC-002", "SEC-003"])
 
 
+class CopiesDesKits(unittest.TestCase):
+    def test_les_trois_kits_portent_la_meme_version(self):
+        ici = os.path.dirname(os.path.abspath(__file__))
+        source = open(os.path.join(ici, "trace_sec.py"), encoding="utf-8").read()
+        for kit in ("kit-actix", "kit-fastapi", "kit-php"):
+            copie = os.path.join(ici, "..", "..", kit, "harness", "trace_sec.py")
+            self.assertEqual(open(copie, encoding="utf-8").read(), source, kit)
+
+
 if __name__ == "__main__":
     unittest.main()

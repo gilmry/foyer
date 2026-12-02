@@ -124,6 +124,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
 | `doc-vivante` (preuve de valeur) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
+| `trace-sec` (chaque exigence `SEC-xxx` du modèle de menaces citée par un test, aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; non joué tant que `docs/conception/` manque) | `bash harness/run-trace-sec.sh` | — |
 | **tous** | `bash harness/ci.sh` | PostgreSQL (auto) |
 
 Un seul test : `bash harness/run-pytest.sh -k test_toggle`.

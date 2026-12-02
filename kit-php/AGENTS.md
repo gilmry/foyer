@@ -119,6 +119,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur, **non bloquant**) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
+| `trace-sec` (chaque exigence `SEC-xxx` du modèle de menaces citée par un test, aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; non joué tant que `docs/conception/` manque) | `bash harness/run-trace-sec.sh` | non |
 | **tous** | `bash harness/ci.sh` | **oui** |
 
 Un seul test : `bash harness/run-phpunit.sh --filter TodoTest`.

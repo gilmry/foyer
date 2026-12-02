@@ -84,7 +84,16 @@ Avant de « poser le kit », l'agent le **résout lui-même** (le PO ne fournit 
 - **Rôle** : extracteur-couche + frontend-ilots, boucle `../../skills/cycle-dev.md` (rouge/vert/bleu).
 - **Faire** : dérouler les stories « Agent IA Ready », un commit par étape conclusive, la doc
   vivante s'enrichit du même parcours de référence.
-- **Sortie** : incréments prêts, gates verts, preuve de valeur à jour.
+- **Gardiens** (rôle [`../roles/gardien-de-tags.md`](../roles/gardien-de-tags.md), un agent qui
+  n'a pas écrit les tests) : pour chaque story,
+  1. **fin du rouge** : `@negative`/`@edge` (testing engineer) et `@security` (architecte
+     sécurité). Un `RENVOI AU ROUGE` empêche le vert ;
+  2. **au bleu** : les mêmes classes (testing engineer, AppSec), à partir de la matrice du gate
+     `trace-sec` pour `@security`. Regroupable par vague si le registre le dit ;
+  3. `@happy` : question posée au PO, jamais jouée par un agent.
+  Toute trouvaille devient une story du backlog, `@security` devant.
+- **Sortie** : incréments prêts, gates verts (`trace-sec` compris), revues des gardiens au
+  registre, preuve de valeur à jour.
 
 ## Phase U — Retouche UX (facultative, quand l'écran gêne)
 - **Déclencheur** : un utilisateur réel revoit l'écran et bute (« je n'y arrive pas », pas « c'est

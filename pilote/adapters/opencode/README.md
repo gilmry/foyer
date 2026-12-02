@@ -23,7 +23,7 @@ que le cœur du pilote soit chargé.
 L'adaptateur Claude Code installe un sous-agent par rôle (`../claude/agents/`). **Cet adaptateur
 n'en installe pas** : le format d'agents d'OpenCode n'a pas été vérifié ici, et rien n'a été
 essayé. L'équivalent est le cœur lui-même : à chaque étape, l'agent OpenCode **lit
-`pilote/roles/<rôle>.md`** désigné par le parcours et le joue. Les dix rôles sont donc
+`pilote/roles/<rôle>.md`** désigné par le parcours et le joue. Les onze rôles sont donc
 disponibles, sans délégation à un sous-agent isolé.
 
 ## Personas sans rôle
