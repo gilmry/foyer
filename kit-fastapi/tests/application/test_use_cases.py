@@ -88,7 +88,7 @@ def test_list_only_returns_own_todos() -> None:  # @happy
     assert [i["title"] for i in ListTodos(repo).execute(B)] == ["todo de B"]
 
 
-def test_view_never_exposes_owner() -> None:  # @security
+def test_view_never_exposes_owner() -> None:  # @security SEC-K33
     repo = FakeTodoRepository()
     _seed(repo)
     assert set(ListTodos(repo).execute(A)[0]) == {"id", "title", "done", "createdAt", "updatedAt"}
@@ -111,7 +111,7 @@ def test_foreign_todo_behaves_like_unknown() -> None:  # @edge
     assert repo.find("compte-b", todo_of_b).done is False
 
 
-def test_create_refuse_un_libelle_trop_long_ou_non_stockable_sans_rien_enregistrer() -> None:  # @negative @security
+def test_create_refuse_un_libelle_trop_long_ou_non_stockable_sans_rien_enregistrer() -> None:  # @negative @security SEC-K15
     # Ajouté après le premier passage de mutation : sans la validation du cas d'usage, seul le
     # libellé vide était encore refusé (par le constructeur de l'entité).
     from app.domain.todo import rules

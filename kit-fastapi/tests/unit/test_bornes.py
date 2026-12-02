@@ -21,13 +21,13 @@ def _courriel(longueur: int) -> str:
     return "a" * (longueur - len("@exemple.org")) + "@exemple.org"
 
 
-def test_un_jeton_est_expire_a_l_instant_exact_de_son_echeance() -> None:  # @edge @security
+def test_un_jeton_est_expire_a_l_instant_exact_de_son_echeance() -> None:  # @edge @security SEC-K03
     jeton = AccessToken("empreinte", "compte-a", SESSION, NOW, NOW + timedelta(hours=1))
     assert jeton.is_expired(NOW + timedelta(hours=1)) is True
     assert jeton.is_expired(NOW + timedelta(hours=1) - timedelta(microseconds=1)) is False
 
 
-def test_bornes_exactes_a_la_connexion() -> None:  # @edge @security
+def test_bornes_exactes_a_la_connexion() -> None:  # @edge @security SEC-K07
     assert identite.acceptable_for_login(_courriel(identite.EMAIL_MAX + 64), "a" * identite.PASSWORD_MAX)
     assert not identite.acceptable_for_login(_courriel(identite.EMAIL_MAX + 65), MDP)
     assert not identite.acceptable_for_login("a@exemple.org", "a" * (identite.PASSWORD_MAX + 1))
@@ -61,5 +61,5 @@ def test_basculer_date_la_modification() -> None:  # @edge
     assert bascule.updated_at == plus_tard and bascule.created_at == NOW
 
 
-def test_la_vue_du_compte_n_a_que_l_identifiant_et_le_courriel() -> None:  # @security
+def test_la_vue_du_compte_n_a_que_l_identifiant_et_le_courriel() -> None:  # @security SEC-K33
     assert Account("id-1", "a@exemple.org", "hachage", NOW).to_view() == {"id": "id-1", "email": "a@exemple.org"}

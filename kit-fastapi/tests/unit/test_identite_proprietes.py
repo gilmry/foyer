@@ -30,14 +30,14 @@ def test_un_mot_de_passe_trop_court_est_toujours_refuse(courriel: str, mdp: str)
 
 
 @given(COURRIEL, st.integers(min_value=rules.PASSWORD_MAX + 1, max_value=rules.PASSWORD_MAX + 2000))
-def test_un_mot_de_passe_demesure_est_refuse_avant_tout_hachage(courriel: str, longueur: int) -> None:  # @security
+def test_un_mot_de_passe_demesure_est_refuse_avant_tout_hachage(courriel: str, longueur: int) -> None:  # @security SEC-K07
     mdp = "a" * longueur
     assert rules.validate(courriel, mdp) != []
     assert not rules.acceptable_for_login(courriel, mdp)
 
 
 @given(TOUT_TEXTE, st.sampled_from(["\x00", "\ud800"]), MOT_DE_PASSE)
-def test_un_courriel_non_stockable_est_refuse_partout(debut: str, piege: str, mdp: str) -> None:  # @security
+def test_un_courriel_non_stockable_est_refuse_partout(debut: str, piege: str, mdp: str) -> None:  # @security SEC-K07
     courriel = debut + piege + "@exemple.org"
     assert rules.validate(courriel, mdp) != []
     assert not rules.acceptable_for_login(courriel, mdp)

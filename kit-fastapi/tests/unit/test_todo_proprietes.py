@@ -38,7 +38,7 @@ def test_un_libelle_vide_ou_blanc_est_toujours_refuse(titre: str) -> None:  # @n
 
 
 @given(TOUT_TEXTE, st.sampled_from(["\x00", "\ud800", "\udfff"]), TOUT_TEXTE)
-def test_un_libelle_non_stockable_est_toujours_refuse(avant: str, piege: str, apres: str) -> None:  # @security
+def test_un_libelle_non_stockable_est_toujours_refuse(avant: str, piege: str, apres: str) -> None:  # @security SEC-K15
     assert rules.validate({"title": avant + piege + apres}) != []
 
 
@@ -55,7 +55,7 @@ def test_basculer_deux_fois_rend_l_etat_de_depart_sans_toucher_l_original(titre:
 
 
 @given(st.text(min_size=1, max_size=40).filter(lambda t: t.strip()), st.text(min_size=1, max_size=20))
-def test_la_vue_ne_porte_jamais_le_proprietaire(titre: str, proprietaire: str) -> None:  # @security
+def test_la_vue_ne_porte_jamais_le_proprietaire(titre: str, proprietaire: str) -> None:  # @security SEC-K33
     vue = Todo("id-1", proprietaire, titre, False, NOW, NOW).to_view()
     assert "owner_id" not in vue and "ownerId" not in vue
     if proprietaire not in ("id-1", titre, "False"):

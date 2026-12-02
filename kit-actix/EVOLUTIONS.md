@@ -144,6 +144,12 @@ Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la P
 
 ## 2026-12-02
 
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
+
 - ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
   - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
     `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.

@@ -66,6 +66,8 @@ Une exigence de sécurité qui ne se retrouve dans aucun test est un souhait. Le
 3. **Au bleu** — le gardien `@security` (AppSec) part de la matrice produite par le gate, exigence → fichier et ligne, et vérifie ce que le gate ne voit pas : que le test **rougit** quand on viole l'exigence. La colonne « Vérifiée par » du modèle de menaces est mise à jour dans le même commit.
 4. **Avant promotion** — `--complet` : toute exigence déclarée a un test, ou une ligne motivée dans le fichier `--hors-test` (revue AppSec, pentest, risque accepté par un ADR daté). Une ligne sans raison écrite ne dispense de rien.
 
+*Deux séries.* Un kit qui porte son propre modèle de menaces numérote ses exigences `SEC-Kxx` ; le projet garde `SEC-xxx`. Le gate lit les deux fichiers, et les deux séries ne se croisent pas.
+
 *Limite.* Le gate prouve qu'un renvoi existe, pas que le test vaut quelque chose : une citation dans un test vide passe. C'est pourquoi il s'ajoute au gardien et ne le remplace pas. Les identifiants de fonctionnalité (`FR-xxx`, story) se citent de la même façon dans le code et les tests, par usage ; seul `SEC-xxx` est tenu par un gate, parce qu'une menace oubliée ne se voit pas à l'écran.
 
 ## Conditionnement par archétype

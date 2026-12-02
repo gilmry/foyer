@@ -16,7 +16,7 @@ l'affaire du gardien `@security` au bleu.
 """
 import argparse, json, os, re, sys
 
-SEC = re.compile(r"(?<![\w-])SEC-\d{3,}\b")  # pas `NFR-SEC-012`
+SEC = re.compile(r"(?<![\w-])SEC-(?:K\d{2,}|\d{3,})\b")  # pas `NFR-SEC-012` ; `SEC-Kxx` : exigences d'un kit
 EXT = (".py", ".feature", ".rs", ".ts", ".tsx", ".js", ".php", ".java", ".kt", ".cs", ".go", ".sh", ".robot")
 IGNORES = {".git", "node_modules", "target", "vendor", "__pycache__", ".venv", "dist", "build"}
 

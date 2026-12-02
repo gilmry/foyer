@@ -87,6 +87,24 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests de sécurité reliés à ses
+  exigences (lettre de mission sécurité, story 6).
+  - **Zone** : code du projet (`docs/modele-de-menaces.md`, `docs/sec-hors-test.md`,
+    `harness/run-trace-sec.sh`, un identifiant en commentaire de 39 tests).
+  - **Pourquoi** : le kit avait 38 tests `@security` et aucune exigence écrite. 27 exigences
+    `SEC-Kxx`, tirées des ADR ; le gate `trace-sec` lit ce modèle et celui du projet, et n'est
+    plus « non joué » sur le kit nu.
+  - **Mesuré** : 26 exigences citées par un test, 1 tenue par l'analyse statique (motif écrit),
+    0 sans preuve ; 1 test `@security` ne prouvait aucune exigence écrite (ajoutée : SEC-K22).
+  - **À faire** : à l'amorçage, retirer la section « Démonstration » avec le domaine Todo et
+    reprendre le cloisonnement dans le modèle du projet, sous ses identifiants.
+
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
+
 - ➕ **DAST : `harness/run-dast.sh`**, et cible jetable commune au fuzz (lettre de mission
   sécurité, story 5).
   - **Zone** : code du projet (`harness/run-dast.sh`, `harness/cible-jetable.sh`,

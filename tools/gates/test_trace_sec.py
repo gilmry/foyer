@@ -63,6 +63,10 @@ class TraceSec(unittest.TestCase):
 
 
 class CopiesDesKits(unittest.TestCase):
+    def test_les_exigences_d_un_kit_ont_leur_serie(self):
+        self.assertEqual(t.SEC.findall("SEC-K01 SEC-K30, SEC-012 ; pas SEC-K1, SEC-12, NFR-SEC-K02"),
+                         ["SEC-K01", "SEC-K30", "SEC-012"])
+
     def test_les_trois_kits_portent_la_meme_version(self):
         ici = os.path.dirname(os.path.abspath(__file__))
         source = open(os.path.join(ici, "trace_sec.py"), encoding="utf-8").read()

@@ -67,7 +67,7 @@ def _bearer(client) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_security_headers_on_page_api_and_errors(world) -> None:  # @security
+def test_security_headers_on_page_api_and_errors(world) -> None:  # @security SEC-K12
     client, _, _ = world
     for path in ("/", "/api/health", "/api/todos", "/introuvable", "/todos-island/index.js"):
         response = client.get(path)
@@ -95,7 +95,7 @@ def test_unauthenticated_calls_are_401_and_touch_nothing(world) -> None:  # @neg
     assert state.todos.count == 0  # aucun accès aux todos : aucun cas d'usage exécuté
 
 
-def test_owner_field_in_request_is_rejected(world) -> None:  # @security
+def test_owner_field_in_request_is_rejected(world) -> None:  # @security SEC-K32
     client, state, _ = world
     headers = _bearer(client)
     for intrus in ("owner_id", "ownerId", "owner", "proprietaire"):
@@ -105,7 +105,7 @@ def test_owner_field_in_request_is_rejected(world) -> None:  # @security
     assert state.todos.todos.count() == 0
 
 
-def test_validation_error_never_echoes_the_password(world) -> None:  # @security
+def test_validation_error_never_echoes_the_password(world) -> None:  # @security SEC-K22
     client, _, _ = world
     response = client.post("/api/auth/register",
                            json={"email": "a@exemple.test", "password": SECRET, "role": "admin"})
@@ -113,7 +113,7 @@ def test_validation_error_never_echoes_the_password(world) -> None:  # @security
     assert SECRET not in response.text
 
 
-def test_database_failure_gives_generic_500(world) -> None:  # @security
+def test_database_failure_gives_generic_500(world) -> None:  # @security SEC-K13
     client, _, monkeypatch = world
     headers = _bearer(client)
 
@@ -137,7 +137,7 @@ def test_database_failure_gives_generic_500(world) -> None:  # @security
     assert health.status_code == 503 and health.json() == {"status": "indisponible"}
 
 
-def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security
+def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security SEC-K10
     client, state, monkeypatch = world
     client.post("/api/auth/register", json={"email": "a@exemple.test", "password": SECRET})
     login = client.post("/api/auth/login", json={"email": "a@exemple.test", "password": SECRET},
@@ -171,7 +171,7 @@ def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security
     assert client.get("/api/todos", headers=session).status_code == 401  # session révoquée côté serveur
 
 
-def test_registration_closed_by_default(world) -> None:  # @security
+def test_registration_closed_by_default(world) -> None:  # @security SEC-K09
     client, state, monkeypatch = world
     monkeypatch.delenv("TODO_REGISTRATION", raising=False)
     response = client.post("/api/auth/register", json={"email": "a@exemple.test", "password": SECRET})
@@ -214,7 +214,7 @@ def test_json_content_type_is_required(world) -> None:  # @negative
     assert state.todos.todos.count() == 0
 
 
-def test_body_size_is_bounded(world) -> None:  # @security
+def test_body_size_is_bounded(world) -> None:  # @security SEC-K14
     client, state, _ = world
     headers = _bearer(client)
     big = client.post("/api/todos", json={"title": "x" * 20000}, headers=headers)
@@ -251,14 +251,14 @@ def _refusal(headers, chunks):
     return order
 
 
-def test_refused_body_is_read_before_the_answer() -> None:  # @security
+def test_refused_body_is_read_before_the_answer() -> None:  # @security SEC-K14
     """Répondre 413 puis fermer sans lire le corps fait perdre la réponse derrière un frontal."""
     chunks = [b"x" * 8000, b"x" * 8000, b"x" * 4000]
     assert _refusal([(b"content-length", b"20000")], chunks) == ["lu", "lu", "lu", 413]
     assert _refusal([(b"transfer-encoding", b"chunked")], chunks) == ["lu", "lu", "lu", 411]
 
 
-def test_refused_body_is_not_read_without_bound() -> None:  # @security
+def test_refused_body_is_not_read_without_bound() -> None:  # @security SEC-K14
     from app.http import hardening
     assert _refusal([(b"content-length", str(hardening.DRAIN_MAX + 1).encode())], [b"x"]) == [413]
     # Corps sans longueur annoncée : la lecture s'arrête dès la limite franchie.
@@ -285,7 +285,7 @@ def test_unstorable_text_is_a_validation_error_not_a_500(world) -> None:  # @neg
     assert state.todos.todos.count() == 0
 
 
-def test_public_url_is_required_outside_development(monkeypatch) -> None:  # @security
+def test_public_url_is_required_outside_development(monkeypatch) -> None:  # @security SEC-K11
     from app import config
     monkeypatch.delenv("TODO_PUBLIC_URL", raising=False)
     monkeypatch.delenv("TODO_ENV", raising=False)

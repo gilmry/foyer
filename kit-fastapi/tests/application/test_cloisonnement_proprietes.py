@@ -26,7 +26,7 @@ OPERATION = st.tuples(
 
 
 @given(st.lists(OPERATION, max_size=30))
-def test_aucune_sequence_ne_lit_ni_ne_modifie_le_todo_d_autrui(operations: list) -> None:  # @security
+def test_aucune_sequence_ne_lit_ni_ne_modifie_le_todo_d_autrui(operations: list) -> None:  # @security SEC-K30 SEC-K31
     repo, horloge, ids = FakeTodoRepository(), FakeClock(), FakeIdGenerator()
     modele: dict[str, dict] = {}  # id -> {"qui": "a"|"b", "fait": bool}
     crees: list[str] = []
