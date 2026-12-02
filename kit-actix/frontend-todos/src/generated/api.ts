@@ -54,15 +54,24 @@ export interface AuthConfig {
 
 export interface Health {
   status: string;
-  identite?: string;
+  identite: string;
+  protection: string;
 }
 
 export interface Error {
-  error?: string;
+  error: string;
 }
 
 export interface ErrorList {
-  errors?: string[];
+  errors: string[];
+}
+
+export interface EffacementInput {
+  confirmation: string;
+}
+
+export interface Erased {
+  erased: boolean;
 }
 
 /** Schémas de sécurité du contrat (components.securitySchemes). */
@@ -103,6 +112,10 @@ export const operationSecurity = {
   ],
   "me": [
     "bearerAuth",
+    "csrfHeader",
+    "sessionCookie"
+  ],
+  "eraseAccount": [
     "csrfHeader",
     "sessionCookie"
   ],
@@ -162,6 +175,8 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
     me: (): Promise<AccountView> =>
       transport(`api/auth/me`, { method: 'GET', headers: bearer() }) as Promise<AccountView>,
+    eraseAccount: (input: EffacementInput): Promise<Erased> =>
+      transport(`api/auth/me`, { method: 'DELETE', body: JSON.stringify(input) }) as Promise<Erased>,
     listTodos: (): Promise<TodoList> =>
       transport(`api/todos`, { method: 'GET', headers: bearer() }) as Promise<TodoList>,
     createTodo: (input: TodoCreateInput): Promise<TodoView> =>

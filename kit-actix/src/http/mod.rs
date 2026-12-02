@@ -3,12 +3,15 @@
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use sqlx::postgres::PgPool;
 
 /// Routes du module de mesure du chiffrement (foyer#28), montées si `CHIFFREMENT` est posé.
 pub mod mesure;
 /// Identité : extracteur `Identity`, cookies, double soumission, routes `/api/auth/*` (foyer#32).
 pub mod auth;
+/// Spec généré depuis les annotations, comparé au contrat écrit en conception (foyer#90).
+pub mod contrat;
 
 use crate::adapter::identity::Argon2Hasher;
 use crate::adapter::oidc::OidcClient;
@@ -41,15 +44,48 @@ pub struct AppState {
 }
 
 /// Vue publique d'un todo : le propriétaire n'en sort jamais.
-#[derive(Serialize)]
-struct TodoView {
+#[derive(Serialize, ToSchema)]
+pub(crate) struct TodoView {
     id: String,
     title: String,
     done: bool,
     #[serde(rename = "createdAt")]
+    #[schema(format = DateTime)]
     created_at: String,
     #[serde(rename = "updatedAt")]
+    #[schema(format = DateTime)]
     updated_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct TodoList {
+    items: Vec<TodoView>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Deleted {
+    deleted: bool,
+}
+
+/// Santé : état, mode d'identité, niveau de protection. Aucun détail sur la cause.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Health {
+    status: &'static str,
+    identite: &'static str,
+    protection: &'static str,
+}
+
+/// Corps d'erreur ; décrit pour le contrat (les erreurs sont écrites par `err_response`).
+#[derive(Serialize, ToSchema)]
+#[schema(as = Error)]
+pub(crate) struct ErrorBody {
+    error: String,
+}
+
+/// Erreurs de validation (400).
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ErrorList {
+    errors: Vec<String>,
 }
 
 impl From<&Todo> for TodoView {
@@ -65,9 +101,10 @@ impl From<&Todo> for TodoView {
 }
 
 /// Le seul champ accepté à la création : un champ propriétaire (ou tout autre) est refusé.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CreateInput {
+#[schema(as = TodoCreateInput)]
+pub(crate) struct CreateInput {
     title: String,
 }
 
@@ -130,6 +167,8 @@ pub fn en_tetes_securite() -> actix_web::middleware::DefaultHeaders {
 }
 
 /// Sonde de santé : 200 si la base répond, 503 sinon. Publique, sans détail.
+#[utoipa::path(get, path = "/api/health", operation_id = "health",
+    responses((status = 200, body = Health), (status = 503, body = Health)))]
 /// Le coffre de clés compte : sans lui, les données protégées sont indisponibles.
 async fn health(state: web::Data<AppState>) -> HttpResponse {
     let base = sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&state.pool).await.is_ok();
@@ -137,26 +176,32 @@ async fn health(state: web::Data<AppState>) -> HttpResponse {
         Some(p) => sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(p).await.is_ok(),
         None => true,
     };
-    let corps = serde_json::json!({
-        "status": if base && coffre { "ok" } else { "indisponible" },
-        "identite": state.identity.mode.as_str(),
-        "protection": state.protection.niveau.as_str(),
-    });
+    let corps = Health {
+        status: if base && coffre { "ok" } else { "indisponible" },
+        identite: state.identity.mode.as_str(),
+        protection: state.protection.niveau.as_str(),
+    };
     if base && coffre { HttpResponse::Ok().json(corps) } else { HttpResponse::ServiceUnavailable().json(corps) }
 }
 
+#[utoipa::path(get, path = "/api/todos", operation_id = "listTodos", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
+    responses((status = 200, body = TodoList), (status = 401, body = ErrorBody)))]
 async fn list(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     let s = store(&state);
     let r = repo(&state, &s);
     match (ListTodos { repo: &r }).execute(&id.user).await {
         Ok(todos) => {
             let items: Vec<TodoView> = todos.iter().map(TodoView::from).collect();
-            HttpResponse::Ok().json(serde_json::json!({ "items": items }))
+            HttpResponse::Ok().json(TodoList { items })
         }
         Err(e) => err_response(e),
     }
 }
 
+#[utoipa::path(post, path = "/api/todos", operation_id = "createTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
+    request_body = CreateInput,
+    responses((status = 201, body = TodoView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 413)))]
 async fn create(state: web::Data<AppState>, id: Identity, req: HttpRequest, body: web::Bytes) -> HttpResponse {
     let input: CreateInput = match corps(&req, &body) {
         Ok(i) => i,
@@ -171,6 +216,8 @@ async fn create(state: web::Data<AppState>, id: Identity, req: HttpRequest, body
     }
 }
 
+#[utoipa::path(get, path = "/api/todos/{id}", operation_id = "getTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
+    responses((status = 200, body = TodoView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 async fn get(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
     let s = store(&state);
     let r = repo(&state, &s);
@@ -180,6 +227,9 @@ async fn get(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) 
     }
 }
 
+#[utoipa::path(patch, path = "/api/todos/{id}", operation_id = "toggleTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
+    responses((status = 200, body = TodoView), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)))]
 async fn toggle(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
     let s = store(&state);
     let r = repo(&state, &s);
@@ -190,11 +240,14 @@ async fn toggle(state: web::Data<AppState>, id: Identity, todo: web::Path<String
     }
 }
 
+#[utoipa::path(delete, path = "/api/todos/{id}", operation_id = "deleteTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
+    responses((status = 200, body = Deleted), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)))]
 async fn delete(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
     let s = store(&state);
     let r = repo(&state, &s);
     match (DeleteTodo { repo: &r }).execute(&id.user, &todo).await {
-        Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "deleted": true })),
+        Ok(()) => HttpResponse::Ok().json(Deleted { deleted: true }),
         Err(e) => err_response(e),
     }
 }

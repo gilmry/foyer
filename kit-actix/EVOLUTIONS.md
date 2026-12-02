@@ -11,6 +11,32 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-02
+
+- ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
+  1 et 4). Jusqu'ici, rien ne vérifiait que le back servait `openapi/todos.openapi.json` : la route
+  `DELETE /api/auth/me` (effacement du compte) était servie sans être au contrat, ainsi que le
+  champ `protection` de la santé. Désormais :
+  - routes et DTO annotés par **utoipa 6** (MIT OR Apache-2.0) ; `src/http/contrat.rs` assemble le
+    spec généré ; les réponses de succès sont des types (`TodoList`, `Deleted`, `Health`,
+    `AuthConfig`, `TokenView`, `LogoutResult`, `Erased`) au lieu de `json!`, même JSON ;
+  - `tests/contrat.rs` (gate `unit`) : le spec généré a la **forme** du fichier (ni textes ni
+    exemples), toute route enregistrée dans `src/http/` est au contrat ou dans
+    `openapi/hors-contrat.txt` avec sa raison, toute route du contrat est servie ;
+  - nouveau gate **`conformite`** (`bash harness/run-conformite.sh`, dans `ci.sh`) : Schemathesis
+    (image épinglée par empreinte) joue le contrat contre le serveur réel ; rouge sur un code non
+    documenté, un corps non conforme, une 5xx, ou sans rapport (environ 40 s) ;
+  - contrat **amendé** pour décrire ce qui était déjà servi : `DELETE /api/auth/me`
+    (`eraseAccount`, schémas `EffacementInput` et `Erased`), `Health.protection`, champs toujours
+    présents marqués obligatoires (`Health`, `Error`, `ErrorList`) ; un exemple par schéma ;
+  - `gen-api.mjs` génère tous les verbes et paramètres, lit `OPENAPI_CONTRAT`, et échoue sur une
+    opération qu'il ne sait pas générer ; `api.ts` gagne `eraseAccount`.
+  - **Zone** : code du projet (aucun fichier du socle).
+  - **Conduite** : reprendre `src/http/contrat.rs`, `tests/contrat.rs`, `openapi/hors-contrat.txt`,
+    `harness/run-conformite.sh`, la ligne de `ci.sh` et la dépendance `utoipa` ; annoter chaque
+    route du projet ; jouer `run-tests.sh` : chaque écart nommé se corrige dans le code, ou
+    s'écrit au contrat par une décision tracée. Le contrat n'est jamais régénéré depuis le code.
+
 ## Sur `dev`, pas encore sur `main`
 
 Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.

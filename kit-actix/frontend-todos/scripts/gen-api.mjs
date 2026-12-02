@@ -6,7 +6,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SPEC = resolve(HERE, '../../openapi/todos.openapi.json');
+// OPENAPI_CONTRAT : autre fichier de openapi/ (ex. le contrat d'un projet dérivé, pour la maquette).
+const SPEC = resolve(HERE, '../../openapi/' + (process.env.OPENAPI_CONTRAT || 'todos.openapi.json'));
 const OUT = process.env.API_TS_OUT || resolve(HERE, '../src/generated/api.ts');
 
 const spec = JSON.parse(readFileSync(SPEC, 'utf8'));
@@ -75,19 +76,41 @@ const navigations = {};
 
 const methods = [];
 const operationSecurity = {};
+const VERBES = ['get', 'post', 'put', 'patch', 'delete'];
+const ignorees = [];
+let avecQuery = false;
+const ident = (nom) => nom.replace(/[^A-Za-z0-9_]+(.)?/g, (_, c) => (c ? c.toUpperCase() : ''));
 for (const [path, ops] of Object.entries(spec.paths ?? {})) {
-  for (const http of ['get', 'post', 'patch', 'delete']) {
+  for (const verbe of Object.keys(ops)) {
+    if (!VERBES.includes(verbe) && !['parameters', 'summary', 'description', 'servers'].includes(verbe)) {
+      ignorees.push(`${verbe.toUpperCase()} ${path} (verbe non géré)`);
+    }
+  }
+  for (const http of VERBES) {
     const op = ops[http];
-    if (!op?.operationId) continue;
+    if (!op) continue;
+    if (!op.operationId) { ignorees.push(`${http.toUpperCase()} ${path} (sans operationId)`); continue; }
     if (isNavigation(op)) {
       navigations[op.operationId] = path;
       continue;
     }
-    const hasId = path.includes('{id}');
+    // Paramètres de chemin : tous, pas seulement {id} ; chacun devient un argument.
+    const params = [...path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
     const body = bodySchema(op);
     const ret = respSchema(op) ? tsType(respSchema(op)) : 'unknown';
-    const jsPath = path.replace(/^\//, '').replace('{id}', '${encodeURIComponent(id)}');
-    const args = [hasId ? 'id: string' : null, body ? `input: ${tsType(body)}` : null].filter(Boolean).join(', ');
+    let jsPath = path.replace(/^\//, '');
+    for (const p of params) jsPath = jsPath.replace(`{${p}}`, `\${encodeURIComponent(${ident(p)})}`);
+    // Paramètres de requête : un objet `query`, obligatoire si l'un d'eux l'est.
+    const enQuery = [...(ops.parameters ?? []), ...(op.parameters ?? [])].filter((p) => p.in === 'query');
+    let query = null;
+    if (enQuery.length) {
+      avecQuery = true;
+      const champs = enQuery.map((p) => `${JSON.stringify(p.name)}${p.required ? '' : '?'}: ${tsType(p.schema)}`).join('; ');
+      query = `query${enQuery.some((p) => p.required) ? '' : '?'}: { ${champs} }`;
+      jsPath += '${qs(query)}';
+    }
+    const args = [...params.map((p) => `${ident(p)}: string`), body ? `input: ${tsType(body)}` : null, query]
+      .filter(Boolean).join(', ');
     const security = securityOf(op);
     operationSecurity[op.operationId] = security;
     let opts = `{ method: '${http.toUpperCase()}'`;
@@ -100,6 +123,19 @@ for (const [path, ops] of Object.entries(spec.paths ?? {})) {
     );
   }
 }
+// Une opération du contrat que le client ne porte pas recréerait un appel écrit à la main : on s'arrête.
+if (ignorees.length) {
+  console.error(`gen-api : opération(s) du contrat non générée(s) :\n  ${ignorees.join('\n  ')}`);
+  process.exit(1);
+}
+const helperQuery = avecQuery
+  ? `\nconst qs = (query?: Record<string, unknown>): string => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null) p.append(k, String(v));
+  const s = p.toString();
+  return s ? \`?\${s}\` : '';
+};\n`
+  : '';
 
 const out = `// GÉNÉRÉ depuis openapi/todos.openapi.json par frontend-todos/scripts/gen-api.mjs.
 // NE PAS ÉDITER À LA MAIN — regénéré par \`npm run prebuild\` ; le gate contrat vérifie sa fraîcheur.
@@ -110,7 +146,7 @@ export type Transport = (
 ) => Promise<unknown>;
 
 ${interfaces}
-
+${helperQuery}
 /** Schémas de sécurité du contrat (components.securitySchemes). */
 export const securitySchemes = ${JSON.stringify(securitySchemes, null, 2)} as const;
 

@@ -37,7 +37,8 @@ Volumes de cache cargo → compilations rapides après la première.
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
 | `lint` (clippy (JSON de cargo), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
-| `unit`+`bdd` (domaine+application, protection par personne) | `bash harness/run-tests.sh` | — |
+| `unit`+`bdd` (domaine+application, protection par personne ; **le code tient le contrat** : `tests/contrat.rs`) | `bash harness/run-tests.sh` | — |
+| `conformite` (Schemathesis joue le contrat contre le serveur réel : codes documentés, corps conformes, aucune 5xx ; `harness/rapports/conformite/`) | `bash harness/run-conformite.sh` | PostgreSQL (auto) |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
 | `e2e` (serveur Actix réel) | `bash harness/e2e-smoke.sh` (`TODO_PERSISTENCE=orm` pour sea-orm ; `E2E_BASE_URL=https://…` pour viser une adresse en service, sans Docker ; contre un hébergeur réel, ajouter `E2E_PROFIL=public` et ne faire qu'un passage) | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
@@ -63,6 +64,24 @@ Courriels aux nouveaux standards : chiffrés par personne et retrouvés par un i
 Clés age des gates et du développement local : **temporaires** (`eval "$(harness/secrets/cles-temporaires.sh)"`, quatre identités jetables dans `.secrets/age-temporaire/`, jamais versionnées). Les outils refusent de chiffrer vers `secrets/` avec ces clés ; les quatre clés de production des détenteurs y seront posées au premier déploiement protégé (ADR-002, point 10).
 
 Un seul test : `bash harness/run-tests.sh` puis `cargo test toggle` en local.
+
+## Contrat — écrit en conception, tenu par le code (foyer#90)
+
+`openapi/todos.openapi.json` **s'écrit en conception**, avant le code, avec un exemple par schéma
+(la maquette les sert) ; il n'est **jamais régénéré** (`../skills/contrat-api.md`, élément 0).
+Trois contrôles le tiennent :
+
+1. **Annotation** — chaque route de `src/http/` porte `#[utoipa::path(...)]`, chaque DTO
+   `ToSchema` ; `src/http/contrat.rs` assemble le spec généré.
+2. **Forme** (`tests/contrat.rs`, gate `unit`) — le spec généré a la même forme que le fichier :
+   chemins, verbes, paramètres, corps, codes, en-têtes, schémas, sécurité ; ni textes ni exemples.
+   Toute route enregistrée dans `src/http/` est au contrat, sauf celles de
+   `openapi/hors-contrat.txt` (avec leur raison), et toute route du contrat est servie.
+3. **Réponses réelles** (gate `conformite`) — Schemathesis joue le contrat contre le serveur.
+
+Un écart se corrige **dans le code**. Un changement de contrat se décide, s'écrit à la main dans le
+fichier, se trace (ADR ou amendement du PRD), puis le code le rejoint. Une route nouvelle porte son
+annotation et entre au contrat dans le même commit.
 
 ## Persistance — choix enfichable : CQRS sqlx ↔ ORM sea-orm
 
@@ -222,5 +241,6 @@ réussie. Le contrat vient de la conception : la maquette ne le change pas (mêm
 ## Règles de l'agent
 - Respecter l'ordre des couches ; jamais d'infra dans domaine/application (gate H1).
 - Migrations `*.up.sql` + `*.down.sql` réversibles, SQL portable (pas de `SERIAL`) ; ne jamais modifier une migration déjà appliquée.
+- Ne jamais régénérer le contrat depuis le code ; une route nouvelle porte `#[utoipa::path]` et entre au contrat dans le même commit.
 - Regénérer `api.ts` après toute modif du contrat (`npm run gen:api`) ; ne pas l'éditer à la main.
 - Un commit par étape ; mettre à jour le registre d'état du projet consommateur.

@@ -19,6 +19,9 @@ use actix_web::dev::Payload;
 use actix_web::http::header::{self, AUTHORIZATION};
 use actix_web::{web, FromRequest, HttpRequest, HttpResponse, HttpResponseBuilder};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::{ErrorBody, ErrorList};
 
 use super::{err_response, AppState};
 use crate::adapter::identity::{iso_de_unix, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
@@ -164,15 +167,17 @@ pub fn corps<T: DeserializeOwned>(req: &HttpRequest, body: &[u8]) -> Result<T, H
     serde_json::from_slice(body).map_err(|_| invalide())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CredentialsInput {
+pub(crate) struct CredentialsInput {
+    #[schema(max_length = 254)]
     email: String,
+    #[schema(min_length = 12, max_length = 128)]
     password: String,
 }
 
-#[derive(Serialize)]
-struct AccountView<'a> {
+#[derive(Serialize, ToSchema)]
+pub(crate) struct AccountView<'a> {
     id: &'a str,
     email: &'a str,
 }
@@ -221,13 +226,59 @@ fn par_mot_de_passe_refuse() -> HttpResponse {
     }))
 }
 
-async fn config(state: web::Data<AppState>) -> HttpResponse {
-    HttpResponse::Ok().json(serde_json::json!({
-        "mode": state.identity.mode.as_str(),
-        "registration": state.identity.mode == IdentityMode::Internal && state.identity.registration_open,
-    }))
+/// Chaîne à valeurs fermées, décrite en ligne dans le contrat.
+fn valeurs(v: &[&str]) -> utoipa::openapi::schema::Object {
+    utoipa::openapi::schema::ObjectBuilder::new()
+        .schema_type(utoipa::openapi::schema::Type::String)
+        .enum_values(Some(v.iter().copied()))
+        .build()
+}
+fn modes() -> utoipa::openapi::schema::Object { valeurs(&["interne", "oidc"]) }
+fn bearer() -> utoipa::openapi::schema::Object { valeurs(&["Bearer"]) }
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct AuthConfig {
+    #[schema(schema_with = modes)]
+    mode: &'static str,
+    registration: bool,
 }
 
+#[derive(Serialize, ToSchema)]
+pub(crate) struct TokenView {
+    token: String,
+    #[serde(rename = "tokenType")]
+    #[schema(schema_with = bearer)]
+    token_type: &'static str,
+    #[serde(rename = "expiresAt")]
+    #[schema(format = DateTime)]
+    expires_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct LogoutResult {
+    #[serde(rename = "loggedOut")]
+    logged_out: bool,
+    /// Identité déléguée : URL de fin de session chez le fournisseur
+    #[serde(rename = "endSessionUrl")]
+    end_session_url: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Erased {
+    erased: bool,
+}
+
+#[utoipa::path(get, path = "/api/auth/config", operation_id = "authConfig", responses((status = 200, body = AuthConfig)))]
+async fn config(state: web::Data<AppState>) -> HttpResponse {
+    HttpResponse::Ok().json(AuthConfig {
+        mode: state.identity.mode.as_str(),
+        registration: state.identity.mode == IdentityMode::Internal && state.identity.registration_open,
+    })
+}
+
+#[utoipa::path(post, path = "/api/auth/register", operation_id = "register", request_body = CredentialsInput,
+    responses((status = 201, body = AccountView), (status = 400, body = ErrorList), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 413)))]
 async fn register(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
     if state.identity.mode != IdentityMode::Internal {
         return par_mot_de_passe_refuse();
@@ -248,6 +299,10 @@ async fn register(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes
     }
 }
 
+#[utoipa::path(post, path = "/api/auth/login", operation_id = "login", request_body = CredentialsInput,
+    responses((status = 200, body = AccountView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 429, body = ErrorBody, headers(("Retry-After" = i64, description = "Secondes avant le prochain essai")))))]
 async fn login(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
     if state.identity.mode != IdentityMode::Internal {
         return par_mot_de_passe_refuse();
@@ -272,6 +327,9 @@ async fn login(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -
 
 /// Jeton porteur pour un client d'API : **seulement depuis une session** (cookie et en-tête
 /// anti-falsification). Aucune route ne délivre de jeton sur le seul mot de passe.
+#[utoipa::path(post, path = "/api/auth/token", operation_id = "issueToken",
+    security(("sessionCookie" = [], "csrfHeader" = [])),
+    responses((status = 200, body = TokenView), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 async fn token(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     if !matches!(id.via, Via::Session(_)) {
         return HttpResponse::Forbidden().json(serde_json::json!({ "error": "Un jeton porteur s'obtient depuis une session." }));
@@ -279,13 +337,15 @@ async fn token(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     let tokens = SqlxTokenRepository::new(state.pool.clone());
     let uc = IssueBearerToken { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
     match uc.execute(&id.user).await {
-        Ok(t) => HttpResponse::Ok().json(serde_json::json!({
-            "token": t.secret, "tokenType": "Bearer", "expiresAt": iso_de_unix(t.expires_at),
-        })),
+        Ok(t) => HttpResponse::Ok().json(TokenView {
+            token: t.secret, token_type: "Bearer", expires_at: iso_de_unix(t.expires_at),
+        }),
         Err(e) => err_response(e),
     }
 }
 
+#[utoipa::path(post, path = "/api/auth/logout", operation_id = "logout", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
+    responses((status = 200, body = LogoutResult), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 async fn logout(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     let tokens = SqlxTokenRepository::new(state.pool.clone());
     let secret = match &id.via {
@@ -302,12 +362,12 @@ async fn logout(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     if matches!(id.via, Via::Session(_)) {
         effacer_session(&mut rep, &state.identity);
     }
-    rep.json(serde_json::json!({ "loggedOut": true, "endSessionUrl": fin_chez_le_fournisseur }))
+    rep.json(LogoutResult { logged_out: true, end_session_url: fin_chez_le_fournisseur })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct EffacementInput {
+pub(crate) struct EffacementInput {
     confirmation: String,
 }
 
@@ -317,6 +377,10 @@ pub const PHRASE_EFFACEMENT: &str = "effacer mon compte";
 /// `DELETE /api/auth/me` — droit à l'effacement, par la personne elle-même, **depuis une session**
 /// (un jeton porteur volé n'efface pas un compte) et avec la phrase de confirmation. La clé de la
 /// personne est détruite d'abord : ses données deviennent illisibles, sauvegardes comprises.
+#[utoipa::path(delete, path = "/api/auth/me", operation_id = "eraseAccount",
+    security(("sessionCookie" = [], "csrfHeader" = [])), request_body = EffacementInput,
+    responses((status = 200, body = Erased), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 413)))]
 async fn effacer(state: web::Data<AppState>, id: Identity, req: HttpRequest, body: web::Bytes) -> HttpResponse {
     if !matches!(id.via, Via::Session(_)) {
         return HttpResponse::Forbidden().json(serde_json::json!({ "error": "L'effacement se demande depuis une session." }));
@@ -339,12 +403,14 @@ async fn effacer(state: web::Data<AppState>, id: Identity, req: HttpRequest, bod
         Ok(_) => {
             let mut rep = HttpResponse::Ok();
             effacer_session(&mut rep, &state.identity);
-            rep.json(serde_json::json!({ "erased": true }))
+            rep.json(Erased { erased: true })
         }
         Err(e) => err_response(e),
     }
 }
 
+#[utoipa::path(get, path = "/api/auth/me", operation_id = "me", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
+    responses((status = 200, body = AccountView), (status = 401, body = ErrorBody)))]
 async fn me(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     let store = SqlxAccountRepository::new(state.pool.clone());
     let accounts = super::comptes(&state, &store);
@@ -360,6 +426,8 @@ fn redirection(vers: &str) -> HttpResponse {
     HttpResponse::SeeOther().insert_header((header::LOCATION, vers.to_string())).finish()
 }
 
+#[utoipa::path(get, path = "/api/auth/oidc/start", operation_id = "oidcStart",
+    responses((status = 303), (status = 404, body = ErrorBody), (status = 503, body = ErrorBody)))]
 async fn oidc_start(state: web::Data<AppState>) -> HttpResponse {
     let Some(oidc) = &state.oidc else {
         return HttpResponse::NotFound().json(serde_json::json!({ "error": "Authentification déléguée non configurée." }));
@@ -382,6 +450,9 @@ struct Retour {
 
 /// Retour du fournisseur. Succès : session posée, retour à l'accueil. Échec : retour à l'accueil
 /// avec un marqueur dans le fragment (jamais dans le journal d'accès), sans détail.
+#[utoipa::path(get, path = "/api/auth/oidc/callback", operation_id = "oidcCallback",
+    params(("code" = Option<String>, Query), ("state" = Option<String>, Query)),
+    responses((status = 303), (status = 404, body = ErrorBody)))]
 async fn oidc_callback(state: web::Data<AppState>, q: web::Query<Retour>) -> HttpResponse {
     let Some(oidc) = &state.oidc else {
         return HttpResponse::NotFound().json(serde_json::json!({ "error": "Authentification déléguée non configurée." }));

@@ -315,6 +315,71 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "eraseAccount",
+        "summary": "Efface le compte de l'appelant et rend ses données illisibles (droit à l'effacement)",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EffacementInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Compte effacé ; cookies de session retirés",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide, champ inconnu ou phrase de confirmation absente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Demandé par jeton porteur, ou session sans en-tête anti-falsification valide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps trop grand"
+          }
+        }
       }
     },
     "/api/auth/oidc/start": {
@@ -759,6 +824,9 @@
           "title": {
             "type": "string"
           }
+        },
+        "example": {
+          "title": "Relire la proposition de la coopérative"
         }
       },
       "Deleted": {
@@ -770,6 +838,9 @@
           "deleted": {
             "type": "boolean"
           }
+        },
+        "example": {
+          "deleted": true
         }
       },
       "CredentialsInput": {
@@ -789,6 +860,10 @@
             "minLength": 12,
             "maxLength": 128
           }
+        },
+        "example": {
+          "email": "camille@exemple.invalid",
+          "password": "maquette-fictive"
         }
       },
       "AccountView": {
@@ -831,6 +906,11 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "token": "jeton-de-maquette",
+          "tokenType": "Bearer",
+          "expiresAt": "2026-12-28T09:15:00Z"
         }
       },
       "LogoutResult": {
@@ -847,6 +927,10 @@
             "nullable": true,
             "description": "Identité déléguée : URL de fin de session chez le fournisseur"
           }
+        },
+        "example": {
+          "loggedOut": true,
+          "endSessionUrl": null
         }
       },
       "AuthConfig": {
@@ -875,7 +959,9 @@
       "Health": {
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "identite",
+          "protection"
         ],
         "properties": {
           "status": {
@@ -883,7 +969,16 @@
           },
           "identite": {
             "type": "string"
+          },
+          "protection": {
+            "type": "string",
+            "description": "Niveau de protection des données : clair ou par-personne"
           }
+        },
+        "example": {
+          "status": "ok",
+          "identite": "interne",
+          "protection": "clair"
         }
       },
       "Error": {
@@ -892,6 +987,12 @@
           "error": {
             "type": "string"
           }
+        },
+        "required": [
+          "error"
+        ],
+        "example": {
+          "error": "Authentification requise ou identifiants incorrects."
         }
       },
       "ErrorList": {
@@ -903,6 +1004,44 @@
               "type": "string"
             }
           }
+        },
+        "required": [
+          "errors"
+        ],
+        "example": {
+          "errors": [
+            "Le titre est obligatoire."
+          ]
+        }
+      },
+      "EffacementInput": {
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "description": "La phrase « effacer mon compte », recopiée"
+          }
+        },
+        "example": {
+          "confirmation": "effacer mon compte"
+        }
+      },
+      "Erased": {
+        "type": "object",
+        "required": [
+          "erased"
+        ],
+        "properties": {
+          "erased": {
+            "type": "boolean"
+          }
+        },
+        "example": {
+          "erased": true
         }
       }
     }
