@@ -2,7 +2,7 @@
 
 *Décision d'outillage tenue au grain méthode. Applique la hiérarchie de veto de `../../skills/arbitrage-hybride.md` §5 au terrain DevSecOps. Le registre (ce qui bloque vs ce qui remonte au jugement) est fixé par `../../skills/gates.md`.*
 
-**Statut** — retenu, sauf l'agrégateur (§5, atelier dédié à tenir).
+**Statut** — retenu, sauf l'agrégateur (§5, atelier dédié à tenir). L'extension « Contrôles approfondis » du 2026-12-02 est **proposée** : elle attend la décision du PO.
 
 ---
 
@@ -118,6 +118,75 @@ Une liste qui prétend tout couvrir n'est pas défendable. Trois trous, assumés
 **Provenance SLSA.** Le SBOM est couvert, l'attestation de provenance ne l'est pas. Reste un angle mort de `../../skills/conformite.md` §5, exigible sous CRA (obligations pleines décembre 2027).
 
 **Limite documentée d'Opengrep.** Sa couverture Java/Spring est bonne sur les patterns OWASP standards mais n'atteint pas la profondeur d'analyse inter-framework des règles Pro propriétaires de Semgrep. C'est le prix payé pour ne pas dépendre d'un éditeur unique ; il est compensé — partiellement, pas intégralement — par SpotBugs.
+
+---
+
+## Extension proposée — contrôles approfondis, sur `kit-fastapi` d'abord
+
+**Statut** — proposé le 2026-12-02. Rien de cette section n'est en place ; les quatre questions de la fin reviennent au PO.
+
+La liste du §2 couvre l'analyse statique, les dépendances et les secrets. Elle ne dit rien de quatre contrôles que `gates.md` et `cycle-dev.md` nomment déjà sans les outiller : les tests de propriétés, le test de mutation (« un test qui reste vert quand on casse volontairement le code n'objective rien »), le fuzzing du contrat et le DAST. Cette extension passe à la grille les outils candidats, pour un seul kit. `kit-actix` et `kit-php` sont hors périmètre, l'injection de prompt aussi.
+
+**Règle de l'extension : aucun nouveau blocage.** Tout ce qui suit est au registre jalon. Aucun code de sortie de `harness/ci.sh` ne change.
+
+### Licences, lues à la source le 2026-12-02
+
+Chaque licence a été lue dans le fichier de licence du dépôt amont, pas dans une fiche tierce.
+
+| Outil | Version publiée | Licence | Fichier lu | Qui tient le projet |
+|---|---|---|---|---|
+| **Opengrep** | v2.1.0 (2026-11-25) | LGPL-2.1 | [`LICENSE`](https://github.com/opengrep/opengrep/blob/main/LICENSE) | organisation ; consortium nommé au README (Aikido, Amplify, Endor Labs, Kodem, Orca Security, entre autres) |
+| **Hypothesis** | 6.170.27 (2026-11-30) | MPL-2.0 | [`LICENSE.txt`](https://github.com/HypothesisWorks/hypothesis/blob/master/LICENSE.txt) | organisation HypothesisWorks |
+| **mutmut** | 3.8.0 (2026-09-12) | BSD-3-Clause | [`LICENSE`](https://github.com/boxed/mutmut/blob/main/LICENSE) | **compte personnel** d'un mainteneur |
+| **Schemathesis** | v4.34.4 (2026-11-27) | MIT | [`LICENSE`](https://github.com/schemathesis/schemathesis/blob/master/LICENSE) | organisation ; droits à « Dmitry Dygalo & Schemathesis.io », donc un éditeur |
+| **OWASP ZAP** | v2.17.1 (2026-11-29) | Apache-2.0 | [`LICENSE`](https://github.com/zaproxy/zaproxy/blob/main/LICENSE) | « ZAP by Checkmarx » depuis le 2024-09-24 |
+
+Aucun dépôt n'est archivé ; tous ont reçu un commit dans les deux jours qui précèdent la lecture.
+
+### Le verdict, outil par outil
+
+| Contrôle | Outil | Altérité | Réversibilité | Érosion | Verdict |
+|---|---|---|---|---|---|
+| Analyse statique dans le harnais | Opengrep | passe **si les règles sont locales** | SARIF natif | moteur sain ; **dépôt de règles figé** | retenu (déjà au §2), deux conditions ci-dessous |
+| Tests de propriétés | Hypothesis | bibliothèque dans le processus de test, rien ne sort | tests liés à son API ; sortie = résultat pytest | rien relevé | retenu |
+| Test de mutation | mutmut | local, rien ne sort | aucune ligne du kit n'en dépend | **un seul mainteneur** | retenu, signal 3 à surveiller |
+| Fuzzing du contrat | Schemathesis | local, contre une cible locale | entrée = l'OpenAPI du kit ; sortie JUnit, NDJSON, HAR ; **pas de SARIF** | **un éditeur**, offre commerciale | retenu, signal 2 à surveiller |
+| DAST | OWASP ZAP | local ; `-silent` coupe les requêtes non sollicitées | SARIF par gabarit de rapport | **signal 2 déjà survenu** | retenu sous surveillance |
+| Modèle de menaces STRIDE | *aucun outil* : Markdown du kit | — | — | — | sans objet |
+| Accès aux données d'autrui, toutes routes | *aucun outil nouveau* : pytest sur l'OpenAPI | — | — | — | sans objet |
+
+Le coût n'a tranché aucune ligne (§3 reste vrai). Il fixe seulement le périmètre du test de mutation : domaine et application, pas les adaptateurs.
+
+**La preuve d'altérité est la même pour les cinq outils, et elle est mécanique.** Chaque script du harnais lance son outil dans un conteneur sans accès au réseau extérieur (`--network none`, ou un réseau Docker interne quand l'outil doit joindre la cible). Si le rapport sort, rien n'a eu besoin de sortir. C'est à poser dans chaque story, pas à croire sur la documentation.
+
+### Ce que la lecture à la source a fait remonter
+
+**Opengrep n'a pas d'image Docker officielle.** Le projet publie des binaires signés par Cosign (`.sig` et `.cert` à côté de chaque binaire de la version). L'image `opengrep/opengrep:v1.25.0` que citent les seize modèles de `github/` et `gitlab/` est introuvable sur Docker Hub le 2026-12-02 (404 de l'API, refus au `docker manifest inspect`). Conséquence pour le harnais : « image épinglée par empreinte » devient « binaire de la version, empreinte SHA-256 écrite dans le script, signature vérifiée », exécuté dans une image de base déjà épinglée. Les seize modèles sont à corriger dans une story à part : ce sont des exemples, ils ne tournent pas ici, mais un projet qui les copie obtient un job qui échoue.
+
+**Les règles sont une dépendance distincte du moteur.** `opengrep/opengrep-rules` est une copie de `semgrep-rules` sous LGPL-2.1 **avec la clause « Commons Clause »** (interdiction de vendre un service dont la valeur vient des règles), et son dernier commit date du 2025-01-26. Le moteur vit, ce jeu de règles non : signal 3. Les modèles appellent `--config auto` ; ce que cette option va chercher, et où, n'a pas été vérifié ici et doit l'être avant de l'utiliser. Proposition pour le kit : un petit jeu de règles **versionné dans le kit**, écrit pour son architecture (requête SQL construite par concaténation, secret comparé sans temps constant, route sans dépendance d'identité), et aucune règle téléchargée à l'exécution.
+
+**ZAP a changé de gouvernance.** Le 2024-09-24, le projet [a annoncé](https://www.zaproxy.org/blog/2024-09-24-zap-has-joined-forces-with-checkmarx/) que Checkmarx emploie ses trois responsables et « aura une influence directe sur la feuille de route » ; la licence Apache-2.0 et le contrôle par l'équipe du projet sont maintenus. C'est le signal 2 du cercle de réexamen. Il ne fait pas sortir l'outil : le rapport est en SARIF, rien dans le kit ne dépend de ZAP, et le quitter coûte un script. Il le place sous surveillance : un changement de licence ou la fin de l'image publique déclenche le réexamen.
+
+**mutmut tient à une personne.** Publication régulière, mais compte personnel. Le coût de sortie est nul (une section de configuration, aucun test modifié), donc l'outil passe ; l'abandon se constatera à la date de la dernière version.
+
+**Hypothesis lie les tests à son API.** C'est la seule dépendance de cette extension qui entre dans du code écrit à la main. Elle est bornée aux tests de propriétés, jamais livrée (`requirements-dev.txt`), et la MPL-2.0 ne porte que sur les fichiers de Hypothesis lui-même. Le mode déterministe (`derandomize`, sans base d'exemples) donne le même résultat en local et en CI ; il renonce en échange à explorer de nouveaux cas d'un passage à l'autre.
+
+### Le format : SARIF ne couvre pas tout
+
+Le §1 impose SARIF pour les *findings*. Trois de ces outils ne produisent pas des findings mais des **résultats de tests** (Hypothesis, Schemathesis) ou un **score** (mutmut), et aucun des trois n'exporte de SARIF. Écrire un convertisseur maison pour tenir la lettre du §1 fabriquerait le « parsing fragile » que le §2 refuse à `dotnet list package`. Proposition : SARIF reste imposé à Opengrep et à ZAP ; les résultats de tests sortent en **JUnit XML**, format que pytest et Schemathesis écrivent nativement ; le score de mutation sort en JSON par la commande de l'outil. C'est une extension du contrat de format, donc une décision (question 4).
+
+### Les questions rendues au PO
+
+Aucune n'est tranchée ici. Chacune porte l'argument et une recommandation.
+
+1. **Promouvoir un contrôle au plancher ?** Le critère de `gates.md` est « objectivable **et** irréversible ». Aucun des cinq ne le remplit : un défaut trouvé demain par le fuzzing ou par ZAP coûte plus cher, il n'est pas perdu. Recommandation : aucun au plancher. Un cas mérite d'être regardé à part, et ce n'est pas une promotion au plancher : les tests de propriétés en mode déterministe et le test d'accès aux données d'autrui sont des **tests** au sens de `cycle-dev.md`, pas des analyseurs. Leur place naturelle est le gate `pytest`, qui bloque déjà. Ils sont livrés en rapport, hors de ce gate, tant que le PO ne l'a pas décidé.
+2. **Activer le mode actif de ZAP ?** Le mode passif lit le trafic du parcours e2e ; le mode actif attaque. Recommandation : actif seulement contre la cible jetable du harnais, sur un réseau Docker interne ; **jamais** contre un hébergement infogéré, qui appartient à un tiers et dont les conditions d'usage s'appliquent (altérité).
+3. **Créer une règle qui signale toute exigence `SEC-xxx` sans test ?** Elle est objectivable (l'identifiant figure dans un test ou non). Elle n'est pas irréversible, et elle peut passer au vert sur un test qui cite l'identifiant sans rien prouver : le risque d'« assurance fausse » que `gates.md` décrit pour la provenance IA. Recommandation : oui, en rapport de jalon dans `verify`, relu par le gardien de la classe de tests ; non en règle bloquante.
+4. **Admettre JUnit XML à côté de SARIF** pour les résultats de tests (section précédente) ? Recommandation : oui.
+
+### Ce que cette extension ne fait pas
+
+Elle ne mesure rien : aucun de ces outils n'a encore tourné sur le kit, et les durées restent à constater story par story. Elle ne passe à la grille aucune alternative à ZAP ni à mutmut ; si l'un des deux sort, le remplaçant sera examiné à ce moment-là.
 
 ---
 
