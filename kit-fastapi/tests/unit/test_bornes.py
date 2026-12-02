@@ -3,7 +3,7 @@ passage de `harness/run-mutation.sh` a vu survivre : un `<=` devenu `<`, une éc
 instant, une erreur vidée de son message."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.domain.identity import rules as identite
 from app.domain.identity.account import Account
@@ -13,7 +13,7 @@ from app.domain.todo import rules
 from app.domain.todo.exceptions import TodoValidationError
 from app.domain.todo.todo import Todo
 
-NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
 MDP = "un mot de passe assez long"
 
 

@@ -4,7 +4,8 @@ est un simple dictionnaire ; les cas d'usage tournent sur le FakeTodoRepository.
 from __future__ import annotations
 
 import pytest
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.application.todo.create_todo import CreateTodo
 from app.application.todo.delete_todo import DeleteTodo
@@ -47,9 +48,9 @@ def test_aucune_sequence_ne_lit_ni_ne_modifie_le_todo_d_autrui(operations: list)
             cible = crees[rang % len(crees)]
             a_moi = cible in modele and modele[cible]["qui"] == qui
             avant = etat()
-            cas = {"lire": lambda: GetTodo(repo).execute(moi, cible),
-                   "basculer": lambda: ToggleTodo(repo, horloge).execute(moi, cible),
-                   "supprimer": lambda: DeleteTodo(repo).execute(moi, cible)}[operation]
+            cas = {"lire": lambda moi=moi, cible=cible: GetTodo(repo).execute(moi, cible),
+                   "basculer": lambda moi=moi, cible=cible: ToggleTodo(repo, horloge).execute(moi, cible),
+                   "supprimer": lambda moi=moi, cible=cible: DeleteTodo(repo).execute(moi, cible)}[operation]
             if not a_moi:
                 # Todo d'autrui ou déjà supprimé : même erreur, et rien ne bouge.
                 with pytest.raises(TodoNotFoundError) as erreur:

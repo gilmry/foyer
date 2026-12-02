@@ -181,7 +181,7 @@ def test_l_empreinte_depend_de_la_valeur_et_de_la_cle() -> None:  # @security SE
     import hashlib
     import hmac
 
-    attendu = hmac.new(KEY.encode("utf-8"), "valeur".encode("utf-8"), hashlib.sha256).hexdigest()
+    attendu = hmac.new(KEY.encode("utf-8"), b"valeur", hashlib.sha256).hexdigest()
     assert fingerprint(KEY, "valeur") == attendu
     assert fingerprint(KEY, "valeur") != fingerprint(KEY, "autre valeur")
     assert fingerprint(KEY, "valeur") != fingerprint(KEY + "x", "valeur")

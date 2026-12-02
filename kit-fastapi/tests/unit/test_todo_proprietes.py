@@ -2,17 +2,18 @@
 invariants sont tenus pour TOUT libellé, pas pour quelques exemples."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.domain.text import is_storable
 from app.domain.todo import rules
 from app.domain.todo.exceptions import TodoValidationError
 from app.domain.todo.todo import Todo
 
-NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
 # Tout l'Unicode, demi-codets isolés (catégorie Cs) et octet NUL compris : ce que le défaut de
 # Hypothesis écarte est justement ce qu'un appelant hostile envoie.
 TOUT_TEXTE = st.text(alphabet=st.characters(), max_size=300)

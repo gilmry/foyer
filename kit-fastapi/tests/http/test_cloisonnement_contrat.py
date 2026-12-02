@@ -20,8 +20,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.http.test_hardening import world  # noqa: F401  (fixture : les deux adaptateurs)
-
 CONTRAT = json.loads((Path(__file__).resolve().parents[2] / "openapi" / "todos.openapi.json").read_text(encoding="utf-8"))
 VERBES = ("get", "post", "put", "patch", "delete")
 OPERATIONS = [(verbe, chemin, op) for chemin, entree in CONTRAT["paths"].items()
