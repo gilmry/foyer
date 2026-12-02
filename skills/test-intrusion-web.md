@@ -42,6 +42,28 @@ Le geste, dans cet ordre :
 
 Ce que l'on cherche : un identifiant modifié qui rend l'objet d'un autre compte, un paramètre non documenté qui ouvre une fonction, une valeur qui provoque une erreur 500 ou qui revient telle quelle dans la page. Dans un produit réel rien ne signale la bonne valeur : c'est l'**écart à la référence** qui parle, pas le code 200.
 
+### 1 ter. Filtrer : rendre le résultat lisible
+
+Une liste de quelques milliers de mots rend quelques milliers de réponses, presque toutes identiques. Le tri se fait par l'outil, pas à l'œil. Tous les outils de liste de mots offrent les mêmes axes, sous des noms différents :
+
+| Axe | Garder (liste blanche) | Écarter (liste noire) | Sert à |
+|---|---|---|---|
+| Code de réponse | seulement ces codes | tout sauf ces codes | retirer le bruit des 404 ; isoler les redirections ou les 403 |
+| Taille du corps | cette taille ou cette plage | cette taille ou cette plage | écarter la page d'erreur type ; retrouver un fichier de taille connue |
+| Nombre de mots, de lignes | ce compte | ce compte | écarter un message d'erreur dont la taille varie avec la valeur renvoyée, mais pas la forme |
+| Contenu (expression régulière) | le corps contient | le corps contient | écarter « accès refusé » ; chercher « admin » |
+| Temps de réponse | plus lent que | — | repérer un traitement côté serveur, une injection à délai |
+| Ressemblance à une page | — | proche de cette page | écarter les variantes d'une même page d'erreur |
+| Périmètre de la requête | — | ne pas visiter ces chemins | tenir hors du passage ce que le cadrage exclut |
+
+Trois règles de lecture :
+
+- **Connaître le filtre par défaut de son outil.** Certains masquent d'eux-mêmes les 404 et ne montrent qu'une liste de codes ; un code hors de cette liste ne s'affichera jamais. Ce qui n'apparaît pas n'est pas « absent » : il est peut-être filtré.
+- **Filtrer sur la référence, pas sur l'espoir.** On écarte ce qui ressemble à la réponse de refus mesurée à l'étape précédente (son code, sa taille, son compte de mots). Ne garder que les 200 fait manquer un 403, un 500 ou une redirection, qui sont souvent la trouvaille.
+- **Quand le serveur répond 200 à tout**, le code ne dit rien : on filtre sur la taille, les mots ou le contenu. Quand la valeur envoyée revient dans la réponse, la taille varie : on filtre sur le compte de mots ou de lignes.
+
+Les filtres appliqués figurent au rapport : ils bornent ce qui a été vu, comme le périmètre.
+
 *Rapport avec le fuzz du contrat.* `run-fuzz.sh` génère des valeurs depuis le **schéma** déclaré : il prouve que les paramètres connus tiennent. La liste de mots cherche les paramètres et les valeurs que le schéma **ne déclare pas**. Sur un service dont la désérialisation est stricte, un champ inconnu est refusé : ce refus se vérifie, il ne se suppose pas.
 
 ### 2. Analyse passive : lire sans attaquer
@@ -82,7 +104,7 @@ Le DAST est une **exigence de jalon** (`gates.md`) : un rapport à trier, jamais
 
 ## Condition de sortie
 
-Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; paramètres éprouvés contre une réponse de référence ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
+Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; paramètres éprouvés contre une réponse de référence, filtres déclarés ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
 
 ## Coût
 
