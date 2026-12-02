@@ -173,3 +173,70 @@ def test_refused_attempt_does_not_extend_the_lockout() -> None:  # @edge
         with pytest.raises(TooManyAttemptsError):
             w.log_in()
     assert len(w.attempts.rows) == 5
+
+
+# --- Tests ajoutés après le premier passage de mutation (harness/run-mutation.sh) ---------------
+
+def test_l_empreinte_depend_de_la_valeur_et_de_la_cle() -> None:  # @security
+    import hashlib
+    import hmac
+
+    attendu = hmac.new(KEY.encode("utf-8"), "valeur".encode("utf-8"), hashlib.sha256).hexdigest()
+    assert fingerprint(KEY, "valeur") == attendu
+    assert fingerprint(KEY, "valeur") != fingerprint(KEY, "autre valeur")
+    assert fingerprint(KEY, "valeur") != fingerprint(KEY + "x", "valeur")
+
+
+def test_le_jeton_remis_porte_son_type_son_echeance_et_sa_date() -> None:  # @edge
+    w = World()
+    w.register()
+    issued = w.log_in(kind=BEARER)
+    assert issued.kind == BEARER
+    assert issued.expires_at == w.clock.now() + TTL
+    stored = w.tokens.by_hash[fingerprint(KEY, issued.value)]
+    assert (stored.kind, stored.created_at, stored.expires_at) == (BEARER, w.clock.now(), issued.expires_at)
+
+
+def test_le_verrouillage_d_un_courriel_ne_verrouille_pas_les_autres() -> None:  # @security
+    w = World()
+    w.register()
+    w.register(email="b@exemple.test")
+    for _ in range(6):
+        with pytest.raises((InvalidCredentialsError, TooManyAttemptsError)):
+            w.log_in(password="mauvais mot de passe")
+    with pytest.raises(TooManyAttemptsError):
+        w.log_in()
+    assert w.log_in(email="b@exemple.test").account_id  # l'autre compte n'est pas touché
+
+
+def test_une_connexion_purge_les_jetons_expires() -> None:  # @edge
+    w = World()
+    w.register()
+    from app.domain.identity.token import AccessToken
+
+    w.tokens.add(AccessToken("empreinte-ancienne", "compte-x", SESSION, w.clock.now(), w.clock.now() + TTL))
+    w.clock.advance(int(TTL.total_seconds()))
+    w.log_in()
+    assert "empreinte-ancienne" not in w.tokens.by_hash
+    assert len(w.tokens.by_hash) == 1
+
+
+def test_compte_inconnu_fait_le_meme_travail_de_hachage_sur_le_mot_de_passe_recu() -> None:  # @security
+    w = World()
+    with pytest.raises(InvalidCredentialsError):
+        w.log_in(email="inconnu@exemple.test", password="un essai quelconque")
+    assert w.hasher.dummy_passwords == ["un essai quelconque"]
+
+
+def test_le_compte_cree_est_date_et_l_inscription_est_ouverte_par_defaut() -> None:  # @happy
+    w = World()
+    account = RegisterAccount(w.accounts, w.hasher, w.clock, w.ids).execute("c@exemple.test", SECRET)
+    assert account.created_at == w.clock.now()
+
+
+def test_la_deconnexion_repond_logged_out() -> None:  # @happy
+    w = World()
+    w.register()
+    issued = w.log_in()
+    assert LogOut(w.tokens, KEY).execute(issued.value) == {"loggedOut": True}
+    assert w.resolve(issued.value) is None

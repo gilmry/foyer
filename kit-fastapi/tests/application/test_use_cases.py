@@ -109,3 +109,15 @@ def test_foreign_todo_behaves_like_unknown() -> None:  # @edge
         assert str(foreign.value) == str(unknown.value)
     # Le todo de B est intact.
     assert repo.find("compte-b", todo_of_b).done is False
+
+
+def test_create_refuse_un_libelle_trop_long_ou_non_stockable_sans_rien_enregistrer() -> None:  # @negative @security
+    # Ajouté après le premier passage de mutation : sans la validation du cas d'usage, seul le
+    # libellé vide était encore refusé (par le constructeur de l'entité).
+    from app.domain.todo import rules
+
+    repo = FakeTodoRepository()
+    for titre in ("a" * (rules.TITLE_MAX + 1), "a\x00b"):
+        with pytest.raises(TodoValidationError):
+            CreateTodo(repo, FakeClock(), FakeIdGenerator()).execute(A, {"title": titre})
+    assert repo.count() == 0

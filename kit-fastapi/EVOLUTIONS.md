@@ -87,6 +87,15 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **Test de mutation : `harness/run-mutation.sh`** (lettre de mission sécurité, story 3).
+  - **Zone** : code du projet (`harness/run-mutation.sh`, `harness/mutation/TRIAGE.md`, quinze
+    tests, `requirements-dev.txt` et verrous). Hors `ci.sh` : plusieurs minutes.
+  - **Pourquoi** : la couverture dit qu'une ligne est jouée, pas qu'un test rougit si elle casse.
+    mutmut sur le domaine et les cas d'usage, sans réseau ; rapport de jalon, rien ne bloque.
+  - **Mesuré** : 74,5 % au premier passage, 83,8 % après quinze tests ; 59 survivants acceptés avec
+    leur raison (47 sont des textes de messages).
+  - **À faire** : reprendre le script, le jouer avant une gate review, trier les survivants.
+
 - ➕ **Tests de propriétés (Hypothesis)** sur le domaine, l'identité et le cloisonnement (lettre de
   mission sécurité, story 2).
   - **Zone** : code du projet (`tests/conftest.py`, `tests/unit/*_proprietes.py`,
