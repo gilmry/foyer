@@ -242,5 +242,4 @@ S'y ajoutent le test qui reproduit un bug corrigé, et la caractérisation du co
 
 - **Test d'intrusion** : la méthode est écrite ; la découverte par liste de mots n'est pas dans un harnais.
 - Mutation, fuzz, DAST, SAST et propriétés ne sont que dans **kit-fastapi** ; les deux autres kits suivront.
-- Le DAST n'a été joué en actif que sur un adaptateur HTTP.
 - Le rôle des gardiens dans le pilote est écrit, pas encore joué sur un projet.

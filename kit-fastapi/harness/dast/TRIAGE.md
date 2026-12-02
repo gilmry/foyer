@@ -21,7 +21,7 @@ apparaître la règle 10021 en mode passif.
 
 ## Second adaptateur
 
-Passage passif rejoué sur Starlette le 2026-12-02 : 1 constat informatif, 35 s. Le mode actif n'a été joué que sur FastAPI.
+Passage passif rejoué sur Starlette le 2026-12-02 : 1 constat informatif, 35 s. Mode actif rejoué sur Starlette le même jour : 5 constats sur les règles déjà triées (10104 ×3, 10111 ×1, 40014 ×1, acceptés pour les mêmes raisons), 0 erreur 5xx sur 2 768 réponses, 246 s.
 
 ## Limites
 
