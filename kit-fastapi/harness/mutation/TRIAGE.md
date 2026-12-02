@@ -29,7 +29,7 @@ Deux passages de suite donnent les mêmes survivants. Durée : 35 s à 2 min 30 
 
 | Famille | Nombre | Raison |
 |---|---|---|
-| Texte d'un message d'erreur (casse, `XX…XX`, `None`) | 47 | les tests vérifient le type de l'erreur et qu'un message existe, pas sa formulation ; la formulation servie est tenue par le contrat et le smoke HTTP |
+| Texte d'un message d'erreur (casse, `XX…XX`, `None`) | 47 | les tests vérifient le type de l'erreur et qu'un message existe, pas sa formulation ; la formulation n'est tenue par aucun test : choix assumé, un message peut être reformulé sans rien casser |
 | `encode("utf-8")` devenu `encode("UTF-8")` | 3 | équivalent |
 | `TodoNotFoundError.with_id(None)` | 3 | équivalent : l'argument n'entre pas dans le message, à dessein |
 | Préfixe du sujet de la limite d'essais (`"essai:"`) | 2 | équivalent tant que le préfixe est le même partout ; il ne sépare que des usages de la même clé |

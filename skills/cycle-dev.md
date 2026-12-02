@@ -57,6 +57,10 @@ L'agent qui écrit les tests puis le code ne juge pas seul ses propres tests : s
 
 *Coût.* Les deux revues ajoutent du wall-clock. Seul, un gardien est un agent distinct, à contexte frais, qui n'a pas écrit les tests qu'il relit ; l'humain garde `@happy` et tranche sur `@security`.
 
+## Et la non-régression ?
+
+Il n'y a pas de famille de tests « de non-régression » : **la suite entière est la non-régression**, à trois conditions. Elle est **rejouée en entier** à chaque modification (`harness/ci.sh`). Un test ne change pas en même temps que le code **sans relecture** : c'est la raison d'être des gardiens, et plus encore quand un agent écrit les deux. Les tests **vérifient vraiment** : le test de mutation le mesure. S'y ajoutent deux tests spécifiques : celui qui reproduit un bug avant sa correction, et la caractérisation du code existant (`migration-projet-existant.md`).
+
 ## Tracer `SEC-xxx` jusqu'au test
 
 Une exigence de sécurité qui ne se retrouve dans aucun test est un souhait. Le modèle de menaces de l'Architecture (`../bmad/livrables/architecture.template.md`) numérote ses exigences `SEC-xxx` ; le cycle les suit jusqu'au code, par l'identifiant.

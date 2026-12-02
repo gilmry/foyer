@@ -1,7 +1,7 @@
 ---
 titre: Tous les tests de Foyer, et ce que chacun prouve
 resume: Du scénario BDD au test de mutation, chaque type de test répond à une question précise. Pour chacun, la théorie, à quoi il sert, ce qu'on obtient, sa place dans la pipeline et son intérêt sur le long terme.
-sources: skills/cycle-dev.md, skills/gates.md, skills/contrat-api.md, skills/documentation-vivante.md, skills/migration-projet-existant.md, pilote/roles/gardien-de-tags.md, pilote/gates/README.md, kit-fastapi/AGENTS.md, kit-fastapi/EVOLUTIONS.md, kit-fastapi/harness/mutation/TRIAGE.md, kit-fastapi/harness/sast/TRIAGE.md
+sources: skills/cycle-dev.md, skills/gates.md, skills/contrat-api.md, skills/documentation-vivante.md, skills/migration-projet-existant.md, pilote/roles/gardien-de-tags.md, pilote/gates/README.md, kit-fastapi/AGENTS.md, kit-fastapi/EVOLUTIONS.md, kit-fastapi/harness/mutation/TRIAGE.md, kit-fastapi/harness/sast/TRIAGE.md, skills/test-intrusion-web.md, kit-fastapi/docs/modele-de-menaces.md, kit-fastapi/harness/dast/TRIAGE.md
 ---
 # Tous les tests de Foyer
 
@@ -16,7 +16,7 @@ Chaque type répond à **une question**. Aucun ne répond à toutes.
 |---|---|---|
 | Qui tranche | la CI, sans exception | l'humain, en gate review |
 | Ce que ça produit | un build rouge | un rapport à trier |
-| Exemples | tests du cycle, contrat, architecture, secrets | SAST, mutation, fuzz, lint |
+| Exemples | tests du cycle, contrat, architecture, secrets | SAST, DAST, mutation, fuzz, lint |
 
 Un gate est **une commande** avec un code de sortie, la même en local et en CI.
 
@@ -155,6 +155,39 @@ Sur les 59 survivants restants, 47 sont des textes de messages.
 Prouvé : une validation retirée exprès fait apparaître une erreur 500.
 
 ---
+## Analyse dynamique (DAST)
+
+- **Théorie** : on observe et on attaque l'application **en marche**, de l'extérieur, sans lire son code.
+- **À quoi ça sert** : voir ce que le code ne montre pas, un en-tête absent, une réponse qui en dit trop.
+- **Ce qu'on obtient** : passif en 24 s, 2 constats informatifs ; actif en 214 s, 6 constats triés, aucune erreur 500.
+- **Dans la pipeline** : rapport de jalon ; l'actif seulement contre une cible jetable, réseau interne.
+- **Sur le long terme** : chaque constat est trié une fois, avec sa raison, et ne revient pas en discussion.
+
+Prouvé : un en-tête de sécurité retiré exprès fait apparaître l'alerte.
+
+---
+## Test d'intrusion : chercher ce qu'on n'a pas pensé
+
+- **Théorie** : une tentative de réfutation. Ne rien trouver est provisoire, borné par le périmètre et le temps.
+- **À quoi ça sert** : la page non déclarée, le paramètre hors schéma, la logique métier qu'aucun outil ne juge.
+- **Ce qu'on obtient** : une cartographie croisée, des alertes confirmées une à une, un rapport qui dit ses limites.
+- **Dans la pipeline** : gate review avant release ; le pentester recommande, l'humain décide.
+- **Sur le long terme** : chaque faille confirmée devient une story et un test qui empêche son retour.
+
+Sans périmètre et autorisation écrits, un test d'intrusion est une intrusion.
+
+---
+## Cloisonnement énuméré depuis le contrat
+
+- **Théorie** : les routes ne sont pas listées dans le test, elles sont **lues dans le contrat**.
+- **À quoi ça sert** : l'objet d'un autre compte doit rendre exactement la réponse d'un objet inexistant.
+- **Ce qu'on obtient** : chaque opération éprouvée à deux comptes, sur les deux adaptateurs HTTP, en 1 s.
+- **Dans la pipeline** : bloquant, dans le gate `unit` ; il échoue tant qu'il ne sait pas éprouver une route.
+- **Sur le long terme** : une route ajoutée demain est couverte sans y penser.
+
+Prouvé : trois défauts injectés, dont une route servie hors contrat, tous vus.
+
+---
 ## Analyse statique
 
 - **Théorie** : on lit le code sans l'exécuter, à la recherche de motifs dangereux.
@@ -178,6 +211,7 @@ Prouvé : une validation retirée exprès fait apparaître une erreur 500.
 - **Théorie** : une exigence de sécurité qui ne se retrouve dans aucun test est un souhait.
 - **À quoi ça sert** : relier le modèle de menaces de la conception au code.
 - **Ce qu'on obtient** : une matrice exigence → fichier et ligne ; rouge si une exigence n'a pas de test.
+- **Sur le kit** : 27 exigences écrites depuis ses décisions ; 26 citées par un test, 1 tenue par l'analyse statique.
 - **Dans la pipeline** : gate `trace-sec` au vert ; l'AppSec vérifie au bleu que le test rougit.
 - **Sur le long terme** : on peut répondre, preuve à l'appui, à « où est tenue cette exigence ? ».
 
@@ -206,7 +240,7 @@ S'y ajoutent le test qui reproduit un bug corrigé, et la caractérisation du co
 ---
 ## Ce qui n'est pas encore là
 
-- **DAST** : prévu comme exigence de jalon, pas encore outillé dans le harnais du kit.
-- **Cloisonnement énuméré depuis le contrat** : aujourd'hui tenu par des tests écrits route par route.
-- Mutation, fuzz, SAST et propriétés ne sont que dans **kit-fastapi** ; les deux autres kits suivront.
+- **Test d'intrusion** : la méthode est écrite ; la découverte par liste de mots n'est pas dans un harnais.
+- Mutation, fuzz, DAST, SAST et propriétés ne sont que dans **kit-fastapi** ; les deux autres kits suivront.
+- Le DAST n'a été joué en actif que sur un adaptateur HTTP.
 - Le rôle des gardiens dans le pilote est écrit, pas encore joué sur un projet.
