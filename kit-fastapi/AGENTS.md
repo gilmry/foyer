@@ -201,16 +201,24 @@ reste au porteur, ce qui n'est pas prouvé). En bref :
 
 ## Contrat — matérialisé, pas décrit
 
-FastAPI **est** la source du contrat. `harness/dump_openapi.py` écrit `openapi/todos.openapi.json` ;
-`frontend-todos/scripts/gen-api.mjs` en génère le client **TypeScript typé** `api.ts`, qui porte
-les **schémas de sécurité** (`securitySchemes`, `operationSecurity`). Le gate `verify` (C1)
-vérifie que le contrat committé == l'app et qu'il exige une identité sur les todos ; le gate
-`contrat` (`run-contract.sh`) vérifie qu'`api.ts` est à jour. **Ne jamais éditer `api.ts` à la main.**
+`openapi/todos.openapi.json` **s'écrit en conception**, avant le code, avec un exemple par schéma
+de réponse (la maquette les sert) : il n'est **jamais régénéré depuis le code**
+(`../skills/contrat-api.md`, élément 0). FastAPI génère son propre spec depuis les routes et les
+schémas Pydantic ; le gate `verify` (C1) compare leurs **formes** (chemins, verbes, paramètres,
+corps, codes, schémas, sécurité ; ni textes ni exemples) et vérifie que le contrat exige une
+identité sur les todos. Un écart se corrige **dans le code** ; un changement de contrat se décide,
+s'écrit à la main dans le fichier et se trace (ADR ou amendement du PRD).
+`frontend-todos/scripts/gen-api.mjs` génère du contrat le client **TypeScript typé** `api.ts`
+(tous les verbes, tous les paramètres de chemin, les paramètres de requête ; il échoue si une
+opération ne peut pas être générée), qui porte les **schémas de sécurité** (`securitySchemes`,
+`operationSecurity`). Le gate `contrat` (`run-contract.sh`) vérifie qu'`api.ts` est à jour.
+**Ne jamais éditer `api.ts` à la main.** `harness/dump_openapi.py` écrit seulement un relevé du
+spec généré (`harness/rapports/contrat/genere.openapi.json`), pour comparer ou amorcer.
 
-Après une modification des routes ou des schémas :
+Après un changement de contrat décidé (fichier modifié à la main, puis le code) :
 
 ```sh
-docker run --rm -v "$PWD":/app -w /app -e PYTHONPATH=/app todo-kit-fastapi:local python harness/dump_openapi.py
+docker run --rm -v "$PWD":/app -w /app -e PYTHONPATH=/app todo-kit-fastapi:local python harness/verify.py
 docker run --rm -v "$PWD":/app -w /app/frontend-todos todo-kit-visual:local bash -lc 'npm ci && npm run build'
 VISUAL_MODE=capture bash harness/run-visual.sh   # si le rendu a changé volontairement
 ```
@@ -243,10 +251,9 @@ seule : `127.0.0.1:4322`). On y **retouche l'UX** d'un écran qui a émergé du 
   zones à leur empreinte d'entrée en session (posée par le service `garde`, effacée à chaque
   `lancer.sh`, montée en lecture seule pour toi) ; le voyant passe alors à **arbitrage**, la fin de
   tour est refusée, et le commit de ces fichiers aussi (`FOYER_ATELIER=1`).
-- **Le contrat se génère depuis `app/http/`** : changer un schéma Pydantic ou une route change le
-  contrat. Un voyant rouge sur **C1** dans l'atelier ne se règle donc pas par
-  `harness/dump_openapi.py` : régénérer le contrat le ferait passer à « arbitrage ». C'est une
-  demande de changement de domaine ; remets le schéma en l'état.
+- **Le code tient le contrat** : changer un schéma Pydantic ou une route sous `app/http/` fait
+  rougir **C1**. Le voyant rouge ne se règle pas en modifiant `openapi/` : le contrat ferait passer
+  le voyant à « arbitrage ». C'est une demande de changement de domaine ; remets le schéma en l'état.
 - **Voyant** : le service `garde` rejoue `bash harness/structure.sh` (gates `verify` et
   `architecture`) et `bash harness/perimetre.sh` à chaque sauvegarde, et écrit leur verdict dans
   `atelier/etat/architecture.json`. Un rouge se corrige avant toute autre demande, même si l'écran

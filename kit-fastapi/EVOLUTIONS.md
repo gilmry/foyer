@@ -11,6 +11,23 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-02
+
+- ⚠️ **Le contrat s'écrit en conception, le code le tient** (#91 ; `skills/contrat-api.md`,
+  élément 0). `openapi/todos.openapi.json` n'est plus régénéré depuis FastAPI : la règle C1 de
+  `harness/verify.py` compare la **forme** du contrat (chemins, verbes, paramètres, corps, codes,
+  schémas, sécurité) à celle du spec généré, sans les textes ni les exemples, et nomme les écarts.
+  `harness/dump_openapi.py` écrit un relevé dans `harness/rapports/contrat/` (option `--vers`).
+  Le contrat porte un exemple par schéma de réponse (la maquette les sert). `gen-api.mjs` génère
+  tous les verbes (`PUT` compris), tous les paramètres de chemin et les paramètres de requête,
+  lit `OPENAPI_CONTRAT`, et **échoue** sur une opération qu'il ne sait pas générer (il l'omettait).
+  - **Zone** : code du projet (aucun fichier du socle).
+  - **Conduite** : un projet qui régénérait son contrat par `dump_openapi.py` arrête de le faire.
+    Son fichier actuel devient le contrat de référence ; reprendre `verify.py` (C1),
+    `dump_openapi.py` et `gen-api.mjs`, jouer `verify` : C1 doit rester vert. Un projet dont le
+    contrat n'a jamais été écrit en conception le relit contre le PRD avant de le figer.
+    Régénérer `api.ts` (`npm run gen:api`) : il peut gagner des opérations jusqu'ici omises.
+
 ## Sur `dev`, pas encore sur `main`
 
 Les correctifs #41 et #57 partent vers `main` par la PR #72.

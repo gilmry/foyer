@@ -696,7 +696,11 @@
           "id",
           "email"
         ],
-        "title": "AccountView"
+        "title": "AccountView",
+        "example": {
+          "id": "0b7c2f0e-3d1a-4c55-9a8e-1f2d3c4b5a69",
+          "email": "camille@exemple.invalid"
+        }
       },
       "CredentialsInput": {
         "properties": {
@@ -715,7 +719,11 @@
           "email",
           "password"
         ],
-        "title": "CredentialsInput"
+        "title": "CredentialsInput",
+        "example": {
+          "email": "camille@exemple.invalid",
+          "password": "maquette-fictive"
+        }
       },
       "DeleteResult": {
         "properties": {
@@ -728,7 +736,10 @@
         "required": [
           "deleted"
         ],
-        "title": "DeleteResult"
+        "title": "DeleteResult",
+        "example": {
+          "deleted": true
+        }
       },
       "Error": {
         "properties": {
@@ -741,7 +752,10 @@
         "required": [
           "error"
         ],
-        "title": "Error"
+        "title": "Error",
+        "example": {
+          "error": "non authentifié"
+        }
       },
       "ErrorList": {
         "properties": {
@@ -757,7 +771,12 @@
         "required": [
           "errors"
         ],
-        "title": "ErrorList"
+        "title": "ErrorList",
+        "example": {
+          "errors": [
+            "le titre est vide"
+          ]
+        }
       },
       "HTTPValidationError": {
         "properties": {
@@ -783,7 +802,10 @@
         "required": [
           "status"
         ],
-        "title": "Health"
+        "title": "Health",
+        "example": {
+          "status": "ok"
+        }
       },
       "LogoutResult": {
         "properties": {
@@ -796,7 +818,10 @@
         "required": [
           "loggedOut"
         ],
-        "title": "LogoutResult"
+        "title": "LogoutResult",
+        "example": {
+          "loggedOut": true
+        }
       },
       "TodoCreateInput": {
         "properties": {
@@ -810,7 +835,10 @@
         "required": [
           "title"
         ],
-        "title": "TodoCreateInput"
+        "title": "TodoCreateInput",
+        "example": {
+          "title": "Relire la proposition de la coopérative"
+        }
       },
       "TodoList": {
         "properties": {
@@ -826,7 +854,25 @@
         "required": [
           "items"
         ],
-        "title": "TodoList"
+        "title": "TodoList",
+        "example": {
+          "items": [
+            {
+              "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+              "title": "Relire la proposition de la coopérative",
+              "done": false,
+              "createdAt": "2026-11-28T09:15:00Z",
+              "updatedAt": "2026-11-28T09:15:00Z"
+            },
+            {
+              "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+              "title": "Envoyer le compte rendu",
+              "done": true,
+              "createdAt": "2026-11-28T09:15:00Z",
+              "updatedAt": "2026-11-29T16:40:00Z"
+            }
+          ]
+        }
       },
       "TodoView": {
         "properties": {
@@ -860,7 +906,14 @@
           "createdAt",
           "updatedAt"
         ],
-        "title": "TodoView"
+        "title": "TodoView",
+        "example": {
+          "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+          "title": "Relire la proposition de la coopérative",
+          "done": false,
+          "createdAt": "2026-11-28T09:15:00Z",
+          "updatedAt": "2026-11-28T09:15:00Z"
+        }
       },
       "TokenView": {
         "properties": {
@@ -884,7 +937,12 @@
           "tokenType",
           "expiresAt"
         ],
-        "title": "TokenView"
+        "title": "TokenView",
+        "example": {
+          "token": "jeton-de-maquette",
+          "tokenType": "Bearer",
+          "expiresAt": "2026-12-28T09:15:00Z"
+        }
       },
       "ValidationError": {
         "properties": {

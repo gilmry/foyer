@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 run() { echo ""; echo "▶ $*"; "$@"; }
 
-run bash "$ROOT/harness/run-verify.sh"      # structurel + contrat OpenAPI==app (G1/G2/H1/C1/D1/K1)
+run bash "$ROOT/harness/run-verify.sh"      # structurel + le code tient le contrat OpenAPI (G1/G2/H1/C1/D1/K1)
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
 run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, sans réseau) : plancher, rouge hors du tri harness/sast/acceptes.txt
