@@ -28,6 +28,22 @@ On ne teste que ce que l'on a vu. Trois sources, à croiser :
 
 *Parcours en profondeur ou en largeur.* Avec deux emplacements (un compte et un mot de passe, par exemple), la profondeur épuise la liste sur le premier avant de passer au suivant ; la largeur essaie chaque mot partout avant de passer au mot suivant. La largeur reste sous une limite d'essais par compte, que la profondeur déclenche : c'est une raison de plus pour qu'une telle limite existe, et pour la tester.
 
+### 1 bis. Éprouver les paramètres et leurs valeurs
+
+Une fois les pages connues, on passe à ce qu'elles **reçoivent**. Un paramètre est une variable que l'appelant choisit : dans l'adresse après le `?` (lecture, filtre, recherche : visible de tous, journalisé), ou dans le corps de la requête (formulaire encodé, envoi en plusieurs parties avec fichier, JSON). Le corps n'est pas plus sûr que l'adresse : il est seulement moins visible. Tout ce que l'appelant envoie est hostile jusqu'à preuve du contraire.
+
+Le geste, dans cet ordre :
+
+1. **Sonder à la main** d'abord : la requête sans le paramètre, puis avec une valeur quelconque. La réponse dit souvent ce qui est attendu (« paramètre manquant », « valeur invalide ») : c'est déjà une divulgation à noter.
+2. **Fixer la réponse de référence** : celle d'une valeur refusée (code, taille, nombre de lignes et de mots).
+3. **Automatiser** : la même requête, la valeur remplacée par chaque mot d'une liste, dans l'adresse ou dans le corps selon le cas, avec le bon type de contenu.
+4. **Filtrer** : masquer ce qui ressemble à la référence, ne garder que ce qui s'en écarte. Sans filtre, le résultat est illisible.
+5. **Confirmer à la main** la valeur qui ressort, en rejouant la requête seule.
+
+Ce que l'on cherche : un identifiant modifié qui rend l'objet d'un autre compte, un paramètre non documenté qui ouvre une fonction, une valeur qui provoque une erreur 500 ou qui revient telle quelle dans la page. Dans un produit réel rien ne signale la bonne valeur : c'est l'**écart à la référence** qui parle, pas le code 200.
+
+*Rapport avec le fuzz du contrat.* `run-fuzz.sh` génère des valeurs depuis le **schéma** déclaré : il prouve que les paramètres connus tiennent. La liste de mots cherche les paramètres et les valeurs que le schéma **ne déclare pas**. Sur un service dont la désérialisation est stricte, un champ inconnu est refusé : ce refus se vérifie, il ne se suppose pas.
+
 ### 2. Analyse passive : lire sans attaquer
 
 Chaque réponse vue pendant la cartographie est lue par l'outil : en-têtes de sécurité absents, cookie sans attribut, information divulguée. Aucune requête n'est ajoutée. C'est sans risque pour la cible, et c'est le mode par défaut du harnais.
@@ -57,6 +73,7 @@ Chaque trouvaille confirmée devient une story `@security` du backlog commun, et
 | Requêtes générées depuis le contrat, sans erreur 500 | `bash harness/run-fuzz.sh` | — |
 | Araignée pilotée par un navigateur | non | à la main, par le pentester |
 | Découverte par liste de mots | non | à la main, par le pentester ; quatre chemins sensibles sont tenus par le gate `e2e` |
+| Paramètres et valeurs hors schéma, par liste de mots | non | à la main, par le pentester, avec un outil de liste de mots en ligne de commande (non retenu par `ADR-outillage.md` : à y inscrire avant d'entrer dans un harnais) |
 | Logique métier | le cloisonnement, énuméré depuis le contrat | le reste à la main |
 
 ## Registre
@@ -65,7 +82,7 @@ Le DAST est une **exigence de jalon** (`gates.md`) : un rapport à trier, jamais
 
 ## Condition de sortie
 
-Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
+Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; paramètres éprouvés contre une réponse de référence ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
 
 ## Coût
 
