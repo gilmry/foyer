@@ -87,6 +87,17 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **Cloisonnement énuméré depuis le contrat** : `tests/http/test_cloisonnement_contrat.py`
+  (lettre de mission sécurité, story 7).
+  - **Zone** : code du projet (un fichier de test, dans le gate `unit`, +1 s).
+  - **Pourquoi** : le cloisonnement était prouvé route par route, par des tests écrits à la main ;
+    une route ajoutée sans son test passait. Le test lit les opérations dans le contrat, sur les
+    deux adaptateurs, et échoue tant qu'il ne sait pas éprouver une opération : route servie hors
+    contrat, opération ouverte non déclarée, opération à identifiant sans fabricant.
+  - **Mesuré** : trois défauts injectés (cloisonnement retiré, route factice servie sans identité,
+    opération inconnue ou rendue publique au contrat) font rougir le test.
+  - **À faire** : reprendre le fichier ; déclarer `PUBLIQUES`, `FABRICANTS` et `CORPS` du projet.
+
 - ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests de sécurité reliés à ses
   exigences (lettre de mission sécurité, story 6).
   - **Zone** : code du projet (`docs/modele-de-menaces.md`, `docs/sec-hors-test.md`,
