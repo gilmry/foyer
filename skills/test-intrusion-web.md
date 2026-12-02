@@ -115,6 +115,22 @@ L'outil rejoue chaque page et chaque paramètre de l'arbre avec des charges d'at
 
 La logique métier reste à la main : étapes contournées, objet d'un autre compte, montant manipulé, conditions de course, failles mineures qui s'enchaînent. Le pentester rejoue d'abord les scénarios d'abus du modèle de menaces, puis les exigences que l'AppSec n'a pas pu automatiser.
 
+#### L'objet d'autrui (BOLA, ou IDOR ; CWE-639)
+
+C'est la première faille des API, et aucun scanner ne la voit : la requête est valide, l'appelant est identifié, seul l'objet n'est pas le sien. L'opération vérifie **qui** appelle, et parfois son **rôle**, mais pas que l'objet demandé lui **appartient** : la clé qui désigne l'objet est choisie par l'appelant.
+
+Le geste, avec un compte fourni pour le test :
+
+1. **S'identifier**, puis lire ce que le compte est : son identifiant, son organisation, ses rôles (les opérations « utilisateur courant » le disent).
+2. **Relever les opérations à identifiant** auxquelles ce rôle a droit. Un rôle qui autorise l'opération n'autorise pas tous les objets.
+3. **Regarder la forme de la clé.** Un entier qui se suit s'énumère ; un identifiant aléatoire ne se devine pas, mais il fuit ailleurs (une liste, un lien, un journal) : ce n'est pas un contrôle d'accès.
+4. **Demander un objet qui n'est pas le sien** et comparer le propriétaire rendu au sien. Avec deux comptes de test, l'objet de l'un demandé par l'autre : c'est la preuve la plus propre.
+5. **Borner la preuve.** Deux ou trois objets établissent la faille et son caractère énumérable ; la boucle qui aspire tout n'ajoute rien à la preuve et traite des données de tiers.
+
+*La correction* est dans le code, pas dans la clé : chaque lecture et chaque écriture compare le propriétaire de l'objet à l'identité de l'appelant, au plus près de la donnée, et répond comme pour un objet inexistant.
+
+*Dans le kit.* Chaque requête du dépôt porte le propriétaire, et un objet d'autrui est introuvable. Deux contrôles le tiennent : le cloisonnement énuméré depuis le contrat (couche HTTP, toute opération à identifiant) et le gate `integration` (persistance réelle). Le pentester cherche ce qu'ils ne couvrent pas : un objet atteint **à travers** un autre (le rapport d'une organisation, la pièce jointe d'un document), un identifiant passé dans le corps ou dans un filtre plutôt que dans le chemin, un rôle transversal.
+
 ### 5. Trier et restituer
 
 Une alerte, comme une ligne qui ressort d'une liste de mots, est une **hypothèse** : beaucoup sont de fausses alertes. Valider sert à quatre choses : confirmer, mesurer l'impact, savoir reproduire, tenir une preuve.
