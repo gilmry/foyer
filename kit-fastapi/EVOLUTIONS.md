@@ -87,6 +87,16 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **Fuzz du contrat : `harness/run-fuzz.sh`** (lettre de mission sécurité, story 4).
+  - **Zone** : code du projet (`harness/run-fuzz.sh`). Hors `ci.sh` : une à trois minutes.
+  - **Pourquoi** : « aucune erreur 500 déclenchable par l'appelant » n'était tenu que par des
+    exemples. Schemathesis v4.34.4 (image épinglée par empreinte) génère les requêtes depuis
+    `openapi/todos.openapi.json`, sur les deux adaptateurs HTTP ; réseau Docker interne, base
+    jetable, graine fixe ; JUnit et SARIF ; rapport de jalon, rien ne bloque.
+  - **Mesuré** : 858 cas par adaptateur, aucune erreur 500, 75 s. La validation du libellé retirée
+    exprès : une erreur 500 rapportée sur `POST /api/todos`.
+  - **À faire** : reprendre le script, changer le nom du contrat s'il a été renommé.
+
 - ➕ **Test de mutation : `harness/run-mutation.sh`** (lettre de mission sécurité, story 3).
   - **Zone** : code du projet (`harness/run-mutation.sh`, `harness/mutation/TRIAGE.md`, quinze
     tests, `requirements-dev.txt` et verrous). Hors `ci.sh` : plusieurs minutes.

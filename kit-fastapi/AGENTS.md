@@ -114,6 +114,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `verify` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
 | `lint` (ruff (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
+| `fuzz` (Schemathesis depuis le contrat, FastAPI **et** Starlette, réseau interne et base jetable ; cible : aucune erreur 500 ; **rapport d'exigence de jalon, non bloquant, hors `ci.sh`** ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
 | `mutation` (mutmut sur `app/domain` et `app/application`, sans réseau ; **rapport d'exigence de jalon, non bloquant, hors `ci.sh`** : plusieurs minutes ; triage : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | — |
 | `sast` (Opengrep sans réseau, règles locales `harness/sast/*.yml` (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/sast/` ; triage : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` | — |
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | — |
