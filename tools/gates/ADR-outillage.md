@@ -123,11 +123,11 @@ Une liste qui prétend tout couvrir n'est pas défendable. Trois trous, assumés
 
 ## Extension proposée — contrôles approfondis, sur `kit-fastapi` d'abord
 
-**Statut** — proposé le 2026-12-02. Rien de cette section n'est en place ; les quatre questions de la fin reviennent au PO.
+**Statut** — proposé le 2026-12-02, livré dans `kit-fastapi` (stories 1 à 7), **décidé par le PO le 2026-12-02** : voir « Décisions du PO » à la fin de cette section. Les questions sont gardées telles qu'elles ont été posées.
 
 La liste du §2 couvre l'analyse statique, les dépendances et les secrets. Elle ne dit rien de quatre contrôles que `gates.md` et `cycle-dev.md` nomment déjà sans les outiller : les tests de propriétés, le test de mutation (« un test qui reste vert quand on casse volontairement le code n'objective rien »), le fuzzing du contrat et le DAST. Cette extension passe à la grille les outils candidats, pour un seul kit. `kit-actix` et `kit-php` sont hors périmètre, l'injection de prompt aussi.
 
-**Règle de l'extension : aucun nouveau blocage.** Tout ce qui suit est au registre jalon. Aucun code de sortie de `harness/ci.sh` ne change.
+**Règle de l'extension, à la proposition : aucun nouveau blocage.** Tout ce qui suit était au registre jalon. Le PO l'a renversée (décision 1) : ces contrôles sont désormais au plancher.
 
 ### Licences, lues à la source le 2026-12-02
 
@@ -177,12 +177,21 @@ Le §1 impose SARIF pour les *findings*. Trois de ces outils ne produisent pas d
 
 ### Les questions rendues au PO
 
-Aucune n'est tranchée ici. Chacune porte l'argument et une recommandation.
+Posées avant la décision, chacune avec l'argument et une recommandation. La réponse du PO suit.
 
 1. **Promouvoir un contrôle au plancher ?** Le critère de `gates.md` est « objectivable **et** irréversible ». Aucun des cinq ne le remplit : un défaut trouvé demain par le fuzzing ou par ZAP coûte plus cher, il n'est pas perdu. Recommandation : aucun au plancher. Un cas mérite d'être regardé à part, et ce n'est pas une promotion au plancher : les tests de propriétés en mode déterministe et le test d'accès aux données d'autrui sont des **tests** au sens de `cycle-dev.md`, pas des analyseurs. Leur place naturelle est le gate `pytest`, qui bloque déjà. Ils sont livrés en rapport, hors de ce gate, tant que le PO ne l'a pas décidé.
 2. **Activer le mode actif de ZAP ?** Le mode passif lit le trafic du parcours e2e ; le mode actif attaque. Recommandation : actif seulement contre la cible jetable du harnais, sur un réseau Docker interne ; **jamais** contre un hébergement infogéré, qui appartient à un tiers et dont les conditions d'usage s'appliquent (altérité).
 3. **Créer une règle qui signale toute exigence `SEC-xxx` sans test ?** Elle est objectivable (l'identifiant figure dans un test ou non). Elle n'est pas irréversible, et elle peut passer au vert sur un test qui cite l'identifiant sans rien prouver : le risque d'« assurance fausse » que `gates.md` décrit pour la provenance IA. Recommandation : oui, en rapport de jalon dans `verify`, relu par le gardien de la classe de tests ; non en règle bloquante.
 4. **Admettre JUnit XML à côté de SARIF** pour les résultats de tests (section précédente) ? Recommandation : oui.
+
+### Décisions du PO (2026-12-02)
+
+1. **Au plancher : oui.** Motif : le kit sert à des projets dont le code est généré et peu relu ; la gate review qui triait les rapports de jalon n'a pas lieu. Le critère de `../../skills/gates.md` gagne un second motif d'entrée (« revue humaine faible ») ; la recommandation « aucun au plancher » n'est pas retenue. Montent au plancher, dans `harness/ci.sh` : analyse statique, fuzz du contrat, DAST, mutation. Chacun rougit sur un constat absent de son tri versionné (ou un score sous son seuil), et rougit aussi quand il ne produit pas son rapport.
+2. **Mode actif de ZAP : oui, s'il apporte quelque chose.** Mesuré avant de décider : voir `../../kit-fastapi/harness/dast/TRIAGE.md`, « Le mode actif apporte-t-il quelque chose ? ». Toujours contre la cible jetable seulement, jamais contre un hébergement.
+3. **Exigence de sécurité sans test : bloquante.** C'est l'état livré (`trace-sec` dans `ci.sh`). Le risque d'un test qui cite l'identifiant sans rien prouver reste : il est tenu par la relecture des gardiens de tags et par le test de mutation, pas par ce gate.
+4. **JUnit XML comme format de contrat : non.** JUnit XML n'est pas lié à Java : c'est le format de rapport de tests que pytest et Schemathesis écrivent nativement. Le PO ne l'impose pas. Conséquence : le contrat de format reste SARIF pour les constats ; pour un résultat de test ou un score, le verdict est le **code de sortie** du gate (contrat de `../../pilote/gates/README.md`), et l'artefact de l'outil est gardé tel qu'il le produit (JUnit pour Schemathesis, JSON pour mutmut), sans être une obligation du contrat.
+
+Deux contrôles déjà bloquants sont **gardés** : `trace-sec` et l'accès aux données d'autrui énuméré sur toutes les routes du contrat (gate `unit`).
 
 ### Ce que cette extension ne fait pas
 

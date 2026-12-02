@@ -87,6 +87,23 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ⚠️ **SAST, fuzz, DAST actif et mutation au plancher** (décision du PO ; `skills/gates.md`, second
+  motif d'entrée : revue humaine faible). Les quatre scripts rendent un code de sortie non nul sur :
+  un constat absent de `harness/sast/acceptes.txt` ; une erreur 500 du fuzz ou un adaptateur sans
+  passage ; une règle de ZAP absente de `harness/dast/acceptes.txt` ou une réponse 5xx ; un score de
+  mutation sous `harness/mutation/seuil.txt` (83 %). Chacun rougit aussi quand il ne produit pas son
+  rapport. Les quatre entrent dans `ci.sh` ; le DAST passe en actif par défaut, contre la cible
+  jetable seulement, sur les deux adaptateurs. Durée ajoutée à `ci.sh` : environ 10 minutes.
+  - **Pourquoi** : le kit sert à des projets dont le code est généré et peu relu ; personne ne
+    triait les rapports de jalon. Essai : une injection SQL posée exprès est vue par le SAST, par le
+    fuzz (une erreur 500) et par le DAST actif (règle 40018), pas par le DAST passif.
+  - **Zone** : code du projet (scripts du harnais, `ci.sh`, trois fichiers de tri).
+  - **Conduite** : reprendre les quatre scripts et les trois fichiers de tri ; jouer chaque gate ;
+    pour chaque rouge, corriger ou accepter avec sa raison (ligne dans le fichier de tri, raison
+    dans le `TRIAGE.md` voisin) ; mesurer le score de mutation du projet et l'écrire comme seuil.
+    Un projet dont la revue humaine est réelle peut garder ces contrôles au jalon : c'est une
+    décision tracée en ADR.
+
 - ➕ **Cloisonnement énuméré depuis le contrat** : `tests/http/test_cloisonnement_contrat.py`
   (lettre de mission sécurité, story 7).
   - **Zone** : code du projet (un fichier de test, dans le gate `unit`, +1 s).

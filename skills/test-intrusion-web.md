@@ -158,7 +158,7 @@ Chaque trouvaille confirmée devient une story `@security` du backlog commun, et
 
 ## Registre
 
-Le DAST est une **exigence de jalon** (`gates.md`) : un rapport à trier, jamais un build cassé. Le test d'intrusion entier est une **gate review** : le pentester recommande, l'humain décide.
+Le DAST est au **plancher** dans `kit-fastapi` depuis le 2026-12-02 (`gates.md`, second motif d'entrée : revue humaine faible) : en actif contre la cible jetable, rouge sur une règle absente du tri versionné ou sur une erreur 5xx. Le test d'intrusion entier est une **gate review** : le pentester recommande, l'humain décide.
 
 ## Condition de sortie
 

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Fuzz du contrat (lettre de mission sécurité, story 4) : rapport d'EXIGENCE DE JALON, jamais
-# bloquant. Cible : « aucune erreur 500 déclenchable par l'appelant », sur les DEUX adaptateurs
+# Fuzz du contrat (lettre de mission sécurité, story 4) : PLANCHER (skills/gates.md, second motif
+# d'entrée : revue humaine faible ; décision du PO du 2026-12-02). Rouge sur toute opération en
+# échec, sur un adaptateur sans passage, et quand le rapport n'est pas produit. Cible : « aucune erreur 500 déclenchable par l'appelant », sur les DEUX adaptateurs
 # HTTP (FastAPI, Starlette), à partir du contrat versionné openapi/todos.openapi.json.
 # Schemathesis (image épinglée par empreinte), déterministe (graine fixe). Cible JETABLE et
 # ISOLÉE (harness/cible-jetable.sh : réseau Docker interne, base à elle, aucun port publié).
 # `POST /api/auth/logout` est exclu : il révoquerait le jeton du fuzz.
 # Rapport : harness/rapports/fuzz/<adaptateur>/ (JUnit, sortie.txt).
-# Durée : une à trois minutes. HORS ci.sh. FUZZ_EXEMPLES (60), FUZZ_HTTP ("fastapi starlette").
+# Durée : une à trois minutes. Dans ci.sh. FUZZ_EXEMPLES (60), FUZZ_HTTP ("fastapi starlette").
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SORTIE="$ROOT/harness/rapports/fuzz"
 ST="schemathesis/schemathesis:v4.34.4@sha256:1d25affc81d9ba08d6a6720ec645d6b95722b510d6ca69ff4395ef146d3270fe"
 source "$ROOT/harness/ensure-images.sh"; source "$ROOT/harness/cible-jetable.sh"
-ensure_py_image 2>/dev/null || { echo "fuzz (jalon) : ⚠ rapport non produit (image du kit indisponible) ; rien n'est bloqué"; exit 0; }
+ensure_py_image 2>/dev/null || { echo "fuzz : 🔴 rapport non produit (image du kit indisponible)"; exit 1; }
 trap cible_nettoyer EXIT
 rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 DEBUT=$(date +%s)
@@ -34,18 +35,21 @@ un_passage() {  # $1 : adaptateur HTTP
 }
 
 for http in ${FUZZ_HTTP:-fastapi starlette}; do
-  un_passage "$http" || { echo "fuzz (jalon) : ⚠ $http : la cible n'a pas démarré ; rien n'est bloqué"; cible_nettoyer; }
+  un_passage "$http" || { echo "  ✗ $http : la cible n'a pas démarré"; cible_nettoyer; }
 done
 
 # Résumé lu dans le JUnit de l'outil (un résultat de test n'est pas un constat : pas de SARIF
 # fabriqué ici, tools/gates/ADR-outillage.md).
-python3 -I - "$SORTIE" "$(( $(date +%s) - DEBUT ))" <<'PY'
+python3 -I - "$SORTIE" "$(( $(date +%s) - DEBUT ))" ${FUZZ_HTTP:-fastapi starlette} <<'PY'
 import glob, os, re, sys
 import xml.etree.ElementTree as ET
-sortie, duree = sys.argv[1], sys.argv[2]
+sortie, duree, attendus = sys.argv[1], sys.argv[2], sys.argv[3:]
 lignes = []
+rouge = False
+vus = set()
 for d in sorted(glob.glob(os.path.join(sortie, "*", ""))):
     http = os.path.basename(os.path.dirname(d))
+    vus.add(http)
     cas = echecs = 0
     for x in glob.glob(os.path.join(d, "*.xml")):
         for tc in ET.parse(x).getroot().iter("testcase"):
@@ -57,7 +61,12 @@ for d in sorted(glob.glob(os.path.join(sortie, "*", ""))):
         txt = ""
     m = re.search(r"Test cases:\s*\n\s*(.+)", txt)
     code = open(os.path.join(d, "code")).read().strip() if os.path.exists(os.path.join(d, "code")) else "?"
+    rouge = rouge or cas == 0 or echecs > 0 or code != "0"
     lignes.append("%s : %d opération(s), %d en échec, code %s%s" % (http, cas, echecs, code, (" (" + m.group(1).strip() + ")") if m else ""))
-print("fuzz (jalon, non bloquant) : %s — harness/rapports/fuzz/, %s s" % (" ; ".join(lignes) or "aucun passage", duree))
+manquants = [h for h in attendus if h not in vus]
+rouge = rouge or bool(manquants) or not lignes
+for h in manquants:
+    print("  ✗ %s : aucun passage" % h)
+print("fuzz : %s %s — harness/rapports/fuzz/, %s s" % ("🔴" if rouge else "🟢", " ; ".join(lignes) or "aucun passage", duree))
+sys.exit(1 if rouge else 0)
 PY
-exit 0

@@ -16,9 +16,11 @@ Chaque type répond à **une question**. Aucun ne répond à toutes.
 |---|---|---|
 | Qui tranche | la CI, sans exception | l'humain, en gate review |
 | Ce que ça produit | un build rouge | un rapport à trier |
-| Exemples | tests du cycle, contrat, architecture, secrets | SAST, DAST, mutation, fuzz, lint |
+| Exemples | tests du cycle, contrat, architecture, secrets ; SAST, DAST, mutation, fuzz | lint, SCA |
 
 Un gate est **une commande** avec un code de sortie, la même en local et en CI.
+
+SAST, DAST, mutation et fuzz sont montés au bloquant : quand le code est généré et peu relu, personne ne trie un rapport. Ce qui est accepté vit dans un fichier du dépôt ; tout le reste rougit.
 
 ---
 ## Le cycle rouge, vert, bleu
@@ -130,7 +132,7 @@ Mesuré : quatre règles cassées exprès étaient déjà vues par les tests exi
 - **Théorie** : on casse le code exprès, une modification à la fois. Si aucun test ne rougit, le mutant survit.
 - **À quoi ça sert** : mesurer ce que la couverture ne dit pas.
 - **Ce qu'on obtient** : 374 mutants, 74,5 % tués au premier passage, 83,8 % après quinze tests.
-- **Dans la pipeline** : rapport de jalon, hors CI, avant une gate review.
+- **Dans la pipeline** : bloquant, dans la CI : rouge si le score passe sous son seuil (83 %).
 - **Sur le long terme** : chaque survivant est tué ou accepté avec sa raison ; le score est une mesure, pas un objectif.
 
 ---
@@ -149,7 +151,7 @@ Sur les 59 survivants restants, 47 sont des textes de messages.
 - **Théorie** : un outil génère des requêtes valides et invalides à partir du contrat OpenAPI.
 - **À quoi ça sert** : tenir « aucune erreur 500 déclenchable par l'appelant ».
 - **Ce qu'on obtient** : 858 cas par adaptateur HTTP, aucune erreur 500, en 75 s.
-- **Dans la pipeline** : rapport de jalon, réseau interne et base jetable.
+- **Dans la pipeline** : bloquant, dans la CI ; réseau interne et base jetable.
 - **Sur le long terme** : une route ajoutée au contrat est fuzzée sans rien écrire.
 
 Prouvé : une validation retirée exprès fait apparaître une erreur 500.
@@ -160,10 +162,10 @@ Prouvé : une validation retirée exprès fait apparaître une erreur 500.
 - **Théorie** : on observe et on attaque l'application **en marche**, de l'extérieur, sans lire son code.
 - **À quoi ça sert** : voir ce que le code ne montre pas, un en-tête absent, une réponse qui en dit trop.
 - **Ce qu'on obtient** : passif en 24 s, 2 constats informatifs ; actif en 214 s, 6 constats triés, aucune erreur 500.
-- **Dans la pipeline** : rapport de jalon ; l'actif seulement contre une cible jetable, réseau interne.
+- **Dans la pipeline** : bloquant, en actif, contre une cible jetable seulement, réseau interne ; rouge sur une règle non triée ou une erreur 5xx.
 - **Sur le long terme** : chaque constat est trié une fois, avec sa raison, et ne revient pas en discussion.
 
-Prouvé : un en-tête de sécurité retiré exprès fait apparaître l'alerte.
+Prouvé : un en-tête retiré exprès fait apparaître l'alerte. Une injection SQL posée exprès : le passif ne la voit pas, l'actif la nomme.
 
 ---
 ## Test d'intrusion : chercher ce qu'on n'a pas pensé
@@ -193,7 +195,7 @@ Prouvé : une route factice sans contrôle de propriétaire rougit. Limite : la 
 - **Théorie** : on lit le code sans l'exécuter, à la recherche de motifs dangereux.
 - **À quoi ça sert** : repérer du SQL construit par interpolation, un hachage faible, un secret comparé sans temps constant.
 - **Ce qu'on obtient** : un rapport SARIF en 2 s ; six constats au premier passage, trois acceptés avec leur raison.
-- **Dans la pipeline** : rapport de jalon. Un constat est un jugement de tri : le bloquer le fait contourner.
+- **Dans la pipeline** : bloquant. Un constat accepté s'écrit dans un fichier du dépôt, avec sa raison : l'accepter se voit dans le diff.
 - **Sur le long terme** : les règles locales grandissent avec les trouvailles du projet.
 
 ---

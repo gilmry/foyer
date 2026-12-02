@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# SAST (lettre de mission sécurité, story 1) : rapport d'EXIGENCE DE JALON (skills/gates.md),
-# jamais bloquant ; trié en gate review au seuil du niveau CyFun visé. Opengrep
+# SAST (lettre de mission sécurité, story 1) : PLANCHER (skills/gates.md, second motif d'entrée :
+# revue humaine faible ; décision du PO du 2026-12-02). Rouge sur tout constat absent du tri
+# versionné harness/sast/acceptes.txt, et quand le rapport n'est pas produit. Opengrep
 # (tools/gates/ADR-outillage.md) ne publie pas d'image Docker : binaire de la version, empreinte
 # vérifiée ici, exécuté SANS RÉSEAU dans l'image du kit. Règles locales (harness/sast/*.yml) :
 # rien n'est téléchargé à l'analyse.
@@ -18,22 +19,42 @@ if ! conforme; then
   curl -fsSL -m 300 -o "$BIN" "https://github.com/opengrep/opengrep/releases/download/$VERSION/opengrep_linux_x86" 2>/dev/null
   if ! conforme; then
     rm -f "$BIN"
-    echo "sast (jalon) : ⚠ rapport non produit (binaire d'Opengrep injoignable, ou empreinte inattendue) ; rien n'est bloqué"
-    exit 0
+    echo "sast : 🔴 rapport non produit (binaire d'Opengrep injoignable, ou empreinte inattendue)"
+    exit 1
   fi
   chmod +x "$BIN"
 fi
 source "$ROOT/harness/ensure-images.sh"
-ensure_py_image 2>/dev/null || { echo "sast (jalon) : ⚠ rapport non produit (image du kit indisponible) ; rien n'est bloqué"; exit 0; }
+ensure_py_image 2>/dev/null || { echo "sast : 🔴 rapport non produit (image du kit indisponible)"; exit 1; }
 : > "$SORTIE/opengrep.sarif"
 docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp --tmpfs /tmp:exec \
   -v "$BIN":/opengrep:ro -v "$ROOT/harness/sast":/regles:ro -v "$ROOT/app":/src/app:ro \
   -v "$SORTIE/opengrep.sarif":/out.sarif todo-kit-fastapi:local \
   /opengrep scan --quiet --config /regles --sarif --output /out.sarif /src >/dev/null 2>"$SORTIE/erreurs.txt"
-if [ -s "$SORTIE/opengrep.sarif" ]; then
-  n="$(grep -o '"ruleId"' "$SORTIE/opengrep.sarif" | wc -l | tr -d ' ')"
-  echo "sast (jalon, non bloquant) : $n constat(s) d'Opengrep — harness/rapports/sast/opengrep.sarif, à trier en gate review"
-else
-  echo "sast (jalon) : ⚠ rapport non produit ; rien n'est bloqué ($(tail -1 "$SORTIE/erreurs.txt" 2>/dev/null | cut -c1-120))"
+if [ ! -s "$SORTIE/opengrep.sarif" ]; then
+  echo "sast : 🔴 rapport non produit ($(tail -1 "$SORTIE/erreurs.txt" 2>/dev/null | cut -c1-120))"
+  exit 1
 fi
-exit 0
+python3 -I - "$SORTIE/opengrep.sarif" "$ROOT/harness/sast/acceptes.txt" <<'PY'
+import collections, json, sys
+runs = json.load(open(sys.argv[1], encoding="utf-8")).get("runs", [])
+vus = collections.Counter()
+for run in runs:
+    for r in run.get("results", []):
+        regle = r.get("ruleId", "?").rsplit(".", 1)[-1]
+        uri = r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        vus[(regle, uri.split("/src/", 1)[-1].lstrip("/"))] += 1
+acceptes = {}
+for ligne in open(sys.argv[2], encoding="utf-8"):
+    ligne = ligne.split("#", 1)[0].split()
+    if len(ligne) == 3:
+        acceptes[(ligne[0], ligne[1])] = int(ligne[2])
+hors_tri = [(k, n) for k, n in sorted(vus.items()) if n > acceptes.get(k, 0)]
+total = sum(vus.values())
+if hors_tri:
+    for (regle, fichier), n in hors_tri:
+        print("  ✗ %s %s : %d constat(s), %d accepté(s)" % (regle, fichier, n, acceptes.get((regle, fichier), 0)))
+    print("sast : 🔴 %d constat(s), dont des constats hors du tri (harness/sast/acceptes.txt) — harness/rapports/sast/opengrep.sarif" % total)
+    sys.exit(1)
+print("sast : 🟢 %d constat(s), tous acceptés au tri — harness/rapports/sast/opengrep.sarif" % total)
+PY

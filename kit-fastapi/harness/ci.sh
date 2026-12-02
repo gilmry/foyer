@@ -8,7 +8,7 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 run bash "$ROOT/harness/run-verify.sh"      # structurel + contrat OpenAPI==app (G1/G2/H1/C1/D1/K1)
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
-run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, sans réseau) : rapport de jalon, jamais bloquant
+run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, sans réseau) : plancher, rouge hors du tri harness/sast/acceptes.txt
 run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, cliquet des écarts hérités
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)
@@ -17,6 +17,10 @@ run bash "$ROOT/harness/run-agents.sh"      # MCP + LangGraph sur modèle simul�
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — CQRS **et** ORM
 run bash "$ROOT/harness/e2e-smoke.sh"                    # adaptateur HTTP FastAPI (défaut)
 run env TODO_HTTP=starlette bash "$ROOT/harness/e2e-smoke.sh"  # adaptateur HTTP Starlette (même contrat)
+run bash "$ROOT/harness/run-mutation.sh"    # mutation (mutmut) : plancher, rouge sous harness/mutation/seuil.txt
+run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), FastAPI et Starlette : aucune erreur 5xx
+run env DAST_HTTP=fastapi bash "$ROOT/harness/run-dast.sh"    # DAST actif (ZAP) contre la cible jetable : rouge hors du tri, ou sur une 5xx
+run env DAST_HTTP=starlette bash "$ROOT/harness/run-dast.sh"  # idem, second adaptateur HTTP
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh"  # déploiement répété sur une cible jetable (2 montages × 4 combinaisons)
 

@@ -1,6 +1,8 @@
 # Triage des mutants survivants — kit-fastapi
 
-Le score est une mesure, pas un objectif. Chaque survivant est tué par un test, ou accepté ici avec
+Le gate est au plancher depuis le 2026-12-02 (décision du PO) : il rougit quand le score passe sous
+`seuil.txt` (83 %). Le seuil est un garde-fou, pas un objectif : un score se gonfle par des tests qui
+n'affirment rien d'utile, c'est au gardien de tags de le voir. Chaque survivant est tué par un test, ou accepté ici avec
 sa raison. Un survivant nouveau, absent de ces familles, est à trier
 (`harness/rapports/mutation/survivants.diff` donne la modification de chacun).
 
