@@ -19,6 +19,10 @@ devient une story. Un constat nouveau, absent d'ici, est à trier.
 Preuve que le contrôle voit quelque chose : l'en-tête `X-Content-Type-Options` retiré exprès fait
 apparaître la règle 10021 en mode passif.
 
+## Second adaptateur
+
+Passage passif rejoué sur Starlette le 2026-12-02 : 1 constat informatif, 35 s. Le mode actif n'a été joué que sur FastAPI.
+
 ## Limites
 
 Le passage suit le contrat : une route servie mais absente du contrat n'est pas visitée. Un seul

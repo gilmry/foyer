@@ -58,7 +58,7 @@ sous ses identifiants, pour chacun de ses agrégats.
 
 | Id | Exigence | Menace écartée | Source |
 |---|---|---|---|
-| SEC-K30 | Le cloisonnement est dans le port de persistance : lire, modifier, supprimer ou lister ne rend que les objets de l'appelant, sur les deux persistances, et sur **chaque** opération du contrat | accès à l'objet d'un autre compte | ADR-001 §6 |
+| SEC-K30 | Le cloisonnement est dans le port de persistance : lire, modifier, supprimer ou lister ne rend que les objets de l'appelant, sur les deux persistances (gate `integration`, écrit opération par opération), et sur **chaque** opération du contrat à la couche HTTP (doubles en mémoire) | accès à l'objet d'un autre compte | ADR-001 §6 |
 | SEC-K31 | L'objet d'autrui et l'objet inexistant rendent la même réponse | énumération des identifiants | ADR-001 §4 |
 | SEC-K32 | Le propriétaire ne vient jamais de la requête ; un objet sans propriétaire n'existe pas | attribution d'un objet à un autre compte | ADR-001 §6 |
 | SEC-K33 | Une vue ne porte ni le propriétaire ni le hachage du mot de passe | fuite par la sérialisation | ADR-001 §6 |

@@ -86,6 +86,7 @@ Le cercle se spécialise selon **deux axes orthogonaux** — à ne pas mélanger
 - **Adoption / usage** (`skills/adoption.md`) — outil : doléances des issues + signaux **RACE** (*Convert → Adoption* en mode communauté, conversion réelle en mode commerce) ; priorisation par **RICE / WSJF** (*Confidence* ← force de la preuve, *Effort* ← estimation en tours recalée par le CSI).
 - **Expérimentation** (`skills/experimentation.md`) — outil : un groupe témoin tiré au hasard (test A/B), si le trafic le permet ; sinon il dit quel autre outil employer.
 - **Fiabilité** (`skills/fiabilite-sre.md`) — outil : le budget d'erreur mesuré contre un objectif de service écrit à l'avance.
+- **Test d'intrusion web** (`skills/test-intrusion-web.md`) — outil : le mandataire d'interception et son scanner contre une cible jetable, puis la main du pentester ; chaque alerte confirmée devient une story.
 - **Correctif de sécurité** (`skills/correctif-securite.md`) — outil : le plan de gestion des vulnérabilités tranche l'urgence, les gates et le smoke prouvent le correctif.
 - **Support à trois lignes** (`skills/support-trois-lignes.md`) — outil : la ligne de résolution ; une demande résolue trop haut est un trou de documentation ou de test.
 - **Retouche UX** (`skills/retouche-ux.md`) — outils : l'utilisateur réel devant l'écran qui a émergé du domaine, et les gates du kit rejoués à chaque sauvegarde ; un changement de domaine est arbitré.

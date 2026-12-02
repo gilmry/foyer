@@ -94,8 +94,12 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     une route ajoutée sans son test passait. Le test lit les opérations dans le contrat, sur les
     deux adaptateurs, et échoue tant qu'il ne sait pas éprouver une opération : route servie hors
     contrat, opération ouverte non déclarée, opération à identifiant sans fabricant.
-  - **Mesuré** : trois défauts injectés (cloisonnement retiré, route factice servie sans identité,
-    opération inconnue ou rendue publique au contrat) font rougir le test.
+  - **Mesuré** : une route factice sans contrôle de propriétaire, ajoutée au contrat et aux deux
+    adaptateurs, fait rougir le test (« B obtient 200 sur l'objet de A ») ; sans fabricant déclaré,
+    il rougit aussi. Une route servie hors contrat rougit, sur FastAPI comme sur Starlette.
+  - **Limite** : le test joue sur les doubles en mémoire. Un filtre de propriétaire retiré d'un
+    adaptateur de persistance réel le laisse vert ; c'est le gate `integration` qui rougit, et lui
+    est écrit opération par opération. Une route nouvelle y ajoute donc sa ligne.
   - **À faire** : reprendre le fichier ; déclarer `PUBLIQUES`, `FABRICANTS` et `CORPS` du projet.
 
 - ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests de sécurité reliés à ses

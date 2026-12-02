@@ -1,6 +1,6 @@
 # Skill — Test d'intrusion web (la boucle de réfutation, outillée)
 
-*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à la **validation avant release** d'un produit exposé. L'outil qui objective est un **mandataire d'interception avec son scanner** (OWASP ZAP, retenu par `../tools/gates/ADR-outillage.md`), puis la main du [pentester](../personas/pentester.md) pour ce qu'aucun outil ne juge. Il compose `gates.md` (le DAST est une exigence de jalon) et `cycle-dev.md` (le backlog commun).*
+*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à la **validation avant release** d'un produit exposé. L'outil qui objective est un **mandataire d'interception avec son scanner** (OWASP ZAP, retenu sous surveillance par `../tools/gates/ADR-outillage.md`), puis la main du [pentester](../personas/pentester.md) pour ce qu'aucun outil ne juge. Il compose `gates.md` (le DAST est une exigence de jalon) et `cycle-dev.md` (le backlog commun).*
 
 ---
 
@@ -89,6 +89,20 @@ Les filtres appliqués figurent au rapport : ils bornent ce qui a été vu, comm
 
 Les kits Foyer servent du REST décrit par OpenAPI : le fuzz du contrat et le cloisonnement énuméré couvrent une part de la première ligne. Un projet qui expose SOAP ou GraphQL l'écrit dans son modèle de menaces, avec ses propres exigences.
 
+### 1 quinquies. Une API ne se cartographie pas comme un site
+
+Un site sert des pages à un navigateur, et l'araignée en suit les liens. Une API sert des données à un programme : personne ne clique, aucun lien ne mène d'une opération à l'autre. On ne cherche donc pas des répertoires et des fichiers, mais des **opérations et leurs paramètres**, dans le format que l'API attend. Le point de départ est sa description (OpenAPI, WSDL, introspection), en sachant qu'une description ne dit que ce que l'on a voulu déclarer : une opération interne, en chantier, ou cachée « par discrétion » est servie sans y figurer. La découverte par liste de mots s'applique donc aussi aux **noms d'opérations**, et un code 405 est une trouvaille : la route existe, sous une autre méthode.
+
+Trois façons de faire varier une requête d'API :
+
+- **Les paramètres** : valeurs de l'adresse, en-têtes, champs du corps. C'est là que se trouvent l'injection, le script renvoyé, la valeur trafiquée.
+- **Le format** : la structure, l'encodage, le type du document envoyé (JSON ou XML mal formé, imbrication profonde, caractères spéciaux, champ du mauvais type). C'est là que casse l'analyseur.
+- **La séquence** : l'ordre, la répétition et la simultanéité des appels. C'est là que se trouvent les conditions de course, l'étape sautée, l'objet d'autrui atteint par un identifiant.
+
+Ce que l'on cherche en priorité, dans les termes de l'OWASP API : l'autorisation au niveau de l'**objet** (l'identifiant d'un autre), au niveau de la **fonction** (l'opération d'un autre rôle), et la requête que le serveur émet pour le compte de l'appelant vers une adresse que celui-ci choisit (SSRF).
+
+*Dans le kit.* Le fuzz du contrat couvre les paramètres et une part du format ; les tests de propriétés du cloisonnement couvrent la séquence au niveau des cas d'usage ; le cloisonnement énuméré couvre l'objet d'autrui, opération par opération ; un test vérifie que toute route servie sous `/api` est au contrat. Les opérations cachées d'un service **déployé** restent à chercher à la main.
+
 ### 2. Analyse passive : lire sans attaquer
 
 Chaque réponse vue pendant la cartographie est lue par l'outil : en-têtes de sécurité absents, cookie sans attribut, information divulguée. Aucune requête n'est ajoutée. C'est sans risque pour la cible, et c'est le mode par défaut du harnais.
@@ -103,7 +117,11 @@ La logique métier reste à la main : étapes contournées, objet d'un autre com
 
 ### 5. Trier et restituer
 
-Une alerte est une **hypothèse**, avec un niveau de risque et un niveau de confiance. Elle se confirme en rejouant la requête : l'outil garde la requête et la réponse qui l'ont déclenchée. Les alertes hautes sont regardées en premier, parce qu'elles mènent le plus souvent à une compromission directe ; toutes sont rapportées. Le rapport porte le périmètre et ses limites en tête, et pour chaque trouvaille les étapes de reproduction et une preuve minimale non destructive.
+Une alerte, comme une ligne qui ressort d'une liste de mots, est une **hypothèse** : beaucoup sont de fausses alertes. Valider sert à quatre choses : confirmer, mesurer l'impact, savoir reproduire, tenir une preuve.
+
+La validation se fait à la main, en trois temps : **rejouer** la requête seule (l'outil garde celle qui a déclenché l'alerte) ; **lire** la réponse en entier, en-têtes compris ; **exploiter** seulement si c'est nécessaire pour établir l'impact, dans le cadre de l'autorisation, et contre la cible jetable de préférence.
+
+*La preuve minimale.* On prouve que la faille existe, on ne s'en sert pas. Pour une injection SQL, faire rendre la version du serveur, pas une table. Pour un fichier exposé (une sauvegarde, un export), demander **les en-têtes seulement** : le type et la taille du contenu établissent qu'un fichier non vide est servi, sans que son contenu ne soit jamais téléchargé. Une donnée personnelle lue pendant un test est une donnée personnelle traitée : ce que l'on n'a pas lu n'a pas à être protégé, déclaré, ni effacé. Les alertes hautes sont regardées en premier, parce qu'elles mènent le plus souvent à une compromission directe ; toutes sont rapportées. Le rapport porte le périmètre et ses limites en tête, et pour chaque trouvaille les étapes de reproduction et une preuve minimale non destructive.
 
 ### 6. Refermer la boucle
 
@@ -113,7 +131,8 @@ Chaque trouvaille confirmée devient une story `@security` du backlog commun, et
 
 | Geste | Dans le harnais de kit-fastapi | Sinon |
 |---|---|---|
-| Import du contrat, araignée, analyse passive | `bash harness/run-dast.sh` | — |
+| Import du contrat, analyse passive | `bash harness/run-dast.sh` | — |
+| Araignée | non : le passage suit le contrat, une page servie hors contrat n'est pas visitée | à la main, par le pentester |
 | Analyse active | `DAST_MODE=actif bash harness/run-dast.sh`, cible jetable | — |
 | Requêtes générées depuis le contrat, sans erreur 500 | `bash harness/run-fuzz.sh` | — |
 | Araignée pilotée par un navigateur | non | à la main, par le pentester |
@@ -127,7 +146,7 @@ Le DAST est une **exigence de jalon** (`gates.md`) : un rapport à trier, jamais
 
 ## Condition de sortie
 
-Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; paramètres éprouvés contre une réponse de référence, filtres déclarés ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
+Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; paramètres éprouvés contre une réponse de référence, filtres déclarés ; alertes triées une à une, chacune confirmée à la main par une preuve minimale, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
 
 ## Coût
 

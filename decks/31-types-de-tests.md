@@ -183,9 +183,9 @@ Sans périmètre et autorisation écrits, un test d'intrusion est une intrusion.
 - **À quoi ça sert** : l'objet d'un autre compte doit rendre exactement la réponse d'un objet inexistant.
 - **Ce qu'on obtient** : chaque opération éprouvée à deux comptes, sur les deux adaptateurs HTTP, en 1 s.
 - **Dans la pipeline** : bloquant, dans le gate `unit` ; il échoue tant qu'il ne sait pas éprouver une route.
-- **Sur le long terme** : une route ajoutée demain est couverte sans y penser.
+- **Sur le long terme** : une route ajoutée demain est éprouvée à la couche HTTP sans y penser.
 
-Prouvé : trois défauts injectés, dont une route servie hors contrat, tous vus.
+Prouvé : une route factice sans contrôle de propriétaire rougit. Limite : la persistance réelle reste tenue par l'intégration, route par route.
 
 ---
 ## Analyse statique
