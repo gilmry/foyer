@@ -32,6 +32,8 @@
 ## 9bis. Contrat API (OpenAPI) · *API-first : de premier rang, écrit avant le code*
 [Endpoints, schémas, codes d'erreur, versioning. Source de vérité des contract tests.]
 
+**Fichier** : `openapi/<produit>.openapi.json`, écrit **maintenant**, en conception : toutes les routes métier, un exemple par réponse. Il n'est pas renvoyé à la génération depuis le code ; le spec généré devra le rejoindre (`../../skills/contrat-api.md`, élément 0). Full-stack compris.
+
 ## 9. Documentation Vivante (Test-Driven Emergence) · *full-stack : E2E cross-stack ; API-first : contract tests*
 - **Flux critiques à couvrir en E2E** : [liste]
 - **Alignement BDD ↔ E2E** : chaque flux critique = un scénario BDD = un test E2E

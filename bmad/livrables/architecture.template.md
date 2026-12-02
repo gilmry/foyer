@@ -39,6 +39,8 @@
 ## Contrat API (OpenAPI) · *API-first : écrit avant le code, versionné*
 [Le contrat est la source de vérité ; rupture = point irréversible, validation humaine.]
 
+Fichier de contrat : `openapi/<produit>.openapi.json`, présent à la sortie de BMAD (full-stack compris). L'ADR de matérialisation dit comment le spec généré depuis le code le rejoint ; il ne peut pas renvoyer le fichier à plus tard.
+
 ## Glossaire DDD → mapping code
 ## Stratégie de tests
 [Pyramide TDD/BDD · couverture cible par couche · Test-Driven Emergence (BDD↔E2E↔doc vivante).]

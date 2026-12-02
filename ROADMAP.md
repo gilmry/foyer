@@ -116,6 +116,7 @@ de jalon (`skills/gates.md`), contrat de gates (`pilote/gates/README.md`), gabar
 OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skills/contrat-api.md`).
 
 - **État** : prouvé dans les trois kits.
+- **Écart de conception** (2026-12-02) : BMAD pouvait sortir sans fichier de contrat, un ADR le renvoyant à la génération depuis le code ; le Validateur exige désormais le fichier (`skills/contrat-api.md`, élément 0). Pas encore de gate qui le vérifie mécaniquement à la sortie de BMAD.
 - **Suite** : entretien. Chaque nouvelle capacité (agents, export) passe par le même contrat.
 
 ### C4 · Identité et accès
