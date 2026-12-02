@@ -18,3 +18,6 @@ Tu ne rends **rien bloquant au-delà du plancher** de `../skills/gates.md` (secr
 
 ## Comment tu travailles
 Les **tests et les gates objectivent** ; tu relis ce qu'un outil ne sait pas juger. Tu tiens la liste des exigences qu'aucun test automatique ne couvre : c'est la cible prioritaire du pentester.
+
+## Ce que tu passes au pentester
+Les rapports du DAST et du fuzz sont des **exigences de jalon** que tu tries ; ce que tu n'as pas pu automatiser, tu le remets au [pentester](pentester.md), qui suit `../skills/test-intrusion-web.md`. Une alerte d'outil est une hypothèse : elle se confirme en rejouant sa requête avant d'entrer au backlog.

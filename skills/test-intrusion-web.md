@@ -1,0 +1,72 @@
+# Skill — Test d'intrusion web (la boucle de réfutation, outillée)
+
+*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à la **validation avant release** d'un produit exposé. L'outil qui objective est un **mandataire d'interception avec son scanner** (OWASP ZAP, retenu par `../tools/gates/ADR-outillage.md`), puis la main du [pentester](../personas/pentester.md) pour ce qu'aucun outil ne juge. Il compose `gates.md` (le DAST est une exigence de jalon) et `cycle-dev.md` (le backlog commun).*
+
+---
+
+## Le trou qu'il ferme
+
+Les tests du cycle prouvent ce que l'équipe a pensé à écrire. Un test d'intrusion cherche ce qu'elle **n'a pas pensé** : une page servie que personne n'a déclarée, un paramètre que personne n'a borné, une réponse qui en dit trop. C'est une tentative de réfutation : ne rien trouver est un résultat provisoire, borné par le périmètre et le temps, jamais une garantie.
+
+## Avant tout : le cadrage
+
+Sans **périmètre écrit** et **autorisation écrite** du responsable du système, un test d'intrusion est une intrusion. Le périmètre est aussi une notion de l'outil : on y inscrit les adresses que l'on a le droit de viser, et l'outil ne sort pas de cette liste.
+
+**La cible par défaut est jetable** : le service du projet, démarré par le harnais sur un réseau interne, avec sa propre base. Un hébergement infogéré appartient à un tiers (altérité) : on n'y lance ni analyse active ni découverte par liste de mots sans son accord écrit.
+
+## La séquence
+
+### 1. Cartographier : savoir ce qui est servi
+
+On ne teste que ce que l'on a vu. Trois sources, à croiser :
+
+- **Le contrat.** L'outil importe l'OpenAPI et appelle chaque opération. C'est exhaustif pour l'API déclarée, et aveugle à tout le reste.
+- **L'araignée.** Elle part d'une page, suit les liens et construit l'arbre du site. Sa variante pilotée par un navigateur suit aussi les requêtes émises par le JavaScript après le chargement ; elle est plus lente et trouve ce que la première manque.
+- **La découverte par liste de mots.** On marque un **emplacement** dans une requête (un segment de chemin, un paramètre), on lui associe une **charge** (une liste de noms de répertoires et de fichiers connus), on applique un **traitement** si la valeur doit être encodée, et on règle le rythme. Elle trouve ce qu'aucun lien ne montre : une sauvegarde, un dossier d'administration, un fichier de configuration.
+
+*Lire le résultat d'une découverte.* Le code de réponse d'abord (un 200 parmi des 404). Puis la **taille** du corps : une page différente des autres a une taille différente, même sous le même code. Puis le **temps** de réponse, qui trahit un traitement côté serveur.
+
+*Parcours en profondeur ou en largeur.* Avec deux emplacements (un compte et un mot de passe, par exemple), la profondeur épuise la liste sur le premier avant de passer au suivant ; la largeur essaie chaque mot partout avant de passer au mot suivant. La largeur reste sous une limite d'essais par compte, que la profondeur déclenche : c'est une raison de plus pour qu'une telle limite existe, et pour la tester.
+
+### 2. Analyse passive : lire sans attaquer
+
+Chaque réponse vue pendant la cartographie est lue par l'outil : en-têtes de sécurité absents, cookie sans attribut, information divulguée. Aucune requête n'est ajoutée. C'est sans risque pour la cible, et c'est le mode par défaut du harnais.
+
+### 3. Analyse active : attaquer ce qui a été vu
+
+L'outil rejoue chaque page et chaque paramètre de l'arbre avec des charges d'attaque (injection, traversée de chemin, script). C'est long, et cela **écrit** dans la cible : seulement contre la cible jetable.
+
+### 4. Ce que l'outil ne juge pas
+
+La logique métier reste à la main : étapes contournées, objet d'un autre compte, montant manipulé, conditions de course, failles mineures qui s'enchaînent. Le pentester rejoue d'abord les scénarios d'abus du modèle de menaces, puis les exigences que l'AppSec n'a pas pu automatiser.
+
+### 5. Trier et restituer
+
+Une alerte est une **hypothèse**, avec un niveau de risque et un niveau de confiance. Elle se confirme en rejouant la requête : l'outil garde la requête et la réponse qui l'ont déclenchée. Les alertes hautes sont regardées en premier, parce qu'elles mènent le plus souvent à une compromission directe ; toutes sont rapportées. Le rapport porte le périmètre et ses limites en tête, et pour chaque trouvaille les étapes de reproduction et une preuve minimale non destructive.
+
+### 6. Refermer la boucle
+
+Chaque trouvaille confirmée devient une story `@security` du backlog commun, et son exigence entre au modèle de menaces : un test empêche son retour. Chaque correction est re-testée.
+
+## Ce qui est outillé, et ce qui ne l'est pas
+
+| Geste | Dans le harnais de kit-fastapi | Sinon |
+|---|---|---|
+| Import du contrat, araignée, analyse passive | `bash harness/run-dast.sh` | — |
+| Analyse active | `DAST_MODE=actif bash harness/run-dast.sh`, cible jetable | — |
+| Requêtes générées depuis le contrat, sans erreur 500 | `bash harness/run-fuzz.sh` | — |
+| Araignée pilotée par un navigateur | non | à la main, par le pentester |
+| Découverte par liste de mots | non | à la main, par le pentester ; quatre chemins sensibles sont tenus par le gate `e2e` |
+| Logique métier | le cloisonnement, énuméré depuis le contrat | le reste à la main |
+
+## Registre
+
+Le DAST est une **exigence de jalon** (`gates.md`) : un rapport à trier, jamais un build cassé. Le test d'intrusion entier est une **gate review** : le pentester recommande, l'humain décide.
+
+## Condition de sortie
+
+Périmètre et autorisation écrits ; cartographie croisée (contrat, araignée, découverte) ; alertes triées une à une, chacune confirmée, écartée avec sa raison, ou devenue une story ; rapport rendu à l'arbitre de promotion.
+
+## Coût
+
+Quelques minutes pour le passage outillé. Le test à la main se compte en jours et se borne par le cadrage : c'est le périmètre, pas l'outil, qui dit quand on s'arrête.
