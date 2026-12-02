@@ -87,6 +87,13 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **SAST dans le harnais : `harness/run-sast.sh`** (lettre de mission sécurité, story 1).
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh`).
+  - **Pourquoi** : l'analyse statique était dans les modèles de CI, pas dans le harnais. Opengrep
+    sans réseau, règles locales, SARIF ; rapport de jalon, rien ne bloque.
+  - **À faire** : reprendre le script et les règles ; ajouter les règles du projet à côté ; trier le
+    premier passage dans `harness/sast/TRIAGE.md`.
+
 - ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
   - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
     `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
