@@ -10,7 +10,7 @@
   - `@happy` — [chemin nominal]
   - `@negative` — [entrées invalides, échecs attendus]
   - `@edge` — [bornes : vide, max, concurrence]
-  - `@security` — [abus, injection, autorisation]
+  - `@security` — [abus, injection, autorisation] · exigences touchées : [`SEC-xxx`, …] (chaque test cite la sienne)
 - **Couche(s)** : Domain / Application / Infra / Frontend / IaC
 - **Taille** : S (0,5 j) / M (0,75 j) / L (1 j) → coût superviseur
 - **Tours estimés** : [N] → coût tokens

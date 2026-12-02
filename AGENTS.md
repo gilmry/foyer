@@ -114,7 +114,8 @@ This is a methodology repository for the Foyer framework. Key directories:
   horizons H0 to H3 opened by events; every open issue carries a `capacité:` label and a milestone.
   A PR that changes a capability's state updates it in the same commit
 - `tools/` - Executable counterpart to the skills. `tools/gates/`:
-  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack;
+  the consolidated tool list (`ADR-outillage.md`), CI templates per stack, and `trace_sec.py`
+  (gate `trace-sec`: every `SEC-xxx` requirement is cited by a test; a project copies it into its harness);
   `tools/atelier/`: the hardened prototyping workshop (agent + hot reload front/back).
   **Templates carry a `.example` suffix and never run on this repository** —
   they are examples to draw from, reinstantiated per consuming project.

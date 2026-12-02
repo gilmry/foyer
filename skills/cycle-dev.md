@@ -55,6 +55,17 @@ L'agent qui écrit les tests puis le code ne juge pas seul ses propres tests : s
 
 *Coût.* Les deux revues ajoutent du wall-clock. Seul, un gardien est un agent distinct, à contexte frais, qui n'a pas écrit les tests qu'il relit ; l'humain garde `@happy` et tranche sur `@security`.
 
+## Tracer `SEC-xxx` jusqu'au test
+
+Une exigence de sécurité qui ne se retrouve dans aucun test est un souhait. Le modèle de menaces de l'Architecture (`../bmad/livrables/architecture.template.md`) numérote ses exigences `SEC-xxx` ; le cycle les suit jusqu'au code, par l'identifiant.
+
+1. **Au rouge** — la story nomme les `SEC-xxx` qu'elle touche. Chaque scénario ou test `@security` **cite l'identifiant qu'il prouve** : en tag (`@SEC-012`), dans le nom ou dans le commentaire du test, selon l'usage de la pile. Un test `@security` sans identifiant ne prouve aucune exigence connue : soit l'exigence manque au modèle de menaces et on l'y ajoute d'abord, soit le test est mal classé.
+2. **Au vert** — le gate `trace-sec` rejoue le lien, sans jugement humain : `python3 harness/trace_sec.py --exigences <architecture> --tests <dossiers> --exige <SEC de la story>`. Rouge si une exigence de la story n'a aucun test, ou si un test cite une exigence qui n'existe pas (identifiant inventé, exigence retirée). Le script est fourni par Foyer (`../tools/gates/trace_sec.py`) ; le projet le copie dans son `harness/`, comme le reste de ses gates.
+3. **Au bleu** — le gardien `@security` (AppSec) part de la matrice produite par le gate, exigence → fichier et ligne, et vérifie ce que le gate ne voit pas : que le test **rougit** quand on viole l'exigence. La colonne « Vérifiée par » du modèle de menaces est mise à jour dans le même commit.
+4. **Avant promotion** — `--complet` : toute exigence déclarée a un test, ou une ligne motivée dans le fichier `--hors-test` (revue AppSec, pentest, risque accepté par un ADR daté). Une ligne sans raison écrite ne dispense de rien.
+
+*Limite.* Le gate prouve qu'un renvoi existe, pas que le test vaut quelque chose : une citation dans un test vide passe. C'est pourquoi il s'ajoute au gardien et ne le remplace pas. Les identifiants de fonctionnalité (`FR-xxx`, story) se citent de la même façon dans le code et les tests, par usage ; seul `SEC-xxx` est tenu par un gate, parce qu'une menace oubliée ne se voit pas à l'écran.
+
 ## Conditionnement par archétype
 
 Tu adaptes `@edge`, le harnais et le `@security` selon l'archétype :

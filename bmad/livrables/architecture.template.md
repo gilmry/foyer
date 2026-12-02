@@ -82,7 +82,7 @@
 
 | Élément / flux | Menace (STRIDE) | Certitude (avérée, plausible, spéculative) | Exigence `SEC-xxx` | Vérifiée par |
 |---|---|---|---|---|
-| | | | | scénario `@security`, revue AppSec, ou pentest |
+| | | | | scénario `@security` qui **cite l'identifiant** (gate `trace-sec`), sinon revue AppSec ou pentest, motivé |
 
 **Scénarios d'abus** : [récits du point de vue de l'attaquant — le plan de test du pentester]. Une menace retenue sans exigence testable est un souhait ; un risque accepté passe par un ADR daté. Le modèle se relit à chaque changement d'architecture.
 

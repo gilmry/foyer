@@ -20,6 +20,9 @@ Rouge (test qui échoue) → vert (implémentation minimale) → bleu (refactor 
 commit par étape** : `retrofit(<périmètre>): <étape>`. Refactor mécanique délégable à Rector,
 **sous le vert**, diff revu.
 
+**Sécurité tracée.** Chaque test `@security` cite l'exigence `SEC-xxx` qu'il prouve ; le gate
+`trace-sec` rejoue le lien avant de clore le périmètre (`cycle-dev.md` §Tracer `SEC-xxx`).
+
 ## Points irréversibles (arrêt + arbitrage, cf. `../arbitrage.md`)
 Bascule stack (0), backend (1), suppression du périmètre legacy (3).
 

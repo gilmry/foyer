@@ -71,7 +71,7 @@ Adaptateur Claude Code (`pilote/adapters/claude/`) : commandes `.claude/commands
 
 ## `tools/` vs `skills/`
 
-`skills/` = le **pourquoi** (objectivation) ; `tools/gates/` et `tools/atelier/` = le **comment exécutable**. `tools/gates/{github,gitlab}/` contient des templates CI par stack **suffixés `.example`** : ce sont des exemples à réinstancier dans le projet consommateur — ils **ne s'exécutent jamais sur ce dépôt**.
+`skills/` = le **pourquoi** (objectivation) ; `tools/gates/` et `tools/atelier/` = le **comment exécutable**. `tools/gates/trace_sec.py` est le gate `trace-sec` (chaque exigence `SEC-xxx` citée par un test), testé ici par `python3 -m unittest tools/gates/test_trace_sec.py`, copié par un projet dans son `harness/`. `tools/gates/{github,gitlab}/` contient des templates CI par stack **suffixés `.example`** : ce sont des exemples à réinstancier dans le projet consommateur — ils **ne s'exécutent jamais sur ce dépôt**.
 
 ## Conventions
 
