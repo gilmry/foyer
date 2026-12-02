@@ -129,6 +129,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | **tous** | `bash harness/ci.sh` | PostgreSQL (auto) |
 
 Un seul test : `bash harness/run-pytest.sh -k test_toggle`.
+Tests de propriétés (Hypothesis) : fichiers `*_proprietes.py`, profil déterministe déclaré une fois dans `tests/conftest.py` (`KIT_HYPOTHESIS_EXEMPLES=1000` pour une campagne ponctuelle). Une règle du domaine nouvelle reçoit sa propriété, pas seulement ses exemples.
 Tester l'e2e sur l'ORM : `TODO_PERSISTENCE=orm bash harness/e2e-smoke.sh`.
 **Smoke contre une adresse en service** (ni Docker, ni remise à zéro ; il nettoie ce qu'il crée) :
 

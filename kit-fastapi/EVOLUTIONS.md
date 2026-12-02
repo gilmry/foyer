@@ -87,6 +87,17 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **Tests de propriétés (Hypothesis)** sur le domaine, l'identité et le cloisonnement (lettre de
+  mission sécurité, story 2).
+  - **Zone** : code du projet (`tests/conftest.py`, `tests/unit/*_proprietes.py`,
+    `tests/application/test_cloisonnement_proprietes.py`, `requirements-dev.txt` et verrous).
+  - **Pourquoi** : les invariants étaient testés sur quelques exemples. Treize propriétés, profil
+    déterministe (mêmes exemples en local et en CI, 100 par propriété), +3,5 s sur le gate `unit`.
+  - **Mesuré** : quatre règles cassées exprès font rougir ces tests ; les tests existants les
+    voyaient déjà toutes les quatre. Le gain est la généralité, pas une détection nouvelle.
+  - **À faire** : reprendre le profil et écrire les propriétés du domaine du projet ;
+    `bash docker/verrouiller.sh` après l'ajout de `hypothesis`.
+
 - ➕ **SAST dans le harnais : `harness/run-sast.sh`** (lettre de mission sécurité, story 1).
   - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh`).
   - **Pourquoi** : l'analyse statique était dans les modèles de CI, pas dans le harnais. Opengrep
