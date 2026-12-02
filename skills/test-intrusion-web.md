@@ -14,6 +14,17 @@ Sans **périmètre écrit** et **autorisation écrite** du responsable du systè
 
 **La cible par défaut est jetable** : le service du projet, démarré par le harnais sur un réseau interne, avec sa propre base. Un hébergement infogéré appartient à un tiers (altérité) : on n'y lance ni analyse active ni découverte par liste de mots sans son accord écrit.
 
+## Deux gestes à ne pas confondre
+
+| | Force brute | Fuzz |
+|---|---|---|
+| But | deviner **une** valeur précise (mot de passe, clé) | provoquer un comportement **inattendu** |
+| Méthode | épuiser les combinaisons | injecter des entrées variées, inattendues |
+| Résultat | la valeur trouvée | une page cachée, une validation absente, une erreur |
+| Défense qu'il éprouve | la limite d'essais, le verrouillage | la validation des entrées, la gestion d'erreur |
+
+Ce skill parle surtout du second. Le premier se teste aussi, contre la limite d'essais du produit, et jamais contre des comptes réels.
+
 ## La séquence
 
 ### 1. Cartographier : savoir ce qui est servi
@@ -23,6 +34,10 @@ On ne teste que ce que l'on a vu. Trois sources, à croiser :
 - **Le contrat.** L'outil importe l'OpenAPI et appelle chaque opération. C'est exhaustif pour l'API déclarée, et aveugle à tout le reste.
 - **L'araignée.** Elle part d'une page, suit les liens et construit l'arbre du site. Sa variante pilotée par un navigateur suit aussi les requêtes émises par le JavaScript après le chargement ; elle est plus lente et trouve ce que la première manque.
 - **La découverte par liste de mots.** On marque un **emplacement** dans une requête (un segment de chemin, un paramètre), on lui associe une **charge** (une liste de noms de répertoires et de fichiers connus), on applique un **traitement** si la valeur doit être encodée, et on règle le rythme. Elle trouve ce qu'aucun lien ne montre : une sauvegarde, un dossier d'administration, un fichier de configuration.
+
+*Choisir sa liste.* La liste fait le résultat. Une liste générale et courte d'abord, une liste de répertoires plus longue ensuite, la plus grosse seulement si le périmètre et le temps le permettent. Elle se choisit selon la pile visée, se combine, et se **complète de ce que l'on sait de la cible** (mots du métier, noms vus dans le contrat ou les pages). Une suite de nombres est une liste : c'est celle des identifiants. Les listes viennent de collections tenues par la communauté ; leur version figure au rapport.
+
+*Régler le passage.* Extensions à ajouter à chaque mot (selon la pile) ; profondeur de la récursion dans les répertoires trouvés ; suivi ou non des redirections ; **méthodes HTTP** (une route qui refuse en lecture peut accepter en écriture : les essayer toutes) ; en-têtes et cookie de session pour passer derrière l'identification ; passage par le mandataire d'interception pour garder chaque requête ; nombre de fils. Le débit se règle sur ce que la cible supporte : un passage qui la fait tomber est un déni de service, pas un test.
 
 *Lire le résultat d'une découverte.* Le code de réponse d'abord (un 200 parmi des 404). Puis la **taille** du corps : une page différente des autres a une taille différente, même sous le même code. Puis le **temps** de réponse, qui trahit un traitement côté serveur.
 
@@ -66,6 +81,14 @@ Les filtres appliqués figurent au rapport : ils bornent ce qui a été vu, comm
 
 *Rapport avec le fuzz du contrat.* `run-fuzz.sh` génère des valeurs depuis le **schéma** déclaré : il prouve que les paramètres connus tiennent. La liste de mots cherche les paramètres et les valeurs que le schéma **ne déclare pas**. Sur un service dont la désérialisation est stricte, un champ inconnu est refusé : ce refus se vérifie, il ne se suppose pas.
 
+### 1 quater. Selon le style de l'API
+
+- **REST** (ressources, méthodes HTTP, JSON le plus souvent) : essayer toutes les méthodes sur chaque ressource ; types et formats inattendus dans chaque champ ; lire les messages d'erreur pour ce qu'ils divulguent ; identification et droits sur chaque opération ; limite de débit ; autres représentations que celle attendue.
+- **SOAP** (XML, décrit par un WSDL) : partir du WSDL comme on part du contrat ; entrées hors schéma ; injection XML ; en-têtes SOAP ; configuration de la sécurité des messages ; chiffrement du transport ; contenu des messages de faute.
+- **GraphQL** (un seul point d'entrée, le client choisit la forme de la réponse) : profondeur et complexité des requêtes, qui épuisent le serveur ; types et arguments inattendus ; alias et lots, qui contournent une limite de débit ; introspection ouverte en production ; droits vérifiés **par champ**, pas seulement à l'entrée ; mutations, qui écrivent.
+
+Les kits Foyer servent du REST décrit par OpenAPI : le fuzz du contrat et le cloisonnement énuméré couvrent une part de la première ligne. Un projet qui expose SOAP ou GraphQL l'écrit dans son modèle de menaces, avec ses propres exigences.
+
 ### 2. Analyse passive : lire sans attaquer
 
 Chaque réponse vue pendant la cartographie est lue par l'outil : en-têtes de sécurité absents, cookie sans attribut, information divulguée. Aucune requête n'est ajoutée. C'est sans risque pour la cible, et c'est le mode par défaut du harnais.
@@ -95,7 +118,7 @@ Chaque trouvaille confirmée devient une story `@security` du backlog commun, et
 | Requêtes générées depuis le contrat, sans erreur 500 | `bash harness/run-fuzz.sh` | — |
 | Araignée pilotée par un navigateur | non | à la main, par le pentester |
 | Découverte par liste de mots | non | à la main, par le pentester ; quatre chemins sensibles sont tenus par le gate `e2e` |
-| Paramètres et valeurs hors schéma, par liste de mots | non | à la main, par le pentester, avec un outil de liste de mots en ligne de commande (non retenu par `ADR-outillage.md` : à y inscrire avant d'entrer dans un harnais) |
+| Paramètres et valeurs hors schéma, par liste de mots | non | à la main, par le pentester, avec un outil de liste de mots en ligne de commande (`ffuf`, `gobuster`, `wenum`, `feroxbuster` : aucun n'est retenu par `ADR-outillage.md`, à y inscrire avec licence et version avant d'entrer dans un harnais) |
 | Logique métier | le cloisonnement, énuméré depuis le contrat | le reste à la main |
 
 ## Registre
