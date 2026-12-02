@@ -87,12 +87,24 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 ## 2026-12-02
 
+- ➕ **DAST : `harness/run-dast.sh`**, et cible jetable commune au fuzz (lettre de mission
+  sécurité, story 5).
+  - **Zone** : code du projet (`harness/run-dast.sh`, `harness/cible-jetable.sh`,
+    `harness/dast/TRIAGE.md` ; `run-fuzz.sh` utilise la cible commune). Hors `ci.sh`.
+  - **Pourquoi** : le DAST était une exigence de jalon sans outil dans le harnais. ZAP 2.17.1
+    (image épinglée par empreinte), `-silent`, importe le contrat et appelle chaque opération avec
+    un jeton porteur ; passif par défaut, `DAST_MODE=actif` contre la cible jetable seulement ;
+    SARIF ; rien ne bloque.
+  - **Mesuré** : passif 24 s, 2 constats informatifs ; actif 214 s, 6 constats triés, aucune erreur
+    500 sur environ 2 800 requêtes. Un en-tête de sécurité retiré exprès est vu (règle 10021).
+  - **À faire** : reprendre les trois fichiers ; ne jamais viser un hébergement en mode actif.
+
 - ➕ **Fuzz du contrat : `harness/run-fuzz.sh`** (lettre de mission sécurité, story 4).
   - **Zone** : code du projet (`harness/run-fuzz.sh`). Hors `ci.sh` : une à trois minutes.
   - **Pourquoi** : « aucune erreur 500 déclenchable par l'appelant » n'était tenu que par des
     exemples. Schemathesis v4.34.4 (image épinglée par empreinte) génère les requêtes depuis
     `openapi/todos.openapi.json`, sur les deux adaptateurs HTTP ; réseau Docker interne, base
-    jetable, graine fixe ; JUnit et SARIF ; rapport de jalon, rien ne bloque.
+    jetable, graine fixe ; JUnit ; rapport de jalon, rien ne bloque.
   - **Mesuré** : 858 cas par adaptateur, aucune erreur 500, 75 s. La validation du libellé retirée
     exprès : une erreur 500 rapportée sur `POST /api/todos`.
   - **À faire** : reprendre le script, changer le nom du contrat s'il a été renommé.
