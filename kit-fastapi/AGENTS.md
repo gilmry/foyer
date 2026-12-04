@@ -122,6 +122,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `contrat` (client `api.ts` à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |
 | `agents` (serveur MCP + workflow LangGraph sur modèle simulé, sans réseau ; ADR-002) | `bash harness/run-agents.sh` | — |
+| `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-xxx ou d'une règle suivie, joués sur une copie ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | — |
 | `integration` (CQRS **et** ORM, migrations, cloisonnement) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
 | `e2e` (uvicorn réel ; parcours, identité, cloisonnement) | `bash harness/e2e-smoke.sh` | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |

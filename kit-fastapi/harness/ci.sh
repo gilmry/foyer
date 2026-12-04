@@ -13,6 +13,8 @@ run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couch
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
+run bash "$ROOT/harness/mutants-autotest.sh" # le gate `mutants` est testé (tué, survivant, orphelin, sélection vide…)
+run bash "$ROOT/harness/run-mutants.sh"     # mutants déclarés, tirés des exigences SEC et des règles suivies
 run bash "$ROOT/harness/run-agents.sh"      # MCP + LangGraph sur modèle simulé, sans réseau
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — CQRS **et** ORM
 run bash "$ROOT/harness/e2e-smoke.sh"                    # adaptateur HTTP FastAPI (défaut)

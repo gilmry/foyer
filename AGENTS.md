@@ -63,7 +63,9 @@ gates. See `pilote/README.md`.
 
 Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
 engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
-(`@happy`); pentester and exploratory tester feed the shared backlog.
+(`@happy`); pentester and exploratory tester feed the shared backlog. A proof is a **declared
+mutant** (`tests/mutants/catalogue.toml`, gate `mutants`), replayed on every CI; only a survivor
+becomes a story. Decision: `skills/ADR-mutants-declares.md`.
 
 ## Agent Instructions
 

@@ -30,6 +30,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## Sur `dev`, pas encore sur `main`
 
+- ➕ **Gate `mutants` : mutants déclarés, tirés des exigences** (2026-12-04). Un catalogue
+  `tests/mutants/catalogue.toml`, écrit par les gardiens : chaque mutant casse une règle nommée
+  (`SEC-xxx`, `R-…`), 5 au plus par exigence, et désigne ses fichiers de test. `bash harness/run-mutants.sh`
+  l'applique sur une copie et rejoue ces tests ; rouge si un mutant survit sans être déclaré, si un
+  survivant déclaré (`attendu = "survivant"`, avec sa story) est tué, si un mutant est orphelin ou une
+  sélection invalide. Le gate est testé par `bash harness/mutants-autotest.sh` (sept cas). Les deux sont
+  ajoutés à `ci.sh`. Décision : `skills/ADR-mutants-declares.md`.
+  - **Zone** : socle pour `harness/mutants.py` et `harness/mutants-autotest.sh` ; code du projet pour
+    `harness/run-mutants.sh` (l'image), le catalogue, `ci.sh` et la ligne de `AGENTS.md`.
+  - **À faire** : reprendre les deux fichiers du socle et `run-mutants.sh` ; créer un catalogue vide ;
+    ajouter les deux lignes à `ci.sh` et la ligne de la table des gates ; puis les gardiens peuplent le
+    catalogue à partir des exigences SEC. Sélectionner des **fichiers** de test, pas des dossiers :
+    sur un projet de 60 stories, la suite unitaire entière coûte deux minutes par mutant.
+
 Les correctifs #41 et #57 partent vers `main` par la PR #72.
 
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
