@@ -1,0 +1,274 @@
+# Familles de mutants par faiblesse CWE (tools/cwe/README.md). Une famille dit QUOI casser, pas OÙ :
+# le gardien du projet l'ancre dans son code (`fichier`, `avant`, `apres`) et choisit ses tests.
+# `faute` : une phrase ; `forme` : le geste de mutation ; `gate` : celui qui doit le voir.
+# `capec` vide : l'outil reprend les CAPEC que MITRE lie à la CWE (index.json). `kits` absent : les trois.
+
+[[famille]]
+id = "F-filtre-proprietaire"
+cwe = ["CWE-639", "CWE-863", "CWE-862"]
+capec = []
+faute = "Le filtre du compte est retiré d'une lecture, d'une liste ou d'un export."
+forme = "retirer `compte_id = $1` ou `owner_id ==` de la requête ; prouver avec la politique par ligne désactivée le temps du test"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-politique-ligne"
+cwe = ["CWE-639", "CWE-284"]
+capec = []
+faute = "La politique par ligne d'une table est ouverte à tous les comptes."
+forme = "remplacer la condition de la politique par `USING (true)`"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-garde-authentification"
+cwe = ["CWE-306", "CWE-862"]
+capec = []
+faute = "Une route qui modifie ne demande plus de session."
+forme = "retirer l'extracteur ou la dépendance de session de la route"
+gate = "contrat"
+classe = "@security"
+
+[[famille]]
+id = "F-session-echue"
+cwe = ["CWE-1464", "CWE-1463"]
+capec = []
+faute = "Une session expirée reste valable."
+forme = "retirer la condition d'échéance de la résolution de session, sur la requête réelle"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-fixation-session"
+cwe = ["CWE-384"]
+capec = []
+faute = "La session n'est pas renouvelée à la connexion."
+forme = "réutiliser l'identifiant de session existant au lieu d'en tirer un neuf"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-recuperation-mot-de-passe"
+cwe = ["CWE-640"]
+capec = []
+faute = "Un lien de réinitialisation reste valable après usage ou après son échéance."
+forme = "retirer le marquage « utilisé » ou la condition d'échéance"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-csrf"
+cwe = ["CWE-352"]
+capec = []
+faute = "La vérification anti-falsification est ignorée."
+forme = "remplacer la comparaison du jeton (cookie et en-tête) par vrai"
+gate = "contrat"
+classe = "@security"
+
+[[famille]]
+id = "F-verrou-tentatives"
+cwe = ["CWE-307"]
+capec = []
+faute = "Le verrou après échecs de connexion arrive une tentative trop tard."
+forme = "décaler le seuil de N à N + 1"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-mot-de-passe-court"
+cwe = ["CWE-521"]
+capec = []
+faute = "Un mot de passe plus court que la borne est accepté."
+forme = "décaler la longueur minimale d'un caractère"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-empreinte-secret"
+cwe = ["CWE-916", "CWE-312"]
+capec = []
+faute = "Un secret est gardé en clair au lieu de son empreinte."
+forme = "stocker la valeur reçue à la place de son empreinte"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-requete-interpolee"
+cwe = ["CWE-89"]
+capec = []
+faute = "La valeur cherchée est recopiée dans le texte de la requête SQL."
+forme = "remplacer le paramètre lié par une interpolation de chaîne"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-jokers"
+cwe = ["CWE-155"]
+capec = []
+faute = "Les jokers % et _ ne sont plus échappés dans une recherche."
+forme = "retirer l'échappement appliqué avant LIKE"
+gate = "integration"
+classe = "@security"
+
+[[famille]]
+id = "F-formule-export"
+cwe = ["CWE-1236"]
+capec = []
+faute = "Une cellule exportée qui commence par = n'est plus neutralisée."
+forme = "retirer le préfixe ajouté devant = + - @"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-echappement-html"
+cwe = ["CWE-79"]
+capec = []
+faute = "Une valeur saisie est affichée sans échappement."
+forme = "rendre la valeur en HTML brut (set:html, {@html}, |raw)"
+gate = "e2e"
+classe = "@security"
+
+[[famille]]
+id = "F-chemin-fichier"
+cwe = ["CWE-22"]
+capec = []
+faute = "Un nom de fichier reçu n'est plus confiné au dossier prévu."
+forme = "retirer le contrôle du préfixe après normalisation du chemin"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-borne-corps"
+cwe = ["CWE-770", "CWE-20"]
+capec = []
+faute = "La taille maximale d'un corps, d'une liste ou d'une page est retirée."
+forme = "remplacer la borne par une valeur très grande ou l'absence de borne"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-borne-texte"
+cwe = ["CWE-20"]
+capec = []
+faute = "La borne d'un champ texte est décalée d'un caractère."
+forme = "`> MAX` devient `> MAX + 1`"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-caracteres-controle"
+cwe = ["CWE-158", "CWE-20"]
+capec = []
+faute = "Un octet nul ou un caractère de contrôle est accepté dans un texte."
+forme = "retirer le refus des caractères de contrôle (Cc)"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-texte-invisible"
+cwe = ["CWE-1007"]
+capec = []
+faute = "Un caractère sans rendu est accepté dans un nom."
+forme = "amputer une plage de la liste refusée de son premier caractère"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-erreur-bavarde"
+cwe = ["CWE-209", "CWE-200"]
+capec = []
+faute = "Un refus recopie la requête ou un détail interne."
+forme = "remettre le message brut de la bibliothèque dans la réponse"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-cache-navigateur"
+cwe = ["CWE-525"]
+capec = []
+faute = "Une page sensible perd son en-tête no-store."
+forme = "retirer `Cache-Control: no-store`"
+gate = "contrat"
+classe = "@security"
+
+[[famille]]
+id = "F-redirection-ouverte"
+cwe = ["CWE-601"]
+capec = []
+faute = "Une adresse de retour vers un autre site est suivie."
+forme = "retirer le contrôle « même origine » de l'adresse de retour"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-cookie-attributs"
+cwe = ["CWE-614", "CWE-1004", "CWE-1275"]
+capec = []
+faute = "Le cookie de session perd Secure, HttpOnly ou SameSite."
+forme = "retirer un des trois attributs"
+gate = "contrat"
+classe = "@security"
+
+[[famille]]
+id = "F-cadre-externe"
+cwe = ["CWE-1021"]
+capec = []
+faute = "La page peut être encadrée par un autre site."
+forme = "retirer `frame-ancestors` ou `X-Frame-Options`"
+gate = "contrat"
+classe = "@security"
+
+[[famille]]
+id = "F-commande-systeme"
+cwe = ["CWE-78", "CWE-77"]
+capec = []
+faute = "Une valeur reçue entre dans une commande passée au shell."
+forme = "remplacer la liste d'arguments par une chaîne passée au shell"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-injection-gabarit"
+cwe = ["CWE-94"]
+capec = []
+faute = "Une valeur reçue devient la source d'un gabarit au lieu d'une donnée."
+forme = "passer la valeur comme gabarit à compiler"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-appel-sortant"
+cwe = ["CWE-918"]
+capec = []
+faute = "Une adresse fournie par un utilisateur est appelée sans liste d'hôtes permis."
+forme = "retirer le contrôle de l'hôte avant l'appel"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-televersement"
+cwe = ["CWE-434"]
+capec = []
+faute = "Un fichier téléversé n'est plus contrôlé sur son type réel ou sa taille."
+forme = "retirer la vérification du type réel (signature du fichier)"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-deserialisation"
+cwe = ["CWE-502"]
+capec = []
+faute = "Une donnée reçue est désérialisée dans un format qui exécute du code."
+forme = "remplacer le format typé par pickle ou unserialize"
+gate = "unit"
+classe = "@security"
+
+[[famille]]
+id = "F-journal"
+cwe = ["CWE-117"]
+capec = []
+faute = "Une valeur reçue entre dans un journal sans neutraliser ses fins de ligne."
+forme = "retirer la neutralisation de \\n et \\r"
+gate = "unit"
+classe = "@security"

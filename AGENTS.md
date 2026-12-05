@@ -66,6 +66,8 @@ engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), pr
 (`@happy`); pentester and exploratory tester feed the shared backlog. A proof is a **declared
 mutant** (`tests/mutants/catalogue.toml`, gate `mutants`), replayed on every CI; only a survivor
 becomes a story. Decision: `skills/ADR-mutants-declares.md`.
+A mutant may cite its CWE weakness (`cwe = [...]`); `python3 -I tools/cwe/veille.py statut <project>`
+reports which applicable weaknesses a killed mutant proves. Decision: `skills/ADR-veille-cwe.md`.
 
 ## Agent Instructions
 

@@ -30,6 +30,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## Sur `dev`, pas encore sur `main`
 
+- ➕ **Catalogue de mutants : clés facultatives `cwe` et `capec`** (2026-12-05). Un mutant peut citer
+  les faiblesses CWE et les schémas CAPEC qu'il couvre ; le gate `mutants` les ignore.
+  `python3 -I tools/cwe/veille.py statut <projet> --kit fastapi`, lancé depuis le dépôt Foyer, en tire la couverture
+  par exigence et les faiblesses applicables orphelines. Décision : `skills/ADR-veille-cwe.md`.
+  - **Zone** : code du projet (le catalogue) ; aucun fichier du socle ne change.
+  - **À faire** : rien d'obligatoire. Pour suivre la couverture, l'AppSec ajoute `cwe = [...]` aux
+    mutants `SEC-xxx` existants.
 - ➕ **Gate `mutants` : mutants déclarés, tirés des exigences** (2026-12-04). Un catalogue
   `tests/mutants/catalogue.toml`, écrit par les gardiens : chaque mutant casse une règle nommée
   (`SEC-xxx`, `R-…`), 5 au plus par exigence, et désigne ses fichiers de test. `bash harness/run-mutants.sh`
