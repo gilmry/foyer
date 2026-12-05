@@ -126,6 +126,66 @@ raison = "Session renouvelée à la connexion."
 cwe = "CWE-640"
 raison = "Lien de réinitialisation à usage unique et borné dans le temps."
 
+# Relevées par l'architecte sécurité sur Carnet (kit-actix), modèle STRIDE du 2026-12-05 (marque †),
+# ajoutées par l'AppSec le 2026-12-06. Limitées au kit actix tant qu'un projet d'un autre kit ne les a
+# pas relues : les ajouter aux autres kits changerait leur couverture sans décision.
+[[applicable]]
+cwe = "CWE-532"
+kits = ["actix"]
+raison = "Journal du serveur : une erreur d'infrastructure n'y écrit aucune valeur reçue (violation d'unicité portant une adresse)."
+[[applicable]]
+cwe = "CWE-248"
+kits = ["actix"]
+raison = "Erreur de la base non rattrapée (22021, octet nul) : 500 au lieu d'un refus nommé."
+[[applicable]]
+cwe = "CWE-1188"
+kits = ["actix"]
+raison = "État par défaut ouvert : connexion du pool qui voit tous les tenants hors transaction de tenant."
+[[applicable]]
+cwe = "CWE-565"
+kits = ["actix"]
+raison = "Cookie anti-falsification lu sans lien à la session ni préfixe __Host- (cookie posé par un sous-domaine voisin)."
+[[applicable]]
+cwe = "CWE-308"
+kits = ["actix"]
+raison = "Second facteur exigé : session partielle, jeton porteur général sans second facteur."
+[[applicable]]
+cwe = "CWE-328"
+kits = ["actix"]
+raison = "Empreinte faible d'un secret à faible entropie (codes de récupération, SHA-256 sans sel)."
+[[applicable]]
+cwe = "CWE-645"
+kits = ["actix"]
+raison = "Verrou de compte déclenchable par un tiers (déni ciblé) : durée croissante, levée par le lien."
+[[applicable]]
+cwe = "CWE-799"
+kits = ["actix"]
+raison = "Fréquence d'interaction non bornée sur les routes publiques et d'identité."
+[[applicable]]
+cwe = "CWE-598"
+kits = ["actix"]
+raison = "Jeton de lien transmis en paramètre de requête (historique, Referer, journaux du proxy)."
+[[applicable]]
+cwe = "CWE-345"
+kits = ["actix"]
+raison = "Notification de paiement lue avant vérification de son authenticité (signature, simulateur)."
+[[applicable]]
+cwe = "CWE-489"
+kits = ["actix"]
+raison = "Code de recette (simulateur de paiement) présent dans le binaire de service."
+[[applicable]]
+cwe = "CWE-1427"
+kits = ["actix"]
+raison = "Agents : consigne glissée dans une transcription ou un document (injection de prompt), écriture sans confirmation."
+[[applicable]]
+cwe = "CWE-778"
+kits = ["actix"]
+raison = "Échecs de connexion, de second facteur et verrouillages journalisés."
+[[applicable]]
+cwe = "CWE-693"
+kits = ["actix"]
+raison = "Mécanisme de protection absent côté application (en-têtes HSTS, frame-ancestors, no-store)."
+
 # Top 25 2025 exclues, avec leur raison
 [[exclue]]
 cwe = "CWE-787"

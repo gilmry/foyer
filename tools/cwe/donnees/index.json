@@ -740,6 +740,14 @@
     }
    ]
   },
+  "CWE-248": {
+   "nom": "Uncaught Exception",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
   "CWE-284": {
    "nom": "Improper Access Control",
    "statut": "Incomplete",
@@ -889,6 +897,71 @@
     }
    ]
   },
+  "CWE-308": {
+   "nom": "Use of Single-factor Authentication",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-16",
+     "nom": "Dictionary-based Password Attack"
+    },
+    {
+     "id": "CAPEC-49",
+     "nom": "Password Brute Forcing"
+    },
+    {
+     "id": "CAPEC-55",
+     "nom": "Rainbow Table Password Cracking"
+    },
+    {
+     "id": "CAPEC-70",
+     "nom": "Try Common or Default Usernames and Passwords"
+    },
+    {
+     "id": "CAPEC-509",
+     "nom": "Kerberoasting"
+    },
+    {
+     "id": "CAPEC-555",
+     "nom": "Remote Services with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-560",
+     "nom": "Use of Known Domain Credentials"
+    },
+    {
+     "id": "CAPEC-561",
+     "nom": "Windows Admin Shares with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-565",
+     "nom": "Password Spraying"
+    },
+    {
+     "id": "CAPEC-600",
+     "nom": "Credential Stuffing"
+    },
+    {
+     "id": "CAPEC-644",
+     "nom": "Use of Captured Hashes (Pass The Hash)"
+    },
+    {
+     "id": "CAPEC-645",
+     "nom": "Use of Captured Tickets (Pass The Ticket)"
+    },
+    {
+     "id": "CAPEC-652",
+     "nom": "Use of Known Kerberos Credentials"
+    },
+    {
+     "id": "CAPEC-653",
+     "nom": "Use of Known Operating System Credentials"
+    }
+   ]
+  },
   "CWE-312": {
    "nom": "Cleartext Storage of Sensitive Information",
    "statut": "Draft",
@@ -901,6 +974,80 @@
     {
      "id": "CAPEC-37",
      "nom": "Retrieve Embedded Sensitive Data"
+    }
+   ]
+  },
+  "CWE-328": {
+   "nom": "Use of Weak Hash",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-68",
+     "nom": "Subvert Code-signing Facilities"
+    },
+    {
+     "id": "CAPEC-461",
+     "nom": "Web Services API Signature Forgery Leveraging Hash Function Extension Weakness"
+    }
+   ]
+  },
+  "CWE-345": {
+   "nom": "Insufficient Verification of Data Authenticity",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-111",
+     "nom": "JSON Hijacking (aka JavaScript Hijacking)"
+    },
+    {
+     "id": "CAPEC-141",
+     "nom": "Cache Poisoning"
+    },
+    {
+     "id": "CAPEC-142",
+     "nom": "DNS Cache Poisoning"
+    },
+    {
+     "id": "CAPEC-148",
+     "nom": "Content Spoofing"
+    },
+    {
+     "id": "CAPEC-218",
+     "nom": "Spoofing of UDDI/ebXML Messages"
+    },
+    {
+     "id": "CAPEC-384",
+     "nom": "Application API Message Manipulation via Man-in-the-Middle"
+    },
+    {
+     "id": "CAPEC-385",
+     "nom": "Transaction or Event Tampering via Application API Manipulation"
+    },
+    {
+     "id": "CAPEC-386",
+     "nom": "Application API Navigation Remapping"
+    },
+    {
+     "id": "CAPEC-387",
+     "nom": "Navigation Remapping To Propagate Malicious Content"
+    },
+    {
+     "id": "CAPEC-388",
+     "nom": "Application API Button Hijacking"
+    },
+    {
+     "id": "CAPEC-665",
+     "nom": "Exploitation of Thunderbolt Protection Flaws"
+    },
+    {
+     "id": "CAPEC-701",
+     "nom": "Browser in the Middle (BiTM)"
     }
    ]
   },
@@ -985,6 +1132,23 @@
     }
    ]
   },
+  "CWE-489": {
+   "nom": "Active Debug Code",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-121",
+     "nom": "Exploit Non-Production Interfaces"
+    },
+    {
+     "id": "CAPEC-661",
+     "nom": "Root/Jailbreak Detection Evasion via Debugging"
+    }
+   ]
+  },
   "CWE-502": {
    "nom": "Deserialization of Untrusted Data",
    "statut": "Draft",
@@ -1062,6 +1226,48 @@
     }
    ]
   },
+  "CWE-532": {
+   "nom": "Insertion of Sensitive Information into Log File",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-215",
+     "nom": "Fuzzing for application mapping"
+    }
+   ]
+  },
+  "CWE-565": {
+   "nom": "Reliance on Cookies without Validation and Integrity Checking",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-31",
+     "nom": "Accessing/Intercepting/Modifying HTTP Cookies"
+    },
+    {
+     "id": "CAPEC-39",
+     "nom": "Manipulating Opaque Client-based Data Tokens"
+    },
+    {
+     "id": "CAPEC-226",
+     "nom": "Session Credential Falsification through Manipulation"
+    }
+   ]
+  },
+  "CWE-598": {
+   "nom": "Use of HTTP Request With Sensitive Query String",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
   "CWE-601": {
    "nom": "URL Redirection to Untrusted Site",
    "statut": "Draft",
@@ -1114,6 +1320,96 @@
     {
      "id": "CAPEC-50",
      "nom": "Password Recovery Exploitation"
+    }
+   ]
+  },
+  "CWE-645": {
+   "nom": "Overly Restrictive Account Lockout Mechanism",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-2",
+     "nom": "Inducing Account Lockout"
+    }
+   ]
+  },
+  "CWE-693": {
+   "nom": "Protection Mechanism Failure",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-1",
+     "nom": "Accessing Functionality Not Properly Constrained by ACLs"
+    },
+    {
+     "id": "CAPEC-17",
+     "nom": "Using Malicious Files"
+    },
+    {
+     "id": "CAPEC-20",
+     "nom": "Encryption Brute Forcing"
+    },
+    {
+     "id": "CAPEC-22",
+     "nom": "Exploiting Trust in Client"
+    },
+    {
+     "id": "CAPEC-36",
+     "nom": "Using Unpublished Interfaces or Functionality"
+    },
+    {
+     "id": "CAPEC-51",
+     "nom": "Poison Web Service Registry"
+    },
+    {
+     "id": "CAPEC-57",
+     "nom": "Utilizing REST's Trust in the System Resource to Obtain Sensitive Data"
+    },
+    {
+     "id": "CAPEC-59",
+     "nom": "Session Credential Falsification through Prediction"
+    },
+    {
+     "id": "CAPEC-65",
+     "nom": "Sniff Application Code"
+    },
+    {
+     "id": "CAPEC-74",
+     "nom": "Manipulating State"
+    },
+    {
+     "id": "CAPEC-87",
+     "nom": "Forceful Browsing"
+    },
+    {
+     "id": "CAPEC-107",
+     "nom": "Cross Site Tracing"
+    },
+    {
+     "id": "CAPEC-127",
+     "nom": "Directory Indexing"
+    },
+    {
+     "id": "CAPEC-237",
+     "nom": "Escaping a Sandbox by Calling Code in Another Language"
+    },
+    {
+     "id": "CAPEC-477",
+     "nom": "Signature Spoofing by Mixing Signed and Unsigned Content"
+    },
+    {
+     "id": "CAPEC-480",
+     "nom": "Escaping Virtualization"
+    },
+    {
+     "id": "CAPEC-668",
+     "nom": "Key Negotiation of Bluetooth Attack (KNOB)"
     }
    ]
   },
@@ -1207,6 +1503,22 @@
      "nom": "XML Flood"
     }
    ]
+  },
+  "CWE-778": {
+   "nom": "Insufficient Logging",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-799": {
+   "nom": "Improper Control of Interaction Frequency",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
   },
   "CWE-862": {
    "nom": "Missing Authorization",
@@ -1327,6 +1639,19 @@
     }
    ]
   },
+  "CWE-1188": {
+   "nom": "Initialization of a Resource with an Insecure Default",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-665",
+     "nom": "Exploitation of Thunderbolt Protection Flaws"
+    }
+   ]
+  },
   "CWE-1236": {
    "nom": "Improper Neutralization of Formula Elements in a CSV File",
    "statut": "Incomplete",
@@ -1351,6 +1676,14 @@
      "nom": "Cross Site Request Forgery"
     }
    ]
+  },
+  "CWE-1427": {
+   "nom": "Improper Neutralization of Input Used for LLM Prompting",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
   },
   "CWE-1463": {
    "nom": "Insufficient Session Timeout Value",
