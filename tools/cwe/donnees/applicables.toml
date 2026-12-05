@@ -187,6 +187,18 @@ kits = ["actix"]
 raison = "Mécanisme de protection absent côté application (en-têtes HSTS, frame-ancestors, no-store)."
 
 # Top 25 2025 exclues, avec leur raison
+[[applicable]]
+cwe = "CWE-204"
+kits = ["actix"]
+raison = "Réponses distinctes : mot de passe oublié, activation ou connexion qui révèlent qu'un compte existe (scénario d'abus AB-10 de Carnet)."
+[[applicable]]
+cwe = "CWE-208"
+kits = ["actix"]
+raison = "Écart de temps : le temps de réponse de mot de passe oublié distingue un compte existant d'un compte absent (Carnet, 2026-12-06)."
+[[applicable]]
+cwe = "CWE-362"
+kits = ["actix"]
+raison = "Course : lien à usage unique consommé deux fois, compteur d'échecs réécrit sans verrou de ligne (Carnet, compte.rs, 2026-12-06)."
 [[exclue]]
 cwe = "CWE-787"
 raison = "Écriture hors limites : langages à mémoire sûre (Python, PHP, Rust sans unsafe). Reste à la charge de l'analyse des dépendances (gate plancher)."

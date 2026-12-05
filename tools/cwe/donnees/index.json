@@ -713,6 +713,52 @@
     }
    ]
   },
+  "CWE-204": {
+   "nom": "Observable Response Discrepancy",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-331",
+     "nom": "ICMP IP Total Length Field Probe"
+    },
+    {
+     "id": "CAPEC-332",
+     "nom": "ICMP IP 'ID' Field Error Message Probe"
+    },
+    {
+     "id": "CAPEC-541",
+     "nom": "Application Fingerprinting"
+    },
+    {
+     "id": "CAPEC-580",
+     "nom": "System Footprinting"
+    }
+   ]
+  },
+  "CWE-208": {
+   "nom": "Observable Timing Discrepancy",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-462",
+     "nom": "Cross-Domain Search Timing"
+    },
+    {
+     "id": "CAPEC-541",
+     "nom": "Application Fingerprinting"
+    },
+    {
+     "id": "CAPEC-580",
+     "nom": "System Footprinting"
+    }
+   ]
+  },
   "CWE-209": {
    "nom": "Generation of Error Message Containing Sensitive Information",
    "statut": "Draft",
@@ -1075,6 +1121,23 @@
     {
      "id": "CAPEC-467",
      "nom": "Cross Site Identification"
+    }
+   ]
+  },
+  "CWE-362": {
+   "nom": "Concurrent Execution using Shared Resource with Improper Synchronization",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-26",
+     "nom": "Leveraging Race Conditions"
+    },
+    {
+     "id": "CAPEC-29",
+     "nom": "Leveraging Time-of-Check and Time-of-Use (TOCTOU) Race Conditions"
     }
    ]
   },
