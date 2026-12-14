@@ -11,9 +11,7 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
-## Sur `dev`, pas encore sur `main`
-
-Les correctifs #41 et #57 partent vers `main` par la PR #72.
+## 2026-11-30 (dans `main` par #72 et #84)
 
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
   bloquant ; PHPStan niveau 5 (image officielle épinglée, JSON) ; rapport dans `harness/rapports/lint/`, à trier en gate review

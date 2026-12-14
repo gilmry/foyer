@@ -47,6 +47,7 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"
-jsonwebtoken = "9"
+# 10 : le moteur cryptographique se choisit ; rust_crypto (RustCrypto, pur Rust, sans compilateur C).
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
 # Gate `integration` : essais de connexion lancés ensemble.
 futures-util = "0.3"
