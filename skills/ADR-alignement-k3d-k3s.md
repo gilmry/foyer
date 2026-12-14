@@ -39,3 +39,33 @@ Rien, pourtant, ne disait que ce choix valait **règle** : que le poste fait tou
 ---
 
 *Décision de méthode tenue par l'Architecte Solution. Dérivé du Manifeste Maury (CC BY-SA 4.0).*
+
+---
+
+## Amendement du 2026-12-14 : le Kubernetes managé en production
+
+- **Statut** : **accepté par le PO le 2026-12-14** (« tout est accepté »). Pendant de Sluis ADR-049 (gilmry/sluis#117) et de
+  Kongruenz ADR-021 (gilmry/Kongruenz#1).
+- **Décision du PO du 2026-12-14** : la production d'un SaaS passe d'un K3s natif à un **Kubernetes
+  managé d'OVHcloud** ; il ne reste que Helm et Kustomize. Le RGPD passe avant l'éclatement des
+  zones ; Keycloak et OpenBao de plateforme ferment la marche.
+
+1. **Paliers de substrat**, chacun ouvert par un événement : poste k3d ; VPS k3d (données
+   fictives) ; VPS K3s à un nœud, seulement pour un client qui veut son propre serveur ; Kubernetes
+   managé, zones regroupées en espaces de noms (premier contrat) ; **palier RGPD** avant la première
+   donnée réelle ; éclatement des zones ; Keycloak de plateforme ; OpenBao de plateforme ; haute
+   disponibilité. Dev, staging et production restent trois instances des mêmes manifestes à chaque
+   palier.
+2. **Le § 1 devient** : le poste fait tourner k3d à la version de Kubernetes épinglée de la
+   production. **Écart de distribution, nommé** (§ 6) : le Kubernetes managé n'est pas K3s (entrée,
+   stockage, Load Balancer). Compensation : une surcouche Kustomize `k8s-manage` par projet, et
+   l'instance `staging` sur le cluster managé lui-même. Rien ne part en production sans y avoir
+   convergé.
+3. **Le § 5 change de contenu** : le durcissement de l'hôte et du plan de contrôle passe chez
+   l'hébergeur ; restent au projet RBAC, NetworkPolicies, Pod Security `restricted`, API restreinte
+   par adresse, secrets hors d'etcd. Le chiffrement d'etcd au repos et l'accès de l'hébergeur au plan
+   de contrôle se demandent par écrit avant toute donnée réelle.
+4. **Le § 3 reste vrai pour le poste**, avec une nuance : un projet sans comptes partagés ni
+   chiffrement par personne n'a pas besoin de Keycloak ni d'OpenBao pour son gate `k8s` ; ses secrets
+   sont chiffrés par SOPS et age. Un projet dont le domaine **est** une identité ou une signature les
+   embarque comme briques de son application.
