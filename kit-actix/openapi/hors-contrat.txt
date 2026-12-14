@@ -1,0 +1,5 @@
+# Routes servies HORS du contrat, chacune avec sa raison (lu par tests/contrat.rs).
+# Format : VERBE CHEMIN — raison. Toute autre route servie sous /api doit être au contrat.
+POST /api/personnes — module de mesure du chiffrement (foyer#28), monté seulement si CHIFFREMENT est posé ; banc, pas produit
+GET /api/personnes/{id} — module de mesure du chiffrement (foyer#28), idem
+GET /api/mesure/compteurs — module de mesure du chiffrement (foyer#28), idem

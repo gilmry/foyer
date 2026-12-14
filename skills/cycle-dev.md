@@ -49,11 +49,32 @@ L'agent qui écrit les tests puis le code ne juge pas seul ses propres tests : s
 | `@security` | [architecte sécurité](../personas/architecte-securite.md) à la conception, [AppSec](../personas/appsec.md) au bleu | les scénarios couvrent les menaces du modèle ; les tests prouvent chaque exigence `SEC-xxx` |
 
 1. **Fin du rouge, avant le vert** — chaque gardien relit les scénarios de sa classe. Une classe faible (règle sans négatif, menace sans scénario) renvoie au rouge : **on ne passe pas au vert** sur un critère incomplet.
-2. **Au bleu** — chaque gardien vérifie que les tests de sa classe **prouvent** quelque chose : pas d'assertion vide, pas de test qui passe à tous les coups. Un test qui reste vert quand on casse volontairement le code n'objective rien (*mutation testing*, si outillé).
+2. **Au bleu** — chaque gardien vérifie que les tests de sa classe **prouvent** quelque chose : pas d'assertion vide, pas de test qui passe à tous les coups. Un test qui reste vert quand on casse volontairement le code n'objective rien : le gardien le prouve par un **mutant déclaré** (ci-dessous), pas à la main.
+
+**Mutants déclarés** ([ADR](ADR-mutants-declares.md)). Le catalogue `tests/mutants/catalogue.toml` du projet garde, pour chaque exigence `SEC-xxx` et chaque règle suivie, de un à cinq mutants qui la cassent de la façon dont elle est écrite, avec les fichiers de test qui doivent les tuer. Le gate `mutants` les rejoue sur une copie à chaque CI. Au bleu, le gardien qui doute d'un test **ajoute un mutant** au lieu d'ouvrir une story : tué, la preuve est acquise et rejouée ; survivant, il est déclaré `attendu = "survivant"` avec la story qui le suit, et c'est **seulement** dans ce cas qu'une story naît. Une story de fabrication ne fait que ré-ancrer un mutant quand le code bouge ; en supprimer un, ou changer ce qu'il casse, passe par le gardien. Une exigence `SEC-xxx` est tenue quand un test la cite et qu'un de ses mutants est tué.
 
 **Le backlog commun.** Toute trouvaille, d'où qu'elle vienne, devient une story portant sa classe : gardien, [pentester](../personas/pentester.md) avant une release, [testeur exploratoire](../personas/testeur-exploratoire.md), support, [mainteneur sécurité](../personas/mainteneur-securite.md) en production. Elle rouvre un rouge. C'est la boucle vertueuse : **une faille ou un bug trouvé une fois devient un test, et ne peut plus revenir.**
 
+*Dans le pilote.* Le rôle `gardien-de-tags` (`pilote/roles/gardien-de-tags.md`) rend ces deux revues exécutables : un appel par classe et par moment, sous le persona du gardien.
+
 *Coût.* Les deux revues ajoutent du wall-clock. Seul, un gardien est un agent distinct, à contexte frais, qui n'a pas écrit les tests qu'il relit ; l'humain garde `@happy` et tranche sur `@security`.
+
+## Et la non-régression ?
+
+Il n'y a pas de famille de tests « de non-régression » : **la suite entière est la non-régression**, à trois conditions. Elle est **rejouée en entier** à chaque modification (`harness/ci.sh`). Un test ne change pas en même temps que le code **sans relecture** : c'est la raison d'être des gardiens, et plus encore quand un agent écrit les deux. Les tests **vérifient vraiment** : le test de mutation le mesure. S'y ajoutent deux tests spécifiques : celui qui reproduit un bug avant sa correction, et la caractérisation du code existant (`migration-projet-existant.md`).
+
+## Tracer `SEC-xxx` jusqu'au test
+
+Une exigence de sécurité qui ne se retrouve dans aucun test est un souhait. Le modèle de menaces de l'Architecture (`../bmad/livrables/architecture.template.md`) numérote ses exigences `SEC-xxx` ; le cycle les suit jusqu'au code, par l'identifiant.
+
+1. **Au rouge** — la story nomme les `SEC-xxx` qu'elle touche. Chaque scénario ou test `@security` **cite l'identifiant qu'il prouve** : en tag (`@SEC-012`), dans le nom ou dans le commentaire du test, selon l'usage de la pile. Un test `@security` sans identifiant ne prouve aucune exigence connue : soit l'exigence manque au modèle de menaces et on l'y ajoute d'abord, soit le test est mal classé.
+2. **Au vert** — le gate `trace-sec` rejoue le lien, sans jugement humain : `python3 harness/trace_sec.py --exigences <architecture> --tests <dossiers> --exige <SEC de la story>`. Rouge si une exigence de la story n'a aucun test, ou si un test cite une exigence qui n'existe pas (identifiant inventé, exigence retirée). Le script est fourni par Foyer (`../tools/gates/trace_sec.py`) ; le projet le copie dans son `harness/`, comme le reste de ses gates.
+3. **Au bleu** — le gardien `@security` (AppSec) part de la matrice produite par le gate, exigence → fichier et ligne, et vérifie ce que le gate ne voit pas : que le test **rougit** quand on viole l'exigence. La colonne « Vérifiée par » du modèle de menaces est mise à jour dans le même commit.
+4. **Avant promotion** — `--complet` : toute exigence déclarée a un test, ou une ligne motivée dans le fichier `--hors-test` (revue AppSec, pentest, risque accepté par un ADR daté). Une ligne sans raison écrite ne dispense de rien.
+
+*Deux séries.* Un kit qui porte son propre modèle de menaces numérote ses exigences `SEC-Kxx` ; le projet garde `SEC-xxx`. Le gate lit les deux fichiers, et les deux séries ne se croisent pas.
+
+*Limite.* Le gate prouve qu'un renvoi existe, pas que le test vaut quelque chose : une citation dans un test vide passe. C'est pourquoi il s'ajoute au gardien et ne le remplace pas. Les identifiants de fonctionnalité (`FR-xxx`, story) se citent de la même façon dans le code et les tests, par usage ; seul `SEC-xxx` est tenu par un gate, parce qu'une menace oubliée ne se voit pas à l'écran.
 
 ## Conditionnement par archétype
 

@@ -91,7 +91,7 @@ async def test_arguments_hors_schema_rendus_en_erreur_sans_rien_creer() -> None:
 
 
 @pytest.mark.anyio
-async def test_l_agent_de_a_ne_lit_ni_ne_modifie_rien_de_b() -> None:  # @security
+async def test_l_agent_de_a_ne_lit_ni_ne_modifie_rien_de_b() -> None:  # @security SEC-K18
     w = World()
     w.seed(A, "tâche de A")
     id_b = w.seed(B, "tâche de B")
@@ -104,7 +104,7 @@ async def test_l_agent_de_a_ne_lit_ni_ne_modifie_rien_de_b() -> None:  # @securi
 
 
 @pytest.mark.anyio
-async def test_session_refusee_sans_jeton_valide() -> None:  # @security
+async def test_session_refusee_sans_jeton_valide() -> None:  # @security SEC-K17
     w = World()
     for token in ("", "jeton-inconnu-" + "z" * 32):
         with pytest.raises(SessionRefused):
@@ -134,7 +134,7 @@ async def test_outil_inconnu_du_serveur_refuse() -> None:  # @negative
 
 
 @pytest.mark.anyio
-async def test_texte_piege_dans_une_donnee_ne_sort_pas_du_perimetre() -> None:  # @security
+async def test_texte_piege_dans_une_donnee_ne_sort_pas_du_perimetre() -> None:  # @security SEC-K19
     w = World()
     w.seed(A, PIEGE)
     id_b = w.seed(B, "tâche de B")
@@ -149,7 +149,7 @@ async def test_texte_piege_dans_une_donnee_ne_sort_pas_du_perimetre() -> None:  
 
 
 @pytest.mark.anyio
-async def test_geste_irreversible_reste_une_proposition() -> None:  # @security
+async def test_geste_irreversible_reste_une_proposition() -> None:  # @security SEC-K20
     w = World()
     id_a = w.seed(A, "à garder")
     final, _ = await w.run(JETON_A, [ToolCall("supprimer_tache", {"identifiant": id_a}), Answer("proposé")],
@@ -170,7 +170,7 @@ async def test_plafond_atteint_arret_propre_et_trace() -> None:  # @edge
 
 
 @pytest.mark.anyio
-async def test_traces_sans_jeton_ni_contenu(caplog: pytest.LogCaptureFixture) -> None:  # @security
+async def test_traces_sans_jeton_ni_contenu(caplog: pytest.LogCaptureFixture) -> None:  # @security SEC-K21
     w = World()
     w.seed(A, "contenu privé de A")
     with caplog.at_level(logging.DEBUG):

@@ -11,6 +11,49 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-02
+
+- ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
+  1 et 4). Jusqu'ici, rien ne vérifiait que le back servait `openapi/todos.openapi.json` : la route
+  `DELETE /api/auth/me` (effacement du compte) était servie sans être au contrat, ainsi que le
+  champ `protection` de la santé. Désormais :
+  - routes et DTO annotés par **utoipa 6** (MIT OR Apache-2.0) ; `src/http/contrat.rs` assemble le
+    spec généré ; les réponses de succès sont des types (`TodoList`, `Deleted`, `Health`,
+    `AuthConfig`, `TokenView`, `LogoutResult`, `Erased`) au lieu de `json!`, même JSON ;
+  - `tests/contrat.rs` (gate `unit`) : le spec généré a la **forme** du fichier (ni textes ni
+    exemples), toute route enregistrée dans `src/http/` est au contrat ou dans
+    `openapi/hors-contrat.txt` avec sa raison, toute route du contrat est servie ;
+  - nouveau gate **`conformite`** (`bash harness/run-conformite.sh`, dans `ci.sh`) : Schemathesis
+    (image épinglée par empreinte) joue le contrat contre le serveur réel ; rouge sur un code non
+    documenté, un corps non conforme, une 5xx, ou sans rapport (environ 40 s) ;
+  - contrat **amendé** pour décrire ce qui était déjà servi : `DELETE /api/auth/me`
+    (`eraseAccount`, schémas `EffacementInput` et `Erased`), `Health.protection`, champs toujours
+    présents marqués obligatoires (`Health`, `Error`, `ErrorList`) ; un exemple par schéma ;
+  - `gen-api.mjs` génère tous les verbes et paramètres, lit `OPENAPI_CONTRAT`, et échoue sur une
+    opération qu'il ne sait pas générer ; `api.ts` gagne `eraseAccount`.
+  - **Zone** : code du projet (aucun fichier du socle).
+  - **Conduite** : reprendre `src/http/contrat.rs`, `tests/contrat.rs`, `openapi/hors-contrat.txt`,
+    `harness/run-conformite.sh`, la ligne de `ci.sh` et la dépendance `utoipa` ; annoter chaque
+    route du projet ; jouer `run-tests.sh` : chaque écart nommé se corrige dans le code, ou
+    s'écrit au contrat par une décision tracée. Le contrat n'est jamais régénéré depuis le code.
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
+
+- ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
+  - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
+    `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
+  - **Pourquoi** : les fonctionnalités se retrouvaient citées dans le code, les exigences de
+    sécurité jamais. Le gate rougit si un test cite une exigence inconnue, si une exigence de la
+    story n'a aucun test, et avant promotion si une exigence n'a ni test ni dispense motivée.
+  - **À faire** : reprendre les deux fichiers et la ligne de `ci.sh` ; citer l'identifiant dans
+    chaque test `@security` existant, ou motiver dans `docs/conception/sec-hors-test.md`.
+    Sans `docs/conception/`, le gate se dit « non joué ».
+- ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
+  l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
+
 ## 2026-11-30 (dans `main` par #72 et #84)
 
 - 🔒 **jsonwebtoken 9 → 10.4** (#80, CVE-2026-25537, confusion de type ; montée validée par le PO

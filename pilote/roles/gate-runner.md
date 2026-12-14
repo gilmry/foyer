@@ -23,7 +23,7 @@ en local et en CI. L'agent n'interprète jamais un gate « à l'œil » : il lit
 1. **Plancher** (bloquant, toujours) : celui de `../../skills/gates.md`, référencé par `../gates/README.md`.
 2. **Structurel** : `verify` (pureté des couches, artefacts, invariants).
 3. **Contrat** (anti-drift) : spec OpenAPI ↔ client généré ↔ routes.
-4. **Pyramide** : Unit (domaine) → BDD (cas d'usage) → Intégration (contrat HTTP).
+4. **Pyramide** : Unit (domaine) → BDD (cas d'usage) → Intégration (contrat HTTP), puis `trace-sec` : les `SEC-xxx` de la story sont citées par un test.
 5. **E2E** (correctness, bloquant) sur le parcours de référence.
 6. **Caractérisation** (rétrofit) : comportement externe inchangé.
 7. **Régression visuelle** (si bascule D2) : goldens, tolérance définie.

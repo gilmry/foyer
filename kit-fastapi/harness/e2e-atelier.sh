@@ -145,14 +145,19 @@ p = sys.argv[1]; s = open(p, encoding="utf-8").read()
 s = s.replace("class DeleteResult(BaseModel):\n    deleted: bool\n", "class DeleteResult(BaseModel):\n    deleted: bool\n    essai_atelier: bool = False\n", 1)
 open(p, "w", encoding="utf-8").write(s)
 PY
-attendre 60 "voyant pas rouge quand un schéma change sans contrat régénéré (C1)" statut rouge
-docker run --rm -v "$COPIE":/w -w /w -e PYTHONPATH=/w -e PYTHONDONTWRITEBYTECODE=1 --user "$(id -u):$(id -g)" \
-  atelier-kit-fastapi-back:local python harness/dump_openapi.py >/dev/null
-cmp -s "$CONTRAT" "$COPIE/contrat.orig" && echec "le contrat régénéré n'a pas changé : l'essai ne prouve rien"
-attendre 60 "voyant pas en arbitrage quand le contrat est régénéré" statut arbitrage
+attendre 60 "voyant pas rouge quand un schéma change sans que le contrat change (C1)" statut rouge
+# Amender le contrat à la main (le seul chemin : il ne se régénère pas) fait passer en arbitrage.
+python3 -I - "$CONTRAT" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p, encoding="utf-8"))
+d["components"]["schemas"]["DeleteResult"]["properties"]["essai_atelier"] = {"type": "boolean", "default": False, "title": "Essai Atelier"}
+open(p, "w", encoding="utf-8").write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+PY
+cmp -s "$CONTRAT" "$COPIE/contrat.orig" && echec "le contrat amendé n'a pas changé : l'essai ne prouve rien"
+attendre 60 "voyant pas en arbitrage quand le contrat est amendé" statut arbitrage
 cp "$COPIE/schemas.orig" "$SCHEMAS"; cp "$COPIE/contrat.orig" "$CONTRAT"
 attendre 60 "voyant pas revenu au vert quand schéma et contrat reviennent à l'entrée" statut vert
-echo "  ✓ voyant : rouge (infrastructure, couche à rebours, schéma sans contrat), arbitrage (domaine, contrat régénéré), vert au retour"
+echo "  ✓ voyant : rouge (infrastructure, couche à rebours, schéma sans contrat), arbitrage (domaine, contrat amendé), vert au retour"
 
 # 8. Hook Stop, joué là où l'agent le joue : dans son conteneur (Python et dépendances du kit).
 fin_de_tour_agent() {  # [env…] : code de sortie du hook dans l'agent

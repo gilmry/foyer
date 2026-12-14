@@ -30,6 +30,7 @@ respecte l'ordre des couches et les gates, et **ne tranche jamais un point irré
 | `foyer-deployeur-heberge` | `roles/deployeur-heberge.md` | déployer ou reprendre sur un hébergement infogéré (sonder, prouver, préparer la bascule) |
 | `foyer-persona` | aucun : le persona et le skill désignés par `signaux.md` | un signal routé vers un persona sans rôle exécutable (E1bis, E2, E3, export, décommissionnement) |
 | `foyer-arbitre-de-promotion` | `roles/arbitre-de-promotion.md` | avant de promouvoir une branche (preuve réunie, décision posée à l'humain) |
+| `foyer-gardien-de-tags` | `roles/gardien-de-tags.md` | cycle-dev : fin du rouge puis bleu, une classe de tests par appel, par un agent qui ne les a pas écrits |
 | `foyer-verrouillage-convergence` | `roles/verrouillage-convergence.md` | rétrofit phases 3-4, clôture d'une release |
 
 

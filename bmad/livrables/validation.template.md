@@ -35,6 +35,15 @@
 - 4 classes listées dans chaque story : ☐
 - Aucune FR orpheline d'une classe : ☐
 
+## 7ter. Contrat API matérialisé · *API-first et full-stack ; sinon « hors scope »*
+- Fichier OpenAPI des routes métier présent dans le dépôt (chemin : `[openapi/<produit>.openapi.json]`), lisible par un outil OpenAPI : ☐
+- Chaque FR exposée du PRD a sa route dans ce fichier : ☐
+- Chaque réponse a un exemple (la maquette cliquable et les contract tests en dépendent) : ☐
+- Aucun ADR ne renvoie le fichier à la génération depuis le code : ☐
+- ADR de matérialisation présent (annotation, codegen, désérialisation stricte, contract tests en CI) : ☐
+
+> Fichier absent ou renvoyé à la génération : **FAIL**, quel que soit le fidelity score. Couverture partielle ou exemples manquants : **CONCERNS**. Voir `../../skills/contrat-api.md`, élément 0.
+
 ## 8. Readiness organisationnelle
 - Scrum : ☐ · Nexus (si applicable) : ☐ · SAFe (si applicable) : ☐ · ITIL (pré-prod) : ☐
 

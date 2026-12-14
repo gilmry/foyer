@@ -63,7 +63,11 @@ gates. See `pilote/README.md`.
 
 Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
 engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
-(`@happy`); pentester and exploratory tester feed the shared backlog.
+(`@happy`); pentester and exploratory tester feed the shared backlog. A proof is a **declared
+mutant** (`tests/mutants/catalogue.toml`, gate `mutants`), replayed on every CI; only a survivor
+becomes a story. Decision: `skills/ADR-mutants-declares.md`.
+A mutant may cite its CWE weakness (`cwe = [...]`); `python3 -I tools/cwe/veille.py statut <project>`
+reports which applicable weaknesses a killed mutant proves. Decision: `skills/ADR-veille-cwe.md`.
 
 ## Agent Instructions
 
@@ -104,7 +108,8 @@ This is a methodology repository for the Foyer framework. Key directories:
   `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite,
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite, test-intrusion-web (web penetration testing before release:
+  map, passive then active scan against a throwaway target, triage, back to the backlog),
   support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent
   as an adapter, MCP as the exposed contract, one native library per kit, an `agents` gate on a
   simulated model; decision in `skills/ADR-agents-workflows.md`)
@@ -114,7 +119,8 @@ This is a methodology repository for the Foyer framework. Key directories:
   horizons H0 to H3 opened by events; every open issue carries a `capacité:` label and a milestone.
   A PR that changes a capability's state updates it in the same commit
 - `tools/` - Executable counterpart to the skills. `tools/gates/`:
-  the consolidated tool list (`ADR-outillage.md`) plus CI templates per stack;
+  the consolidated tool list (`ADR-outillage.md`), CI templates per stack, and `trace_sec.py`
+  (gate `trace-sec`: every `SEC-xxx` requirement is cited by a test; a project copies it into its harness);
   `tools/atelier/`: the hardened prototyping workshop (agent + hot reload front/back).
   **Templates carry a `.example` suffix and never run on this repository** —
   they are examples to draw from, reinstantiated per consuming project.

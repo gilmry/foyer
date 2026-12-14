@@ -1,0 +1,30 @@
+# Catalogue des mutants déclarés (gate `mutants`, harness/mutants.py ; skills/ADR-mutants-declares.md).
+# Écrit par les gardiens (AppSec pour SEC-xxx, testing engineer pour les règles suivies), relu en
+# revue. Chaque mutant casse UNE règle, nommée dans `protege`, de la façon dont l'exigence le dit ;
+# 5 au plus par exigence. `avant` doit figurer exactement une fois dans `fichier`.
+# Un trou de preuve connu se déclare `attendu = "survivant"` avec sa story ; le gate est rouge dès
+# que la réalité diffère de la déclaration. Une story ne fait que ré-ancrer (`fichier`, `avant`) ;
+# supprimer un mutant ou changer son `apres` passe par la revue du gardien.
+# Facultatif : `cwe = ["CWE-n"]` et `capec = ["CAPEC-n"]` relient le mutant aux catalogues MITRE ;
+# le gate les ignore, `python3 -I tools/cwe/veille.py statut <projet>` (dépôt Foyer) en tire la
+# couverture par exigence et les faiblesses applicables orphelines (skills/ADR-veille-cwe.md).
+
+[[mutant]]
+id = "M-R-todo-proprietaire-1"
+protege = "R-todo-proprietaire"
+cwe = ["CWE-639"]
+fichier = "app/domain/todo/todo.py"
+avant = "if not self.owner_id:"
+apres = "if False:"
+tests = ["tests/unit/test_todo.py"]
+note = "Un todo sans propriétaire serait accepté : le cloisonnement ne tiendrait plus."
+
+[[mutant]]
+id = "M-R-todo-libelle-max-1"
+protege = "R-todo-libelle-max"
+cwe = ["CWE-20"]
+fichier = "app/domain/todo/rules.py"
+avant = "elif len(title) > TITLE_MAX:"
+apres = "elif len(title) > TITLE_MAX + 1:"
+tests = ["tests/unit/test_rules.py"]
+note = "La borne du libellé décalée d'un caractère."

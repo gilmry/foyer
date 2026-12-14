@@ -40,7 +40,8 @@ if find "$ROOT/src/domain" "$ROOT/src/application" -name '*.rs' -print0 2>/dev/n
   add "H1: dépendance infrastructure dans une couche pure (domain/application)"
 fi
 
-# C1 — contrat OpenAPI présent (le drift d'api.ts est vérifié par le gate `contrat`).
+# C1 — contrat OpenAPI présent. Le code le tient : tests/contrat.rs (gate unit), réponses réelles :
+# gate conformite ; le drift d'api.ts : gate contrat.
 [ -f "$ROOT/openapi/todos.openapi.json" ] || add "C1: openapi/todos.openapi.json absent"
 
 # K1 — socle du kit intact (foyer#70) : chaque fichier de socle.txt a l'empreinte de socle.sha256.

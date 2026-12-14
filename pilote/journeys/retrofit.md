@@ -26,7 +26,7 @@ Pour chaque périmètre, boucle rouge/vert/bleu (`../../skills/cycle-dev.md`), *
 | Étape | Rôle | Sortie / gate |
 |---|---|---|
 | 2.1 Domaine pur | [`../roles/extracteur-couche.md`](../roles/extracteur-couche.md) | tests Unit verts ; `verify` : Domain sans `use Symfony/Doctrine/ApiPlatform` |
-| 2.2 Cas d'usage | extracteur-couche | tests BDD (Behat) verts, langage métier |
+| 2.2 Cas d'usage | extracteur-couche, puis [`../roles/gardien-de-tags.md`](../roles/gardien-de-tags.md) | tests BDD (Behat) verts, langage métier ; classes relues à la fin du rouge puis au bleu, gate `trace-sec` 🟢 si le projet a un modèle de menaces |
 | 2.3 Adaptateurs (Http/Persistence) | extracteur-couche | tests Intégration + **caractérisation** verts (destination ApiPlatform+Doctrine) |
 | 2.4 Contrat API | extracteur-couche | `../../skills/contrat-api.md` : spec+client généré+désérialisation stricte ; gate contrat 🟢 |
 | 2.5 Frontend D1 (découplage) | [`../roles/frontend-ilots.md`](../roles/frontend-ilots.md) | `fetch` inline remplacés par le client généré ; **parcours de référence + E2E + doc vivante** |

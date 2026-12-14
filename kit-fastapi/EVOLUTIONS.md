@@ -11,6 +11,156 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-02
+
+- ⚠️ **Le contrat s'écrit en conception, le code le tient** (#91 ; `skills/contrat-api.md`,
+  élément 0). `openapi/todos.openapi.json` n'est plus régénéré depuis FastAPI : la règle C1 de
+  `harness/verify.py` compare la **forme** du contrat (chemins, verbes, paramètres, corps, codes,
+  schémas, sécurité) à celle du spec généré, sans les textes ni les exemples, et nomme les écarts.
+  `harness/dump_openapi.py` écrit un relevé dans `harness/rapports/contrat/` (option `--vers`).
+  Le contrat porte un exemple par schéma de réponse (la maquette les sert). `gen-api.mjs` génère
+  tous les verbes (`PUT` compris), tous les paramètres de chemin et les paramètres de requête,
+  lit `OPENAPI_CONTRAT`, et **échoue** sur une opération qu'il ne sait pas générer (il l'omettait).
+  - **Zone** : code du projet (aucun fichier du socle).
+  - **Conduite** : un projet qui régénérait son contrat par `dump_openapi.py` arrête de le faire.
+    Son fichier actuel devient le contrat de référence ; reprendre `verify.py` (C1),
+    `dump_openapi.py` et `gen-api.mjs`, jouer `verify` : C1 doit rester vert. Un projet dont le
+    contrat n'a jamais été écrit en conception le relit contre le PRD avant de le figer.
+    Régénérer `api.ts` (`npm run gen:api`) : il peut gagner des opérations jusqu'ici omises.
+- ⚠️ **SAST, fuzz, DAST actif et mutation au plancher** (décision du PO ; `skills/gates.md`, second
+  motif d'entrée : revue humaine faible). Les quatre scripts rendent un code de sortie non nul sur :
+  un constat absent de `harness/sast/acceptes.txt` ; une erreur 500 du fuzz ou un adaptateur sans
+  passage ; une règle de ZAP absente de `harness/dast/acceptes.txt` ou une réponse 5xx ; un score de
+  mutation sous `harness/mutation/seuil.txt` (83 %). Chacun rougit aussi quand il ne produit pas son
+  rapport. Les quatre entrent dans `ci.sh` ; le DAST passe en actif par défaut, contre la cible
+  jetable seulement, sur les deux adaptateurs. Durée ajoutée à `ci.sh` : environ 10 minutes.
+  - **Pourquoi** : le kit sert à des projets dont le code est généré et peu relu ; personne ne
+    triait les rapports de jalon. Essai : une injection SQL posée exprès est vue par le SAST, par le
+    fuzz (une erreur 500) et par le DAST actif (règle 40018), pas par le DAST passif.
+  - **Zone** : code du projet (scripts du harnais, `ci.sh`, trois fichiers de tri).
+  - **Conduite** : reprendre les quatre scripts et les trois fichiers de tri ; jouer chaque gate ;
+    pour chaque rouge, corriger ou accepter avec sa raison (ligne dans le fichier de tri, raison
+    dans le `TRIAGE.md` voisin) ; mesurer le score de mutation du projet et l'écrire comme seuil.
+    Un projet dont la revue humaine est réelle peut garder ces contrôles au jalon : c'est une
+    décision tracée en ADR.
+
+- ➕ **Cloisonnement énuméré depuis le contrat** : `tests/http/test_cloisonnement_contrat.py`
+  (lettre de mission sécurité, story 7).
+  - **Zone** : code du projet (un fichier de test, dans le gate `unit`, +1 s).
+  - **Pourquoi** : le cloisonnement était prouvé route par route, par des tests écrits à la main ;
+    une route ajoutée sans son test passait. Le test lit les opérations dans le contrat, sur les
+    deux adaptateurs, et échoue tant qu'il ne sait pas éprouver une opération : route servie hors
+    contrat, opération ouverte non déclarée, opération à identifiant sans fabricant.
+  - **Mesuré** : une route factice sans contrôle de propriétaire, ajoutée au contrat et aux deux
+    adaptateurs, fait rougir le test (« B obtient 200 sur l'objet de A ») ; sans fabricant déclaré,
+    il rougit aussi. Une route servie hors contrat rougit, sur FastAPI comme sur Starlette.
+  - **Limite** : le test joue sur les doubles en mémoire. Un filtre de propriétaire retiré d'un
+    adaptateur de persistance réel le laisse vert ; c'est le gate `integration` qui rougit, et lui
+    est écrit opération par opération. Une route nouvelle y ajoute donc sa ligne.
+  - **À faire** : reprendre le fichier ; déclarer `PUBLIQUES`, `FABRICANTS` et `CORPS` du projet.
+
+- ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests de sécurité reliés à ses
+  exigences (lettre de mission sécurité, story 6).
+  - **Zone** : code du projet (`docs/modele-de-menaces.md`, `docs/sec-hors-test.md`,
+    `harness/run-trace-sec.sh`, un identifiant en commentaire de 39 tests).
+  - **Pourquoi** : le kit avait 38 tests `@security` et aucune exigence écrite. 27 exigences
+    `SEC-Kxx`, tirées des ADR ; le gate `trace-sec` lit ce modèle et celui du projet, et n'est
+    plus « non joué » sur le kit nu.
+  - **Mesuré** : 26 exigences citées par un test, 1 tenue par l'analyse statique (motif écrit),
+    0 sans preuve ; 1 test `@security` ne prouvait aucune exigence écrite (ajoutée : SEC-K22).
+  - **À faire** : à l'amorçage, retirer la section « Démonstration » avec le domaine Todo et
+    reprendre le cloisonnement dans le modèle du projet, sous ses identifiants.
+
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
+
+- ➕ **DAST : `harness/run-dast.sh`**, et cible jetable commune au fuzz (lettre de mission
+  sécurité, story 5).
+  - **Zone** : code du projet (`harness/run-dast.sh`, `harness/cible-jetable.sh`,
+    `harness/dast/TRIAGE.md` ; `run-fuzz.sh` utilise la cible commune). Hors `ci.sh`.
+  - **Pourquoi** : le DAST était une exigence de jalon sans outil dans le harnais. ZAP 2.17.1
+    (image épinglée par empreinte), `-silent`, importe le contrat et appelle chaque opération avec
+    un jeton porteur ; passif par défaut, `DAST_MODE=actif` contre la cible jetable seulement ;
+    SARIF ; rien ne bloque.
+  - **Mesuré** : passif 24 s, 2 constats informatifs ; actif 214 s, 6 constats triés, aucune erreur
+    500 sur environ 2 800 requêtes. Un en-tête de sécurité retiré exprès est vu (règle 10021).
+  - **À faire** : reprendre les trois fichiers ; ne jamais viser un hébergement en mode actif.
+
+- ➕ **Fuzz du contrat : `harness/run-fuzz.sh`** (lettre de mission sécurité, story 4).
+  - **Zone** : code du projet (`harness/run-fuzz.sh`). Hors `ci.sh` : une à trois minutes.
+  - **Pourquoi** : « aucune erreur 500 déclenchable par l'appelant » n'était tenu que par des
+    exemples. Schemathesis v4.34.4 (image épinglée par empreinte) génère les requêtes depuis
+    `openapi/todos.openapi.json`, sur les deux adaptateurs HTTP ; réseau Docker interne, base
+    jetable, graine fixe ; JUnit ; rapport de jalon, rien ne bloque.
+  - **Mesuré** : 858 cas par adaptateur, aucune erreur 500, 75 s. La validation du libellé retirée
+    exprès : une erreur 500 rapportée sur `POST /api/todos`.
+  - **À faire** : reprendre le script, changer le nom du contrat s'il a été renommé.
+
+- ➕ **Test de mutation : `harness/run-mutation.sh`** (lettre de mission sécurité, story 3).
+  - **Zone** : code du projet (`harness/run-mutation.sh`, `harness/mutation/TRIAGE.md`, quinze
+    tests, `requirements-dev.txt` et verrous). Hors `ci.sh` : plusieurs minutes.
+  - **Pourquoi** : la couverture dit qu'une ligne est jouée, pas qu'un test rougit si elle casse.
+    mutmut sur le domaine et les cas d'usage, sans réseau ; rapport de jalon, rien ne bloque.
+  - **Mesuré** : 74,5 % au premier passage, 83,8 % après quinze tests ; 59 survivants acceptés avec
+    leur raison (47 sont des textes de messages).
+  - **À faire** : reprendre le script, le jouer avant une gate review, trier les survivants.
+
+- ➕ **Tests de propriétés (Hypothesis)** sur le domaine, l'identité et le cloisonnement (lettre de
+  mission sécurité, story 2).
+  - **Zone** : code du projet (`tests/conftest.py`, `tests/unit/*_proprietes.py`,
+    `tests/application/test_cloisonnement_proprietes.py`, `requirements-dev.txt` et verrous).
+  - **Pourquoi** : les invariants étaient testés sur quelques exemples. Treize propriétés, profil
+    déterministe (mêmes exemples en local et en CI, 100 par propriété), +3,5 s sur le gate `unit`.
+  - **Mesuré** : quatre règles cassées exprès font rougir ces tests ; les tests existants les
+    voyaient déjà toutes les quatre. Le gain est la généralité, pas une détection nouvelle.
+  - **À faire** : reprendre le profil et écrire les propriétés du domaine du projet ;
+    `bash docker/verrouiller.sh` après l'ajout de `hypothesis`.
+
+- ➕ **SAST dans le harnais : `harness/run-sast.sh`** (lettre de mission sécurité, story 1).
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh`).
+  - **Pourquoi** : l'analyse statique était dans les modèles de CI, pas dans le harnais. Opengrep
+    sans réseau, règles locales, SARIF ; rapport de jalon, rien ne bloque.
+  - **À faire** : reprendre le script et les règles ; ajouter les règles du projet à côté ; trier le
+    premier passage dans `harness/sast/TRIAGE.md`.
+
+- ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
+  - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
+    `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
+  - **Pourquoi** : les fonctionnalités se retrouvaient citées dans le code, les exigences de
+    sécurité jamais. Le gate rougit si un test cite une exigence inconnue, si une exigence de la
+    story n'a aucun test, et avant promotion si une exigence n'a ni test ni dispense motivée.
+  - **À faire** : reprendre les deux fichiers et la ligne de `ci.sh` ; citer l'identifiant dans
+    chaque test `@security` existant, ou motiver dans `docs/conception/sec-hors-test.md`.
+    Sans `docs/conception/`, le gate se dit « non joué ».
+- ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
+  l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
+
+## Sur `dev`, pas encore sur `main`
+
+- ➕ **Catalogue de mutants : clés facultatives `cwe` et `capec`** (2026-12-05). Un mutant peut citer
+  les faiblesses CWE et les schémas CAPEC qu'il couvre ; le gate `mutants` les ignore.
+  `python3 -I tools/cwe/veille.py statut <projet> --kit fastapi`, lancé depuis le dépôt Foyer, en tire la couverture
+  par exigence et les faiblesses applicables orphelines. Décision : `skills/ADR-veille-cwe.md`.
+  - **Zone** : code du projet (le catalogue) ; aucun fichier du socle ne change.
+  - **À faire** : rien d'obligatoire. Pour suivre la couverture, l'AppSec ajoute `cwe = [...]` aux
+    mutants `SEC-xxx` existants.
+- ➕ **Gate `mutants` : mutants déclarés, tirés des exigences** (2026-12-04). Un catalogue
+  `tests/mutants/catalogue.toml`, écrit par les gardiens : chaque mutant casse une règle nommée
+  (`SEC-xxx`, `R-…`), 5 au plus par exigence, et désigne ses fichiers de test. `bash harness/run-mutants.sh`
+  l'applique sur une copie et rejoue ces tests ; rouge si un mutant survit sans être déclaré, si un
+  survivant déclaré (`attendu = "survivant"`, avec sa story) est tué, si un mutant est orphelin ou une
+  sélection invalide. Le gate est testé par `bash harness/mutants-autotest.sh` (sept cas). Les deux sont
+  ajoutés à `ci.sh`. Décision : `skills/ADR-mutants-declares.md`.
+  - **Zone** : socle pour `harness/mutants.py` et `harness/mutants-autotest.sh` ; code du projet pour
+    `harness/run-mutants.sh` (l'image), le catalogue, `ci.sh` et la ligne de `AGENTS.md`.
+  - **À faire** : reprendre les deux fichiers du socle et `run-mutants.sh` ; créer un catalogue vide ;
+    ajouter les deux lignes à `ci.sh` et la ligne de la table des gates ; puis les gardiens peuplent le
+    catalogue à partir des exigences SEC. Sélectionner des **fichiers** de test, pas des dossiers :
+    sur un projet de 60 stories, la suite unitaire entière coûte deux minutes par mutant.
+
 ## 2026-11-30 (dans `main` par #72 et #84)
 
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais

@@ -227,6 +227,7 @@ def run(kind: str) -> None:
 
 
 def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
+    # Preuve de SEC-K06 sous requêtes simultanées, sur la vraie base.
     """Douze connexions fausses lancées ENSEMBLE sur le même courriel, chacune sur sa connexion :
     cinq au plus atteignent la vérification du mot de passe. Compter puis enregistrer après le
     hachage les laisserait toutes passer (chacune lirait un compteur à zéro)."""

@@ -7,3 +7,6 @@ deploiement/alwaysdata/lancer.sh
 deploiement/alwaysdata/revenir.sh
 harness/faux-hebergeur.py
 harness/socle.sh
+harness/trace_sec.py
+harness/mutants.py
+harness/mutants-autotest.sh

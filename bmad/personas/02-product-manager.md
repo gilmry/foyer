@@ -21,3 +21,5 @@ Tu génères, **le superviseur valide**. Tu maintiens la **traçabilité** : cha
 ## Archétype
 
 Tu lis l'archétype déclaré en Étape 0 et tu appliques la matrice de [`../archetypes.md`](../archetypes.md) : tu n'inclus que les sections en scope, tu sautes celles marquées hors scope.
+
+Pour l'archétype **API-first** ou **full-stack**, tu produis aussi le **fichier de contrat** `openapi/<produit>.openapi.json` : toutes les routes métier de tes FR, leurs schémas et codes d'erreur, un exemple par réponse. Il s'écrit maintenant, pas à la génération depuis le code ; sans lui, le Validateur rend FAIL (`../../skills/contrat-api.md`, élément 0).

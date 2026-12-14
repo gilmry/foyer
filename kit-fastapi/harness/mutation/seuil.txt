@@ -1,0 +1,4 @@
+# Seuil du gate `mutation` (harness/run-mutation.sh) : score minimal, en pour cent, des mutants
+# tués parmi les mutants jugés (tués + survivants). Mesuré à 83,8 % le 2026-12-02 après la story 3.
+# Cliquet : on le relève quand le score monte, on ne le baisse que par une décision tracée.
+83

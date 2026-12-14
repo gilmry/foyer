@@ -109,6 +109,26 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
     l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
   - **À faire** : remplacer les fichiers du socle. Aucune migration.
 
+## 2026-12-02
+
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
+
+- ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
+  - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
+    `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
+  - **Pourquoi** : les fonctionnalités se retrouvaient citées dans le code, les exigences de
+    sécurité jamais. Le gate rougit si un test cite une exigence inconnue, si une exigence de la
+    story n'a aucun test, et avant promotion si une exigence n'a ni test ni dispense motivée.
+  - **À faire** : reprendre les deux fichiers et la ligne de `ci.sh` ; citer l'identifiant dans
+    chaque test `@security` existant, ou motiver dans `docs/conception/sec-hors-test.md`.
+    Sans `docs/conception/`, le gate se dit « non joué ».
+- ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
+  l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
+
 ## 2026-11-18
 
 - ➕ **Création de la base et du site par l'API de l'hébergeur, retour arrière par `revenir.sh`**

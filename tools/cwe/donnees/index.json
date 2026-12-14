@@ -1,0 +1,1785 @@
+{
+ "version_cwe": "4.21",
+ "faiblesses": {
+  "CWE-20": {
+   "nom": "Improper Input Validation",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-3",
+     "nom": "Using Leading 'Ghost' Character Sequences to Bypass Input Filters"
+    },
+    {
+     "id": "CAPEC-7",
+     "nom": "Blind SQL Injection"
+    },
+    {
+     "id": "CAPEC-8",
+     "nom": "Buffer Overflow in an API Call"
+    },
+    {
+     "id": "CAPEC-9",
+     "nom": "Buffer Overflow in Local Command-Line Utilities"
+    },
+    {
+     "id": "CAPEC-10",
+     "nom": "Buffer Overflow via Environment Variables"
+    },
+    {
+     "id": "CAPEC-13",
+     "nom": "Subverting Environment Variable Values"
+    },
+    {
+     "id": "CAPEC-14",
+     "nom": "Client-side Injection-induced Buffer Overflow"
+    },
+    {
+     "id": "CAPEC-22",
+     "nom": "Exploiting Trust in Client"
+    },
+    {
+     "id": "CAPEC-23",
+     "nom": "File Content Injection"
+    },
+    {
+     "id": "CAPEC-24",
+     "nom": "Filter Failure through Buffer Overflow"
+    },
+    {
+     "id": "CAPEC-28",
+     "nom": "Fuzzing"
+    },
+    {
+     "id": "CAPEC-31",
+     "nom": "Accessing/Intercepting/Modifying HTTP Cookies"
+    },
+    {
+     "id": "CAPEC-42",
+     "nom": "MIME Conversion"
+    },
+    {
+     "id": "CAPEC-43",
+     "nom": "Exploiting Multiple Input Interpretation Layers"
+    },
+    {
+     "id": "CAPEC-45",
+     "nom": "Buffer Overflow via Symbolic Links"
+    },
+    {
+     "id": "CAPEC-46",
+     "nom": "Overflow Variables and Tags"
+    },
+    {
+     "id": "CAPEC-47",
+     "nom": "Buffer Overflow via Parameter Expansion"
+    },
+    {
+     "id": "CAPEC-52",
+     "nom": "Embedding NULL Bytes"
+    },
+    {
+     "id": "CAPEC-53",
+     "nom": "Postfix, Null Terminate, and Backslash"
+    },
+    {
+     "id": "CAPEC-63",
+     "nom": "Cross-Site Scripting (XSS)"
+    },
+    {
+     "id": "CAPEC-64",
+     "nom": "Using Slashes and URL Encoding Combined to Bypass Validation Logic"
+    },
+    {
+     "id": "CAPEC-67",
+     "nom": "String Format Overflow in syslog()"
+    },
+    {
+     "id": "CAPEC-71",
+     "nom": "Using Unicode Encoding to Bypass Validation Logic"
+    },
+    {
+     "id": "CAPEC-72",
+     "nom": "URL Encoding"
+    },
+    {
+     "id": "CAPEC-73",
+     "nom": "User-Controlled Filename"
+    },
+    {
+     "id": "CAPEC-78",
+     "nom": "Using Escaped Slashes in Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-79",
+     "nom": "Using Slashes in Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-80",
+     "nom": "Using UTF-8 Encoding to Bypass Validation Logic"
+    },
+    {
+     "id": "CAPEC-81",
+     "nom": "Web Server Logs Tampering"
+    },
+    {
+     "id": "CAPEC-83",
+     "nom": "XPath Injection"
+    },
+    {
+     "id": "CAPEC-85",
+     "nom": "AJAX Footprinting"
+    },
+    {
+     "id": "CAPEC-88",
+     "nom": "OS Command Injection"
+    },
+    {
+     "id": "CAPEC-101",
+     "nom": "Server Side Include (SSI) Injection"
+    },
+    {
+     "id": "CAPEC-104",
+     "nom": "Cross Zone Scripting"
+    },
+    {
+     "id": "CAPEC-108",
+     "nom": "Command Line Execution through SQL Injection"
+    },
+    {
+     "id": "CAPEC-109",
+     "nom": "Object Relational Mapping Injection"
+    },
+    {
+     "id": "CAPEC-110",
+     "nom": "SQL Injection through SOAP Parameter Tampering"
+    },
+    {
+     "id": "CAPEC-120",
+     "nom": "Double Encoding"
+    },
+    {
+     "id": "CAPEC-135",
+     "nom": "Format String Injection"
+    },
+    {
+     "id": "CAPEC-136",
+     "nom": "LDAP Injection"
+    },
+    {
+     "id": "CAPEC-153",
+     "nom": "Input Data Manipulation"
+    },
+    {
+     "id": "CAPEC-182",
+     "nom": "Flash Injection"
+    },
+    {
+     "id": "CAPEC-209",
+     "nom": "XSS Using MIME Type Mismatch"
+    },
+    {
+     "id": "CAPEC-230",
+     "nom": "Serialized Data with Nested Payloads"
+    },
+    {
+     "id": "CAPEC-231",
+     "nom": "Oversized Serialized Data Payloads"
+    },
+    {
+     "id": "CAPEC-250",
+     "nom": "XML Injection"
+    },
+    {
+     "id": "CAPEC-261",
+     "nom": "Fuzzing for garnering other adjacent user/sensitive data"
+    },
+    {
+     "id": "CAPEC-267",
+     "nom": "Leverage Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-473",
+     "nom": "Signature Spoof"
+    },
+    {
+     "id": "CAPEC-588",
+     "nom": "DOM-Based XSS"
+    },
+    {
+     "id": "CAPEC-664",
+     "nom": "Server Side Request Forgery"
+    }
+   ]
+  },
+  "CWE-22": {
+   "nom": "Improper Limitation of a Pathname to a Restricted Directory",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-64",
+     "nom": "Using Slashes and URL Encoding Combined to Bypass Validation Logic"
+    },
+    {
+     "id": "CAPEC-76",
+     "nom": "Manipulating Web Input to File System Calls"
+    },
+    {
+     "id": "CAPEC-78",
+     "nom": "Using Escaped Slashes in Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-79",
+     "nom": "Using Slashes in Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-126",
+     "nom": "Path Traversal"
+    }
+   ]
+  },
+  "CWE-77": {
+   "nom": "Improper Neutralization of Special Elements used in a Command",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-15",
+     "nom": "Command Delimiters"
+    },
+    {
+     "id": "CAPEC-40",
+     "nom": "Manipulating Writeable Terminal Devices"
+    },
+    {
+     "id": "CAPEC-43",
+     "nom": "Exploiting Multiple Input Interpretation Layers"
+    },
+    {
+     "id": "CAPEC-75",
+     "nom": "Manipulating Writeable Configuration Files"
+    },
+    {
+     "id": "CAPEC-76",
+     "nom": "Manipulating Web Input to File System Calls"
+    },
+    {
+     "id": "CAPEC-136",
+     "nom": "LDAP Injection"
+    },
+    {
+     "id": "CAPEC-183",
+     "nom": "IMAP/SMTP Command Injection"
+    },
+    {
+     "id": "CAPEC-248",
+     "nom": "Command Injection"
+    }
+   ]
+  },
+  "CWE-78": {
+   "nom": "Improper Neutralization of Special Elements used in an OS Command",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-6",
+     "nom": "Argument Injection"
+    },
+    {
+     "id": "CAPEC-15",
+     "nom": "Command Delimiters"
+    },
+    {
+     "id": "CAPEC-43",
+     "nom": "Exploiting Multiple Input Interpretation Layers"
+    },
+    {
+     "id": "CAPEC-88",
+     "nom": "OS Command Injection"
+    },
+    {
+     "id": "CAPEC-108",
+     "nom": "Command Line Execution through SQL Injection"
+    }
+   ]
+  },
+  "CWE-79": {
+   "nom": "Improper Neutralization of Input During Web Page Generation",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-63",
+     "nom": "Cross-Site Scripting (XSS)"
+    },
+    {
+     "id": "CAPEC-85",
+     "nom": "AJAX Footprinting"
+    },
+    {
+     "id": "CAPEC-209",
+     "nom": "XSS Using MIME Type Mismatch"
+    },
+    {
+     "id": "CAPEC-588",
+     "nom": "DOM-Based XSS"
+    },
+    {
+     "id": "CAPEC-591",
+     "nom": "Reflected XSS"
+    },
+    {
+     "id": "CAPEC-592",
+     "nom": "Stored XSS"
+    }
+   ]
+  },
+  "CWE-89": {
+   "nom": "Improper Neutralization of Special Elements used in an SQL Command",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-7",
+     "nom": "Blind SQL Injection"
+    },
+    {
+     "id": "CAPEC-66",
+     "nom": "SQL Injection"
+    },
+    {
+     "id": "CAPEC-108",
+     "nom": "Command Line Execution through SQL Injection"
+    },
+    {
+     "id": "CAPEC-109",
+     "nom": "Object Relational Mapping Injection"
+    },
+    {
+     "id": "CAPEC-110",
+     "nom": "SQL Injection through SOAP Parameter Tampering"
+    },
+    {
+     "id": "CAPEC-470",
+     "nom": "Expanding Control over the Operating System from the Database"
+    }
+   ]
+  },
+  "CWE-94": {
+   "nom": "Improper Control of Generation of Code",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-35",
+     "nom": "Leverage Executable Code in Non-Executable Files"
+    },
+    {
+     "id": "CAPEC-77",
+     "nom": "Manipulating User-Controlled Variables"
+    },
+    {
+     "id": "CAPEC-242",
+     "nom": "Code Injection"
+    }
+   ]
+  },
+  "CWE-117": {
+   "nom": "Improper Output Neutralization for Logs",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-81",
+     "nom": "Web Server Logs Tampering"
+    },
+    {
+     "id": "CAPEC-93",
+     "nom": "Log Injection-Tampering-Forging"
+    },
+    {
+     "id": "CAPEC-268",
+     "nom": "Audit Log Manipulation"
+    }
+   ]
+  },
+  "CWE-155": {
+   "nom": "Improper Neutralization of Wildcards or Matching Symbols",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-158": {
+   "nom": "Improper Neutralization of Null Byte or NUL Character",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-52",
+     "nom": "Embedding NULL Bytes"
+    },
+    {
+     "id": "CAPEC-53",
+     "nom": "Postfix, Null Terminate, and Backslash"
+    }
+   ]
+  },
+  "CWE-200": {
+   "nom": "Exposure of Sensitive Information to an Unauthorized Actor",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-13",
+     "nom": "Subverting Environment Variable Values"
+    },
+    {
+     "id": "CAPEC-22",
+     "nom": "Exploiting Trust in Client"
+    },
+    {
+     "id": "CAPEC-59",
+     "nom": "Session Credential Falsification through Prediction"
+    },
+    {
+     "id": "CAPEC-60",
+     "nom": "Reusing Session IDs (aka Session Replay)"
+    },
+    {
+     "id": "CAPEC-79",
+     "nom": "Using Slashes in Alternate Encoding"
+    },
+    {
+     "id": "CAPEC-116",
+     "nom": "Excavation"
+    },
+    {
+     "id": "CAPEC-169",
+     "nom": "Footprinting"
+    },
+    {
+     "id": "CAPEC-224",
+     "nom": "Fingerprinting"
+    },
+    {
+     "id": "CAPEC-285",
+     "nom": "ICMP Echo Request Ping"
+    },
+    {
+     "id": "CAPEC-287",
+     "nom": "TCP SYN Scan"
+    },
+    {
+     "id": "CAPEC-290",
+     "nom": "Enumerate Mail Exchange (MX) Records"
+    },
+    {
+     "id": "CAPEC-291",
+     "nom": "DNS Zone Transfers"
+    },
+    {
+     "id": "CAPEC-292",
+     "nom": "Host Discovery"
+    },
+    {
+     "id": "CAPEC-293",
+     "nom": "Traceroute Route Enumeration"
+    },
+    {
+     "id": "CAPEC-294",
+     "nom": "ICMP Address Mask Request"
+    },
+    {
+     "id": "CAPEC-295",
+     "nom": "Timestamp Request"
+    },
+    {
+     "id": "CAPEC-296",
+     "nom": "ICMP Information Request"
+    },
+    {
+     "id": "CAPEC-297",
+     "nom": "TCP ACK Ping"
+    },
+    {
+     "id": "CAPEC-298",
+     "nom": "UDP Ping"
+    },
+    {
+     "id": "CAPEC-299",
+     "nom": "TCP SYN Ping"
+    },
+    {
+     "id": "CAPEC-300",
+     "nom": "Port Scanning"
+    },
+    {
+     "id": "CAPEC-301",
+     "nom": "TCP Connect Scan"
+    },
+    {
+     "id": "CAPEC-302",
+     "nom": "TCP FIN Scan"
+    },
+    {
+     "id": "CAPEC-303",
+     "nom": "TCP Xmas Scan"
+    },
+    {
+     "id": "CAPEC-304",
+     "nom": "TCP Null Scan"
+    },
+    {
+     "id": "CAPEC-305",
+     "nom": "TCP ACK Scan"
+    },
+    {
+     "id": "CAPEC-306",
+     "nom": "TCP Window Scan"
+    },
+    {
+     "id": "CAPEC-307",
+     "nom": "TCP RPC Scan"
+    },
+    {
+     "id": "CAPEC-308",
+     "nom": "UDP Scan"
+    },
+    {
+     "id": "CAPEC-309",
+     "nom": "Network Topology Mapping"
+    },
+    {
+     "id": "CAPEC-310",
+     "nom": "Scanning for Vulnerable Software"
+    },
+    {
+     "id": "CAPEC-312",
+     "nom": "Active OS Fingerprinting"
+    },
+    {
+     "id": "CAPEC-313",
+     "nom": "Passive OS Fingerprinting"
+    },
+    {
+     "id": "CAPEC-317",
+     "nom": "IP ID Sequencing Probe"
+    },
+    {
+     "id": "CAPEC-318",
+     "nom": "IP 'ID' Echoed Byte-Order Probe"
+    },
+    {
+     "id": "CAPEC-319",
+     "nom": "IP (DF) 'Don't Fragment Bit' Echoing Probe"
+    },
+    {
+     "id": "CAPEC-320",
+     "nom": "TCP Timestamp Probe"
+    },
+    {
+     "id": "CAPEC-321",
+     "nom": "TCP Sequence Number Probe"
+    },
+    {
+     "id": "CAPEC-322",
+     "nom": "TCP (ISN) Greatest Common Divisor Probe"
+    },
+    {
+     "id": "CAPEC-323",
+     "nom": "TCP (ISN) Counter Rate Probe"
+    },
+    {
+     "id": "CAPEC-324",
+     "nom": "TCP (ISN) Sequence Predictability Probe"
+    },
+    {
+     "id": "CAPEC-325",
+     "nom": "TCP Congestion Control Flag (ECN) Probe"
+    },
+    {
+     "id": "CAPEC-326",
+     "nom": "TCP Initial Window Size Probe"
+    },
+    {
+     "id": "CAPEC-327",
+     "nom": "TCP Options Probe"
+    },
+    {
+     "id": "CAPEC-328",
+     "nom": "TCP 'RST' Flag Checksum Probe"
+    },
+    {
+     "id": "CAPEC-329",
+     "nom": "ICMP Error Message Quoting Probe"
+    },
+    {
+     "id": "CAPEC-330",
+     "nom": "ICMP Error Message Echoing Integrity Probe"
+    },
+    {
+     "id": "CAPEC-472",
+     "nom": "Browser Fingerprinting"
+    },
+    {
+     "id": "CAPEC-497",
+     "nom": "File Discovery"
+    },
+    {
+     "id": "CAPEC-508",
+     "nom": "Shoulder Surfing"
+    },
+    {
+     "id": "CAPEC-573",
+     "nom": "Process Footprinting"
+    },
+    {
+     "id": "CAPEC-574",
+     "nom": "Services Footprinting"
+    },
+    {
+     "id": "CAPEC-575",
+     "nom": "Account Footprinting"
+    },
+    {
+     "id": "CAPEC-576",
+     "nom": "Group Permission Footprinting"
+    },
+    {
+     "id": "CAPEC-577",
+     "nom": "Owner Footprinting"
+    },
+    {
+     "id": "CAPEC-616",
+     "nom": "Establish Rogue Location"
+    },
+    {
+     "id": "CAPEC-643",
+     "nom": "Identify Shared Files/Directories on System"
+    },
+    {
+     "id": "CAPEC-646",
+     "nom": "Peripheral Footprinting"
+    },
+    {
+     "id": "CAPEC-651",
+     "nom": "Eavesdropping"
+    }
+   ]
+  },
+  "CWE-204": {
+   "nom": "Observable Response Discrepancy",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-331",
+     "nom": "ICMP IP Total Length Field Probe"
+    },
+    {
+     "id": "CAPEC-332",
+     "nom": "ICMP IP 'ID' Field Error Message Probe"
+    },
+    {
+     "id": "CAPEC-541",
+     "nom": "Application Fingerprinting"
+    },
+    {
+     "id": "CAPEC-580",
+     "nom": "System Footprinting"
+    }
+   ]
+  },
+  "CWE-208": {
+   "nom": "Observable Timing Discrepancy",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-462",
+     "nom": "Cross-Domain Search Timing"
+    },
+    {
+     "id": "CAPEC-541",
+     "nom": "Application Fingerprinting"
+    },
+    {
+     "id": "CAPEC-580",
+     "nom": "System Footprinting"
+    }
+   ]
+  },
+  "CWE-209": {
+   "nom": "Generation of Error Message Containing Sensitive Information",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-7",
+     "nom": "Blind SQL Injection"
+    },
+    {
+     "id": "CAPEC-54",
+     "nom": "Query System for Information"
+    },
+    {
+     "id": "CAPEC-215",
+     "nom": "Fuzzing for application mapping"
+    },
+    {
+     "id": "CAPEC-463",
+     "nom": "Padding Oracle Crypto Attack"
+    }
+   ]
+  },
+  "CWE-248": {
+   "nom": "Uncaught Exception",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-284": {
+   "nom": "Improper Access Control",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-19",
+     "nom": "Embedding Scripts within Scripts"
+    },
+    {
+     "id": "CAPEC-441",
+     "nom": "Malicious Logic Insertion"
+    },
+    {
+     "id": "CAPEC-478",
+     "nom": "Modification of Windows Service Configuration"
+    },
+    {
+     "id": "CAPEC-479",
+     "nom": "Malicious Root Certificate"
+    },
+    {
+     "id": "CAPEC-502",
+     "nom": "Intent Spoof"
+    },
+    {
+     "id": "CAPEC-503",
+     "nom": "WebView Exposure"
+    },
+    {
+     "id": "CAPEC-536",
+     "nom": "Data Injected During Configuration"
+    },
+    {
+     "id": "CAPEC-546",
+     "nom": "Incomplete Data Deletion in a Multi-Tenant Environment"
+    },
+    {
+     "id": "CAPEC-550",
+     "nom": "Install New Service"
+    },
+    {
+     "id": "CAPEC-551",
+     "nom": "Modify Existing Service"
+    },
+    {
+     "id": "CAPEC-552",
+     "nom": "Install Rootkit "
+    },
+    {
+     "id": "CAPEC-556",
+     "nom": "Replace File Extension Handlers"
+    },
+    {
+     "id": "CAPEC-558",
+     "nom": "Replace Trusted Executable"
+    },
+    {
+     "id": "CAPEC-562",
+     "nom": "Modify Shared File"
+    },
+    {
+     "id": "CAPEC-563",
+     "nom": "Add Malicious File to Shared Webroot"
+    },
+    {
+     "id": "CAPEC-564",
+     "nom": "Run Software at Logon"
+    },
+    {
+     "id": "CAPEC-578",
+     "nom": "Disable Security Software"
+    }
+   ]
+  },
+  "CWE-306": {
+   "nom": "Missing Authentication for Critical Functionality",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-12",
+     "nom": "Choosing Message Identifier"
+    },
+    {
+     "id": "CAPEC-36",
+     "nom": "Using Unpublished Interfaces or Functionality"
+    },
+    {
+     "id": "CAPEC-62",
+     "nom": "Cross Site Request Forgery"
+    },
+    {
+     "id": "CAPEC-166",
+     "nom": "Force the System to Reset Values"
+    },
+    {
+     "id": "CAPEC-216",
+     "nom": "Communication Channel Manipulation"
+    }
+   ]
+  },
+  "CWE-307": {
+   "nom": "Improper Restriction of Excessive Authentication Attempts",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-16",
+     "nom": "Dictionary-based Password Attack"
+    },
+    {
+     "id": "CAPEC-49",
+     "nom": "Password Brute Forcing"
+    },
+    {
+     "id": "CAPEC-560",
+     "nom": "Use of Known Domain Credentials"
+    },
+    {
+     "id": "CAPEC-565",
+     "nom": "Password Spraying"
+    },
+    {
+     "id": "CAPEC-600",
+     "nom": "Credential Stuffing"
+    },
+    {
+     "id": "CAPEC-652",
+     "nom": "Use of Known Kerberos Credentials"
+    },
+    {
+     "id": "CAPEC-653",
+     "nom": "Use of Known Operating System Credentials"
+    }
+   ]
+  },
+  "CWE-308": {
+   "nom": "Use of Single-factor Authentication",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-16",
+     "nom": "Dictionary-based Password Attack"
+    },
+    {
+     "id": "CAPEC-49",
+     "nom": "Password Brute Forcing"
+    },
+    {
+     "id": "CAPEC-55",
+     "nom": "Rainbow Table Password Cracking"
+    },
+    {
+     "id": "CAPEC-70",
+     "nom": "Try Common or Default Usernames and Passwords"
+    },
+    {
+     "id": "CAPEC-509",
+     "nom": "Kerberoasting"
+    },
+    {
+     "id": "CAPEC-555",
+     "nom": "Remote Services with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-560",
+     "nom": "Use of Known Domain Credentials"
+    },
+    {
+     "id": "CAPEC-561",
+     "nom": "Windows Admin Shares with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-565",
+     "nom": "Password Spraying"
+    },
+    {
+     "id": "CAPEC-600",
+     "nom": "Credential Stuffing"
+    },
+    {
+     "id": "CAPEC-644",
+     "nom": "Use of Captured Hashes (Pass The Hash)"
+    },
+    {
+     "id": "CAPEC-645",
+     "nom": "Use of Captured Tickets (Pass The Ticket)"
+    },
+    {
+     "id": "CAPEC-652",
+     "nom": "Use of Known Kerberos Credentials"
+    },
+    {
+     "id": "CAPEC-653",
+     "nom": "Use of Known Operating System Credentials"
+    }
+   ]
+  },
+  "CWE-312": {
+   "nom": "Cleartext Storage of Sensitive Information",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-37",
+     "nom": "Retrieve Embedded Sensitive Data"
+    }
+   ]
+  },
+  "CWE-328": {
+   "nom": "Use of Weak Hash",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-68",
+     "nom": "Subvert Code-signing Facilities"
+    },
+    {
+     "id": "CAPEC-461",
+     "nom": "Web Services API Signature Forgery Leveraging Hash Function Extension Weakness"
+    }
+   ]
+  },
+  "CWE-345": {
+   "nom": "Insufficient Verification of Data Authenticity",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-111",
+     "nom": "JSON Hijacking (aka JavaScript Hijacking)"
+    },
+    {
+     "id": "CAPEC-141",
+     "nom": "Cache Poisoning"
+    },
+    {
+     "id": "CAPEC-142",
+     "nom": "DNS Cache Poisoning"
+    },
+    {
+     "id": "CAPEC-148",
+     "nom": "Content Spoofing"
+    },
+    {
+     "id": "CAPEC-218",
+     "nom": "Spoofing of UDDI/ebXML Messages"
+    },
+    {
+     "id": "CAPEC-384",
+     "nom": "Application API Message Manipulation via Man-in-the-Middle"
+    },
+    {
+     "id": "CAPEC-385",
+     "nom": "Transaction or Event Tampering via Application API Manipulation"
+    },
+    {
+     "id": "CAPEC-386",
+     "nom": "Application API Navigation Remapping"
+    },
+    {
+     "id": "CAPEC-387",
+     "nom": "Navigation Remapping To Propagate Malicious Content"
+    },
+    {
+     "id": "CAPEC-388",
+     "nom": "Application API Button Hijacking"
+    },
+    {
+     "id": "CAPEC-665",
+     "nom": "Exploitation of Thunderbolt Protection Flaws"
+    },
+    {
+     "id": "CAPEC-701",
+     "nom": "Browser in the Middle (BiTM)"
+    }
+   ]
+  },
+  "CWE-352": {
+   "nom": "Cross-Site Request Forgery",
+   "statut": "Stable",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-62",
+     "nom": "Cross Site Request Forgery"
+    },
+    {
+     "id": "CAPEC-111",
+     "nom": "JSON Hijacking (aka JavaScript Hijacking)"
+    },
+    {
+     "id": "CAPEC-462",
+     "nom": "Cross-Domain Search Timing"
+    },
+    {
+     "id": "CAPEC-467",
+     "nom": "Cross Site Identification"
+    }
+   ]
+  },
+  "CWE-362": {
+   "nom": "Concurrent Execution using Shared Resource with Improper Synchronization",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-26",
+     "nom": "Leveraging Race Conditions"
+    },
+    {
+     "id": "CAPEC-29",
+     "nom": "Leveraging Time-of-Check and Time-of-Use (TOCTOU) Race Conditions"
+    }
+   ]
+  },
+  "CWE-384": {
+   "nom": "Session Fixation",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-21",
+     "nom": "Exploitation of Trusted Identifiers"
+    },
+    {
+     "id": "CAPEC-31",
+     "nom": "Accessing/Intercepting/Modifying HTTP Cookies"
+    },
+    {
+     "id": "CAPEC-39",
+     "nom": "Manipulating Opaque Client-based Data Tokens"
+    },
+    {
+     "id": "CAPEC-59",
+     "nom": "Session Credential Falsification through Prediction"
+    },
+    {
+     "id": "CAPEC-60",
+     "nom": "Reusing Session IDs (aka Session Replay)"
+    },
+    {
+     "id": "CAPEC-61",
+     "nom": "Session Fixation"
+    },
+    {
+     "id": "CAPEC-196",
+     "nom": "Session Credential Falsification through Forging"
+    }
+   ]
+  },
+  "CWE-434": {
+   "nom": "Unrestricted Upload of File with Dangerous Type",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-1",
+     "nom": "Accessing Functionality Not Properly Constrained by ACLs"
+    }
+   ]
+  },
+  "CWE-489": {
+   "nom": "Active Debug Code",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-121",
+     "nom": "Exploit Non-Production Interfaces"
+    },
+    {
+     "id": "CAPEC-661",
+     "nom": "Root/Jailbreak Detection Evasion via Debugging"
+    }
+   ]
+  },
+  "CWE-502": {
+   "nom": "Deserialization of Untrusted Data",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-586",
+     "nom": "Object Injection"
+    }
+   ]
+  },
+  "CWE-521": {
+   "nom": "Weak Password Requirements",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-16",
+     "nom": "Dictionary-based Password Attack"
+    },
+    {
+     "id": "CAPEC-49",
+     "nom": "Password Brute Forcing"
+    },
+    {
+     "id": "CAPEC-55",
+     "nom": "Rainbow Table Password Cracking"
+    },
+    {
+     "id": "CAPEC-70",
+     "nom": "Try Common or Default Usernames and Passwords"
+    },
+    {
+     "id": "CAPEC-112",
+     "nom": "Brute Force"
+    },
+    {
+     "id": "CAPEC-509",
+     "nom": "Kerberoasting"
+    },
+    {
+     "id": "CAPEC-555",
+     "nom": "Remote Services with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-561",
+     "nom": "Windows Admin Shares with Stolen Credentials"
+    },
+    {
+     "id": "CAPEC-565",
+     "nom": "Password Spraying"
+    }
+   ]
+  },
+  "CWE-525": {
+   "nom": "Use of Web Browser Cache Containing Sensitive Information",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-37",
+     "nom": "Retrieve Embedded Sensitive Data"
+    }
+   ]
+  },
+  "CWE-532": {
+   "nom": "Insertion of Sensitive Information into Log File",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-215",
+     "nom": "Fuzzing for application mapping"
+    }
+   ]
+  },
+  "CWE-565": {
+   "nom": "Reliance on Cookies without Validation and Integrity Checking",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-31",
+     "nom": "Accessing/Intercepting/Modifying HTTP Cookies"
+    },
+    {
+     "id": "CAPEC-39",
+     "nom": "Manipulating Opaque Client-based Data Tokens"
+    },
+    {
+     "id": "CAPEC-226",
+     "nom": "Session Credential Falsification through Manipulation"
+    }
+   ]
+  },
+  "CWE-598": {
+   "nom": "Use of HTTP Request With Sensitive Query String",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-601": {
+   "nom": "URL Redirection to Untrusted Site",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-178",
+     "nom": "Cross-Site Flashing"
+    }
+   ]
+  },
+  "CWE-614": {
+   "nom": "Sensitive Cookie in HTTPS Session Without 'Secure' Attribute",
+   "statut": "Draft",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-102",
+     "nom": "Session Sidejacking"
+    }
+   ]
+  },
+  "CWE-639": {
+   "nom": "Authorization Bypass Through User-Controlled Key",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-640": {
+   "nom": "Weak Password Recovery Mechanism for Forgotten Password",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-50",
+     "nom": "Password Recovery Exploitation"
+    }
+   ]
+  },
+  "CWE-645": {
+   "nom": "Overly Restrictive Account Lockout Mechanism",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-2",
+     "nom": "Inducing Account Lockout"
+    }
+   ]
+  },
+  "CWE-693": {
+   "nom": "Protection Mechanism Failure",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-1",
+     "nom": "Accessing Functionality Not Properly Constrained by ACLs"
+    },
+    {
+     "id": "CAPEC-17",
+     "nom": "Using Malicious Files"
+    },
+    {
+     "id": "CAPEC-20",
+     "nom": "Encryption Brute Forcing"
+    },
+    {
+     "id": "CAPEC-22",
+     "nom": "Exploiting Trust in Client"
+    },
+    {
+     "id": "CAPEC-36",
+     "nom": "Using Unpublished Interfaces or Functionality"
+    },
+    {
+     "id": "CAPEC-51",
+     "nom": "Poison Web Service Registry"
+    },
+    {
+     "id": "CAPEC-57",
+     "nom": "Utilizing REST's Trust in the System Resource to Obtain Sensitive Data"
+    },
+    {
+     "id": "CAPEC-59",
+     "nom": "Session Credential Falsification through Prediction"
+    },
+    {
+     "id": "CAPEC-65",
+     "nom": "Sniff Application Code"
+    },
+    {
+     "id": "CAPEC-74",
+     "nom": "Manipulating State"
+    },
+    {
+     "id": "CAPEC-87",
+     "nom": "Forceful Browsing"
+    },
+    {
+     "id": "CAPEC-107",
+     "nom": "Cross Site Tracing"
+    },
+    {
+     "id": "CAPEC-127",
+     "nom": "Directory Indexing"
+    },
+    {
+     "id": "CAPEC-237",
+     "nom": "Escaping a Sandbox by Calling Code in Another Language"
+    },
+    {
+     "id": "CAPEC-477",
+     "nom": "Signature Spoofing by Mixing Signed and Unsigned Content"
+    },
+    {
+     "id": "CAPEC-480",
+     "nom": "Escaping Virtualization"
+    },
+    {
+     "id": "CAPEC-668",
+     "nom": "Key Negotiation of Bluetooth Attack (KNOB)"
+    }
+   ]
+  },
+  "CWE-770": {
+   "nom": "Allocation of Resources Without Limits or Throttling",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-125",
+     "nom": "Flooding"
+    },
+    {
+     "id": "CAPEC-130",
+     "nom": "Excessive Allocation"
+    },
+    {
+     "id": "CAPEC-147",
+     "nom": "XML Ping of the Death"
+    },
+    {
+     "id": "CAPEC-197",
+     "nom": "Exponential Data Expansion"
+    },
+    {
+     "id": "CAPEC-229",
+     "nom": "Serialized Data Parameter Blowup"
+    },
+    {
+     "id": "CAPEC-230",
+     "nom": "Serialized Data with Nested Payloads"
+    },
+    {
+     "id": "CAPEC-231",
+     "nom": "Oversized Serialized Data Payloads"
+    },
+    {
+     "id": "CAPEC-469",
+     "nom": "HTTP DoS"
+    },
+    {
+     "id": "CAPEC-482",
+     "nom": "TCP Flood"
+    },
+    {
+     "id": "CAPEC-486",
+     "nom": "UDP Flood"
+    },
+    {
+     "id": "CAPEC-487",
+     "nom": "ICMP Flood"
+    },
+    {
+     "id": "CAPEC-488",
+     "nom": "HTTP Flood"
+    },
+    {
+     "id": "CAPEC-489",
+     "nom": "SSL Flood"
+    },
+    {
+     "id": "CAPEC-490",
+     "nom": "Amplification"
+    },
+    {
+     "id": "CAPEC-491",
+     "nom": "Quadratic Data Expansion"
+    },
+    {
+     "id": "CAPEC-493",
+     "nom": "SOAP Array Blowup"
+    },
+    {
+     "id": "CAPEC-494",
+     "nom": "TCP Fragmentation"
+    },
+    {
+     "id": "CAPEC-495",
+     "nom": "UDP Fragmentation"
+    },
+    {
+     "id": "CAPEC-496",
+     "nom": "ICMP Fragmentation"
+    },
+    {
+     "id": "CAPEC-528",
+     "nom": "XML Flood"
+    }
+   ]
+  },
+  "CWE-778": {
+   "nom": "Insufficient Logging",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-799": {
+   "nom": "Improper Control of Interaction Frequency",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-862": {
+   "nom": "Missing Authorization",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-665",
+     "nom": "Exploitation of Thunderbolt Protection Flaws"
+    }
+   ]
+  },
+  "CWE-863": {
+   "nom": "Incorrect Authorization",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-916": {
+   "nom": "Use of Password Hash With Insufficient Computational Effort",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-55",
+     "nom": "Rainbow Table Password Cracking"
+    }
+   ]
+  },
+  "CWE-918": {
+   "nom": "Server-Side Request Forgery",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-664",
+     "nom": "Server Side Request Forgery"
+    }
+   ]
+  },
+  "CWE-1004": {
+   "nom": "Sensitive Cookie Without 'HttpOnly' Flag",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-1007": {
+   "nom": "Insufficient Visual Distinction of Homoglyphs Presented to User",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-632",
+     "nom": "Homograph Attack via Homoglyphs"
+    }
+   ]
+  },
+  "CWE-1021": {
+   "nom": "Improper Restriction of Rendered UI Layers or Frames",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-103",
+     "nom": "Clickjacking"
+    },
+    {
+     "id": "CAPEC-181",
+     "nom": "Flash File Overlay"
+    },
+    {
+     "id": "CAPEC-222",
+     "nom": "iFrame Overlay"
+    },
+    {
+     "id": "CAPEC-504",
+     "nom": "Task Impersonation"
+    },
+    {
+     "id": "CAPEC-506",
+     "nom": "Tapjacking"
+    },
+    {
+     "id": "CAPEC-587",
+     "nom": "Cross Frame Scripting (XFS)"
+    },
+    {
+     "id": "CAPEC-654",
+     "nom": "Credential Prompt Impersonation"
+    }
+   ]
+  },
+  "CWE-1188": {
+   "nom": "Initialization of a Resource with an Insecure Default",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-665",
+     "nom": "Exploitation of Thunderbolt Protection Flaws"
+    }
+   ]
+  },
+  "CWE-1236": {
+   "nom": "Improper Neutralization of Formula Elements in a CSV File",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-1275": {
+   "nom": "Sensitive Cookie with Improper SameSite Attribute",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-62",
+     "nom": "Cross Site Request Forgery"
+    }
+   ]
+  },
+  "CWE-1427": {
+   "nom": "Improper Neutralization of Input Used for LLM Prompting",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
+  "CWE-1463": {
+   "nom": "Insufficient Session Timeout Value",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  },
+  "CWE-1464": {
+   "nom": "Improper Session Invalidation",
+   "statut": "Incomplete",
+   "kits": [
+    "fastapi",
+    "actix",
+    "php"
+   ],
+   "capec": []
+  }
+ },
+ "absentes_du_catalogue": [],
+ "depreciees": [],
+ "version_capec": "3.9",
+ "exclues": {
+  "CWE-787": "Écriture hors limites : langages à mémoire sûre (Python, PHP, Rust sans unsafe). Reste à la charge de l'analyse des dépendances (gate plancher).",
+  "CWE-416": "Utilisation après libération : même raison que CWE-787.",
+  "CWE-125": "Lecture hors limites : même raison que CWE-787.",
+  "CWE-120": "Copie de tampon sans contrôle : même raison que CWE-787.",
+  "CWE-121": "Débordement de pile : même raison que CWE-787.",
+  "CWE-122": "Débordement de tas : même raison que CWE-787.",
+  "CWE-476": "Pointeur nul : absent du langage (Option en Rust, exception en Python et PHP). Une exception non rattrapée relève de CWE-209 et des tests de refus."
+ },
+ "notice": "CWE™ et CAPEC™ sont des marques de The MITRE Corporation. Extrait des catalogues CWE et CAPEC, © The MITRE Corporation, reproduit selon leurs conditions d'utilisation (https://cwe.mitre.org/about/termsofuse.html, https://capec.mitre.org/about/termsofuse.html)."
+}

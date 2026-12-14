@@ -12,6 +12,10 @@ enforcement/guidance — lisez-le en premier.
 - `gitlab/`, `github/workflows/` — templates par stack : Rust, Java,
   Python, Next.js/Astro/Svelte, PHP (Symfony/Drupal), PowerShell, C#,
   migrations PostgreSQL.
+- `trace_sec.py` (et `test_trace_sec.py`) — gate `trace-sec` : chaque exigence
+  `SEC-xxx` du modèle de menaces est citée par un test. Contrairement aux
+  templates, c'est un outil prêt à l'emploi (stdlib), copié à l'identique dans le
+  `harness/` des trois kits (socle) ; le pourquoi est dans `skills/cycle-dev.md`.
 - `workstation/` — gates de poste (pre-commit), secrets uniquement en
   bloquant, le reste délégué aux hooks natifs de chaque écosystème.
 

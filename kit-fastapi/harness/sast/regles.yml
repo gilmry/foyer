@@ -1,0 +1,82 @@
+# Règles Opengrep du kit, versionnées avec lui : aucune règle n'est téléchargée à l'exécution
+# (tools/gates/ADR-outillage.md : `--config auto` interroge un registre tiers). Elles disent les
+# conventions de CE kit ; un constat est une question de triage, pas un verdict. Un projet dérivé
+# ajoute les siennes à côté (harness/sast/*.yml).
+rules:
+  - id: sql-construit-par-interpolation
+    languages: [python]
+    severity: ERROR
+    message: Requête SQL construite par interpolation de chaîne. Passer les valeurs en paramètres.
+    metadata: {cwe: "CWE-89", owasp: "A03:2021 Injection"}
+    pattern-either:
+      - pattern: $C.execute(f"...", ...)
+      - pattern: $C.execute("..." % ..., ...)
+      - pattern: $C.execute("...".format(...), ...)
+      - pattern: $C.execute($A + $B, ...)
+      - pattern: text(f"...")
+      - pattern: text("..." % ...)
+      - pattern: text("...".format(...))
+      - pattern: text($A + $B)
+      - pattern: |
+          $SQL = f"..."
+          ...
+          $C.execute($SQL, ...)
+  - id: execution-de-code-ou-de-commande
+    languages: [python]
+    severity: ERROR
+    message: Exécution de code ou de commande à partir d'une valeur. Vérifier qu'aucune entrée de l'appelant n'y arrive.
+    metadata: {cwe: "CWE-78", owasp: "A03:2021 Injection"}
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: subprocess.$F(..., shell=True, ...)
+  - id: deserialisation-non-sure
+    languages: [python]
+    severity: ERROR
+    message: Désérialisation qui peut exécuter du code (pickle, marshal, yaml.load sans chargeur sûr).
+    metadata: {cwe: "CWE-502", owasp: "A08:2021 Software and Data Integrity Failures"}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: marshal.loads(...)
+      - pattern: yaml.load(...)
+  - id: hachage-faible
+    languages: [python]
+    severity: WARNING
+    message: MD5 ou SHA-1. Acceptable pour une empreinte sans enjeu de sécurité ; jamais pour un mot de passe ou un jeton.
+    metadata: {cwe: "CWE-328", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+  - id: alea-non-cryptographique
+    languages: [python]
+    severity: WARNING
+    message: Module random. Un jeton, un code ou un identifiant imprévisible se tire avec secrets.
+    metadata: {cwe: "CWE-330", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: random.$F(...)
+  - id: verification-tls-desactivee
+    languages: [python]
+    severity: ERROR
+    message: Vérification du certificat désactivée.
+    metadata: {cwe: "CWE-295", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: $X(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+  - id: comparaison-de-secret-non-constante
+    languages: [python]
+    severity: WARNING
+    message: Secret comparé par == . Utiliser hmac.compare_digest (temps constant).
+    metadata: {cwe: "CWE-208", owasp: "A02:2021 Cryptographic Failures"}
+    patterns:
+      - pattern-either:
+          - pattern: $A == $B
+          - pattern: $A != $B
+      - metavariable-regex:
+          metavariable: $A
+          regex: (?i)^(?!.*Model\.).*(secret|password|digest|signature|hmac|token_value|token_hash)$
+      - pattern-not: $A == None
+      - pattern-not: $A != None
+      - pattern-not: $A == ""
+      - pattern-not: $A != ""

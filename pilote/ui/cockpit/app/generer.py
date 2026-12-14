@@ -6,6 +6,8 @@ Le fichier produit est du JSON, que docker compose lit comme du YAML. Il déclar
 le montage en lecture seule de chaque dépôt et le nom des secrets de signature des sources.
 """
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,5 +37,25 @@ for p in produits.values():
                         "TTYD_USER": None, "TTYD_PASS": None, "CLAUDE_CODE_OAUTH_TOKEN": None},
         "networks": ["instances", "sortie"],
     }
+# La console : chaque dépôt à son chemin d'hôte (un worktree git pointe vers son dépôt principal par
+# un chemin absolu, monté lui aussi), plus COCKPIT_CONSOLE_PROJETS, le dossier où naissent les
+# nouveaux projets « à côté de Foyer ». Jamais la racine, ni le dossier personnel entier.
+def racine_git(depot: str) -> str | None:
+    r = subprocess.run(["git", "-C", depot, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    return str(Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else None
+
+montages: list[str] = []
+for d in [foyer, racine_git(foyer), *(p.depot for p in produits.values()),
+          *(racine_git(p.depot) for p in produits.values()), os.environ.get("COCKPIT_CONSOLE_PROJETS")]:
+    if not d:
+        continue
+    d = str(Path(d).resolve())
+    if d in ("/", "/home", "/root", str(Path.home().resolve())) or d.startswith(("/mnt/", "/proc", "/sys", "/dev")):
+        sys.exit(f"cockpit : la console ne monte pas {d} (racine, dossier personnel ou système)")
+    if d not in montages:
+        montages.append(d)
+services["console"] = {"volumes": [f"{d}:{d}" for d in montages]}
+
 Path(sortie).write_text(json.dumps({"services": services}, indent=2, ensure_ascii=False), encoding="utf-8")
 print(" ".join(f"cockpit-agent-{n}" for n in produits))

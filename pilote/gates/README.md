@@ -17,6 +17,7 @@ les **références** (kit Foyer + dogfood rétrofit stagesmed) à recopier/adapt
 | `unit` | couche Domaine | **oui** | domaine pur |
 | `integration` | couche Adaptateurs | **oui** | contrat HTTP (statuts, désérialisation stricte) |
 | `bdd` | couche Application | **oui** | cas d'usage en langage métier |
+| `trace-sec` | couche Application, puis avant promotion (`--complet`) | **oui** | chaque exigence `SEC-xxx` de la story est citée par un test, aucun test ne cite une exigence inconnue ; dans les trois kits : `bash harness/run-trace-sec.sh`, non joué tant que le projet n'a pas de conception ([`../../tools/gates/trace_sec.py`](../../tools/gates/trace_sec.py), [`../../skills/cycle-dev.md`](../../skills/cycle-dev.md) §Tracer `SEC-xxx`) |
 | `e2e` | frontend D1 | **oui** | correctness du parcours de référence |
 | `caracterisation` | rétrofit, chaque bascule | **oui** | comportement externe inchangé |
 | `visuel` | bascule D2 | **oui à la bascule** | régression visuelle (goldens, tolérance) |

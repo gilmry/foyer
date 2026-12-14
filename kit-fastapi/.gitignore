@@ -29,3 +29,6 @@ __pycache__/
 
 # Rapports du gate plancher (SBOM, SCA, secrets masqués) : archivés par la CI, jamais commités.
 /harness/rapports/
+
+# Outils téléchargés par le harnais (binaire d'Opengrep, empreinte vérifiée à chaque passage).
+/harness/.outils/

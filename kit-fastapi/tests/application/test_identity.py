@@ -53,7 +53,7 @@ class World:
         return ResolveIdentity(self.tokens, self.clock, KEY).execute(value, kind)
 
 
-def test_register_stores_only_a_hash() -> None:  # @security
+def test_register_stores_only_a_hash() -> None:  # @security SEC-K01
     w = World()
     account = w.register(email="  A@Exemple.TEST ")
     assert account.email == "a@exemple.test"
@@ -80,14 +80,14 @@ def test_register_twice_same_email() -> None:  # @negative
         w.register()
 
 
-def test_register_closed() -> None:  # @security
+def test_register_closed() -> None:  # @security SEC-K09
     w = World()
     with pytest.raises(RegistrationClosedError):
         w.register(open_=False)
     assert w.accounts.by_id == {}
 
 
-def test_log_in_issues_opaque_token_stored_hashed() -> None:  # @security
+def test_log_in_issues_opaque_token_stored_hashed() -> None:  # @security SEC-K02
     w = World()
     account = w.register()
     issued = w.log_in()
@@ -97,7 +97,7 @@ def test_log_in_issues_opaque_token_stored_hashed() -> None:  # @security
     assert w.resolve(issued.value).account_id == account.id
 
 
-def test_unknown_account_and_wrong_password_are_indistinguishable() -> None:  # @security
+def test_unknown_account_and_wrong_password_are_indistinguishable() -> None:  # @security SEC-K05
     w = World()
     w.register()
     with pytest.raises(InvalidCredentialsError) as wrong:
@@ -108,7 +108,7 @@ def test_unknown_account_and_wrong_password_are_indistinguishable() -> None:  # 
     assert w.hasher.dummy_calls == 1  # le compte inconnu coûte un hachage, comme l'autre
 
 
-def test_too_many_attempts_locks_even_the_right_password() -> None:  # @security
+def test_too_many_attempts_locks_even_the_right_password() -> None:  # @security SEC-K06
     w = World()
     w.register()
     for _ in range(5):
@@ -130,7 +130,7 @@ def test_successful_log_in_clears_attempts() -> None:  # @edge
     assert w.attempts.rows == []
 
 
-def test_token_kind_is_not_interchangeable() -> None:  # @security
+def test_token_kind_is_not_interchangeable() -> None:  # @security SEC-K04
     w = World()
     w.register()
     session = w.log_in(kind=SESSION)
@@ -138,7 +138,7 @@ def test_token_kind_is_not_interchangeable() -> None:  # @security
     assert w.resolve(session.value, SESSION) is not None
 
 
-def test_expired_or_revoked_token_resolves_to_nothing() -> None:  # @edge
+def test_expired_or_revoked_token_resolves_to_nothing() -> None:  # @edge SEC-K03
     w = World()
     w.register()
     issued = w.log_in()
@@ -150,7 +150,7 @@ def test_expired_or_revoked_token_resolves_to_nothing() -> None:  # @edge
     assert w.resolve("") is None and w.resolve("jamais-délivré") is None
 
 
-def test_oversized_or_unstorable_credentials_are_refused_before_any_hashing() -> None:  # @security
+def test_oversized_or_unstorable_credentials_are_refused_before_any_hashing() -> None:  # @security SEC-K07
     w = World()
     w.register()
     calls = []
@@ -173,3 +173,70 @@ def test_refused_attempt_does_not_extend_the_lockout() -> None:  # @edge
         with pytest.raises(TooManyAttemptsError):
             w.log_in()
     assert len(w.attempts.rows) == 5
+
+
+# --- Tests ajoutés après le premier passage de mutation (harness/run-mutation.sh) ---------------
+
+def test_l_empreinte_depend_de_la_valeur_et_de_la_cle() -> None:  # @security SEC-K02
+    import hashlib
+    import hmac
+
+    attendu = hmac.new(KEY.encode("utf-8"), b"valeur", hashlib.sha256).hexdigest()
+    assert fingerprint(KEY, "valeur") == attendu
+    assert fingerprint(KEY, "valeur") != fingerprint(KEY, "autre valeur")
+    assert fingerprint(KEY, "valeur") != fingerprint(KEY + "x", "valeur")
+
+
+def test_le_jeton_remis_porte_son_type_son_echeance_et_sa_date() -> None:  # @edge
+    w = World()
+    w.register()
+    issued = w.log_in(kind=BEARER)
+    assert issued.kind == BEARER
+    assert issued.expires_at == w.clock.now() + TTL
+    stored = w.tokens.by_hash[fingerprint(KEY, issued.value)]
+    assert (stored.kind, stored.created_at, stored.expires_at) == (BEARER, w.clock.now(), issued.expires_at)
+
+
+def test_le_verrouillage_d_un_courriel_ne_verrouille_pas_les_autres() -> None:  # @security SEC-K06
+    w = World()
+    w.register()
+    w.register(email="b@exemple.test")
+    for _ in range(6):
+        with pytest.raises((InvalidCredentialsError, TooManyAttemptsError)):
+            w.log_in(password="mauvais mot de passe")
+    with pytest.raises(TooManyAttemptsError):
+        w.log_in()
+    assert w.log_in(email="b@exemple.test").account_id  # l'autre compte n'est pas touché
+
+
+def test_une_connexion_purge_les_jetons_expires() -> None:  # @edge
+    w = World()
+    w.register()
+    from app.domain.identity.token import AccessToken
+
+    w.tokens.add(AccessToken("empreinte-ancienne", "compte-x", SESSION, w.clock.now(), w.clock.now() + TTL))
+    w.clock.advance(int(TTL.total_seconds()))
+    w.log_in()
+    assert "empreinte-ancienne" not in w.tokens.by_hash
+    assert len(w.tokens.by_hash) == 1
+
+
+def test_compte_inconnu_fait_le_meme_travail_de_hachage_sur_le_mot_de_passe_recu() -> None:  # @security SEC-K05
+    w = World()
+    with pytest.raises(InvalidCredentialsError):
+        w.log_in(email="inconnu@exemple.test", password="un essai quelconque")
+    assert w.hasher.dummy_passwords == ["un essai quelconque"]
+
+
+def test_le_compte_cree_est_date_et_l_inscription_est_ouverte_par_defaut() -> None:  # @happy
+    w = World()
+    account = RegisterAccount(w.accounts, w.hasher, w.clock, w.ids).execute("c@exemple.test", SECRET)
+    assert account.created_at == w.clock.now()
+
+
+def test_la_deconnexion_repond_logged_out() -> None:  # @happy
+    w = World()
+    w.register()
+    issued = w.log_in()
+    assert LogOut(w.tokens, KEY).execute(issued.value) == {"loggedOut": True}
+    assert w.resolve(issued.value) is None

@@ -164,6 +164,7 @@ assert "corps de 20 Ko → 413" 413 "$(code -X POST "$BASE/api/auth/token" "${JS
 assert "le compte A n'est pas verrouillé par ces refus → 200" 200 "$(code "${A[@]}" "$BASE/api/auth/me")"
 fi
 
+# Preuve de SEC-K30 et SEC-K31 sur le service réel, et de SEC-K08 (sans identité : 401).
 echo "— cloisonnement par propriétaire"
 de_b=$(champ id "$(corps_de "$(rep "${B[@]}" -X POST "$BASE/api/todos" "${JSON[@]}" -d '{"title":"todo de B"}')")")
 liste_a=$("${C[@]}" "${A[@]}" "$BASE/api/todos")

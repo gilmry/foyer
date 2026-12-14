@@ -3,3 +3,5 @@
 -r requirements.txt
 pytest==8.3.4
 httpx==0.28.1
+hypothesis==6.170.27
+mutmut==3.8.0

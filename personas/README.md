@@ -13,6 +13,7 @@
 - [AppSec](appsec.md) — revue de code sécurisée (`@security`, bleu)
 - [Testing engineer](testing-engineer.md) — pertinence des tests (`@negative`, `@edge`)
 - [Pentester](pentester.md) — réfutation avant release *(conditionnel : produit exposé)*
+- [Veilleur mutants](veilleur-mutants.md) — trace exigence → CWE → mutant, couverture calculée, survivants en stories (`tools/cwe/`)
 - [Testeur exploratoire](testeur-exploratoire.md) — l'imprévu et l'UX *(conditionnel : full-stack)*
 
 ## Cadrage et conformité (phase A, et revus en exploitation)

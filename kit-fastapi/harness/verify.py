@@ -1,7 +1,7 @@
 """Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴).
 Checks : G1 (pas de secret en dur), G2 (migrations réversibles + SQL portable),
-H1 (pureté hexagonale : domaine/application sans infra), C1 (contrat à jour, schémas de sécurité
-compris), D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
+H1 (pureté hexagonale : domaine/application sans infra), C1 (le code tient le contrat écrit en conception,
+schémas de sécurité compris), D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
 from __future__ import annotations
 
 import ast
@@ -52,23 +52,65 @@ for layer in ("domain", "application"):
                 if m.split(".")[0] in FORBIDDEN:
                     failures.append(f"H1: import infra '{m}' dans couche pure {py.relative_to(ROOT)}")
 
-# --- C1 : contrat OpenAPI committé == contrat réel de l'app FastAPI (anti-drift) ---
+# --- C1 : le code tient le contrat écrit en conception (anti-drift) ---
+# openapi/todos.openapi.json est écrit en conception (skills/contrat-api.md, élément 0) : il n'est
+# jamais régénéré depuis le code. On compare sa FORME à celle du spec que FastAPI génère : chemins,
+# verbes, paramètres, corps, codes, schémas, sécurité. Textes et exemples ne comptent pas : le
+# fichier porte des exemples pour la maquette, le code n'a pas à les répéter.
 # (La fraîcheur du client TS api.ts vs OpenAPI est vérifiée par le gate `contrat`, harness/run-contract.sh.)
 import json  # noqa: E402
 
+# Clés d'annotation, ignorées partout sauf là où une clé est un NOM (propriété, chemin, code…).
+_TEXTES = {"description", "summary", "title", "example", "examples", "externalDocs"}
+_NOMS = {"properties", "paths", "schemas", "securitySchemes", "responses", "content",
+         "patternProperties", "$defs", "definitions", "headers", "variables"}
+
+
+def forme(noeud, nom_parent: str = ""):
+    if isinstance(noeud, dict):
+        garder = nom_parent in _NOMS
+        return {k: forme(v, k) for k, v in noeud.items() if garder or k not in _TEXTES}
+    if isinstance(noeud, list):
+        return [forme(v) for v in noeud]
+    return noeud
+
+
+def ecarts(a, b, chemin: str = ""):
+    """Liste des chemins JSON où le contrat (a) et le code (b) diffèrent."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = []
+        for k in sorted(set(a) | set(b), key=str):
+            if k not in b:
+                out.append(f"{chemin}/{k} : au contrat, absent du code")
+            elif k not in a:
+                out.append(f"{chemin}/{k} : servi par le code, absent du contrat")
+            else:
+                out += ecarts(a[k], b[k], f"{chemin}/{k}")
+        return out
+    return [] if a == b else [f"{chemin} : contrat {json.dumps(a, ensure_ascii=False)[:80]} ≠ code {json.dumps(b, ensure_ascii=False)[:80]}"]
+
+
+def comparable(spec: dict) -> dict:
+    comp = spec.get("components", {})
+    return forme({"paths": spec.get("paths", {}), "schemas": comp.get("schemas", {}),
+                  "securitySchemes": comp.get("securitySchemes", {})}, "")
+
+
 spec_path = ROOT / "openapi" / "todos.openapi.json"
 if not spec_path.exists():
-    failures.append("C1: openapi/todos.openapi.json absent (lancer harness/dump_openapi.py)")
+    failures.append("C1: openapi/todos.openapi.json absent (il s'écrit en conception, skills/contrat-api.md)")
 else:
     os.environ.setdefault("TODO_SERVE_STATIC", "0")
     sys.path.insert(0, str(ROOT))
     from app.http.api import app  # noqa: E402
-    live = json.dumps(app.openapi(), indent=2, ensure_ascii=False).strip()
-    committed = spec_path.read_text(encoding="utf-8").strip()
-    if live != committed:
-        failures.append("C1: openapi/todos.openapi.json désynchronisé de l'app (lancer harness/dump_openapi.py)")
-    # Le contrat décrit les deux schémas de sécurité, et toute opération sur les todos les exige.
+    committed = spec_path.read_text(encoding="utf-8")
     spec = json.loads(committed)
+    diff = ecarts(comparable(spec), comparable(app.openapi()))
+    if diff:
+        failures.append(f"C1: le code s'écarte du contrat openapi/todos.openapi.json ({len(diff)} écart(s)) : "
+                        + " ; ".join(diff[:5])
+                        + ". Corriger le code ; un changement de contrat se décide et s'écrit à la main dans le fichier.")
+    # Le contrat décrit les deux schémas de sécurité, et toute opération sur les todos les exige.
     schemes = spec.get("components", {}).get("securitySchemes", {})
     if schemes.get("bearerAuth", {}).get("scheme") != "bearer" or schemes.get("sessionCookie", {}).get("in") != "cookie":
         failures.append("C1: schémas de sécurité bearerAuth / sessionCookie absents du contrat")

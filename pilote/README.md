@@ -45,7 +45,7 @@ Décision : [`ADR-cycle-de-vie.md`](ADR-cycle-de-vie.md).
   demande « statut / prochaine étape », et **tranche les arbitrages** qu'on lui présente.
 - **Dev sur Claude Code** → les commandes [`adapters/claude/commands/`](adapters/claude/commands/)
   (`/foyer-demarrer`, `/foyer-status`, `/foyer-next`, `/foyer-bascule`) et les sous-agents
-  [`adapters/claude/agents/`](adapters/claude/agents/) (**un par rôle**, dix, plus `foyer-persona` pour les personas sans rôle) exécutent les étapes.
+  [`adapters/claude/agents/`](adapters/claude/agents/) (**un par rôle**, onze, plus `foyer-persona` pour les personas sans rôle) exécutent les étapes.
   Ils opèrent sur **le même registre d'état** que le PO. Depuis la racine du dépôt Foyer,
   **`/foyer`** lance le bootstrap sans rien installer ; `/foyer-status`, `/foyer-next`,
   `/foyer-bascule` et les onze sous-agents (`.claude/agents/`) y sont aussi disponibles.
@@ -95,6 +95,10 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `personas/mainteneur-securite.md` | `exploitation`, phase E1bis (correctif du kit compris : signal `correctif-kit`) | aucun rôle : `foyer-persona` |
 | `personas/dpo.md` | `export`, X0 à X3 ; `decommissionnement`, D0 à D5 | aucun rôle : `foyer-persona` |
 | `personas/juriste-contrats.md` | `export`, X0 (réversibilité) ; `decommissionnement`, D0 et D2 | aucun rôle : `foyer-persona` |
+| `personas/testing-engineer.md` | `nouveau` et `release`, phase C ; `rétrofit`, phase 2 : gardien de `@negative` et `@edge`, fin du rouge puis bleu | `roles/gardien-de-tags.md` |
+| `personas/architecte-securite.md` | phase A (3), lu par l'Architecte pour le modèle de menaces ; phase C et `rétrofit` phase 2 : gardien de `@security` à la fin du rouge | `roles/conception-bmad.md`, puis `roles/gardien-de-tags.md` |
+| `personas/appsec.md` | phase C et `rétrofit` phase 2 : gardien de `@security` au bleu, à partir de la matrice `trace-sec` | `roles/gardien-de-tags.md` |
+| `personas/pentester.md`, `personas/testeur-exploratoire.md` | **hors parcours** : le skill `cycle-dev` les place avant une release, aucune phase ne les appelle encore ; leurs trouvailles rejoignent le même backlog | — |
 | `personas/chercheur-ux.md` | `nouveau` et `release`, phases M (maquette cliquable) et U (retouche UX), facultatives | `roles/frontend-ilots.md` |
 | `personas/support-engineer.md` | `exploitation`, phase E2 | aucun rôle : le parcours cite la persona directement (`foyer-persona`) |
 | `personas/csi-engineer.md` | `exploitation`, phase E3 | aucun rôle : idem |
@@ -124,7 +128,7 @@ désignent des rôles (`diagnostic`, `harnais`, `extracteur-couche`, `frontend-i
 | `skills/conformite.md` | `exploitation`, E3 (autoévaluation en gate review) ; phase L (conformité de l'hébergeur) | `deployeur-heberge` |
 | `skills/contrat-api.md` | `rétrofit`, étape 2.4 ; `release`, phase A (3) | `extracteur-couche`, `frontend-ilots` |
 | `skills/convergence-iac.md` | `exploitation`, E1 (serveur que l'on administre) | aucun rôle |
-| `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C ; `release`, phase K (une proposition adoptée) | `extracteur-couche` |
+| `skills/cycle-dev.md` | `rétrofit`, phase 2 ; `nouveau` et `release`, phase C ; `release`, phase K (une proposition adoptée) | `extracteur-couche`, `gardien-de-tags` |
 | `skills/retouche-ux.md` | `nouveau` et `release`, phases M et U | `frontend-ilots` |
 | `skills/deploiement-heberge-infogere.md` | `nouveau` et `release`, phase L ; `exploitation`, E1 infogéré | `deployeur-heberge` |
 | `skills/deploiement-progressif.md` | `exploitation`, E1ter ; phase L sur Kubernetes | `deployeur-heberge` (infogéré), sinon aucun rôle |

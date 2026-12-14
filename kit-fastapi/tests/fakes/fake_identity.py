@@ -29,6 +29,7 @@ class FakePasswordHasher:
 
     def __init__(self) -> None:
         self.dummy_calls = 0
+        self.dummy_passwords: list[str] = []
 
     def hash(self, password: str) -> str:
         return "fake$" + password[::-1].encode("utf-8").hex()
@@ -38,6 +39,7 @@ class FakePasswordHasher:
 
     def dummy_verify(self, password: str) -> None:
         self.dummy_calls += 1
+        self.dummy_passwords.append(password)
 
 
 class FakeTokenGenerator:

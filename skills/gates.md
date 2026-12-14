@@ -13,7 +13,7 @@ Toutes les vérifications ne se valent pas, et les traiter pareil abîme les deu
 | | **Plancher mécanique** | **Exigence de jalon** |
 |---|---|---|
 | Qui tranche | la CI, sans exception | l'humain, en gate review |
-| Critère d'entrée | objectivable **∧** irréversible | tout le reste |
+| Critère d'entrée | objectivable **∧** (irréversible **∨** revue humaine faible, voir plus bas) | tout le reste |
 | Ce que ça produit | un build rouge | un rapport à trier |
 | Reboucle par | correction puis relance | le jugement |
 
@@ -24,7 +24,7 @@ Ce n'est pas une nouveauté de ce skill : c'est la distinction guidance/enforcem
 1. **Objectivable** — la machine tranche sans jugement. Le fichier existe ou non ; le secret matche un motif ou non.
 2. **Irréversible** — ne pas vérifier maintenant rend l'information **perdue** plus tard, pas seulement plus coûteuse à corriger.
 
-Les deux, pas l'un des deux. C'est exigeant à dessein : le plancher tire sa force d'être court.
+Les deux, pas l'un des deux. C'est exigeant à dessein : le plancher tire sa force d'être court. Une seule exception, quand personne ne tranche en gate review : voir « Second motif d'entrée » plus bas.
 
 | Gate | Ce qui est vérifié | Pourquoi c'est irréversible |
 |---|---|---|
@@ -37,6 +37,17 @@ Les deux, pas l'un des deux. C'est exigeant à dessein : le plancher tire sa for
 S'y ajoute, pour l'archétype **stateful**, le **fichier de retour de migration** (`*.down.sql`) : seul gate qui protège un état de base plutôt qu'un artefact logiciel, mais qui satisfait exactement le même double critère — le fichier existe ou non, et une migration sans retour jouée en production ne se défait pas.
 
 **La provenance IA n'est pas au plancher**, malgré une irréversibilité réelle (une inférence passée ne se journalise pas rétroactivement). Elle échoue sur l'objectivabilité : vérifier une dérogation art. 6§3 est un jugement sur la finalité, pas un fait détectable dans un diff. Un gate qui prétendrait la contrôler ne vérifierait qu'un substitut — présence d'un fichier, d'un label — et passerait au vert pendant que l'exigence resterait non tenue. Une assurance fausse est pire qu'une absence de gate.
+
+### Second motif d'entrée : la revue humaine est faible
+
+Décision du PO, 2026-12-02. L'exigence de jalon suppose un humain qui lit le rapport en gate review et tranche. Quand le code est généré et relu par quelqu'un qui n'est pas spécialiste, ou pas relu du tout (« vibe coding »), ce jugement n'a pas lieu : le rapport s'accumule et ne protège rien. Dans ce cas, un contrôle **objectivable** monte au plancher même s'il n'est pas irréversible. Il doit alors remplir deux conditions que le jalon n'exigeait pas :
+
+1. **Verdict binaire et déterministe** : même code, même verdict. Graine fixe, version épinglée, cible jetable.
+2. **Tri versionné** : ce qui a été accepté vit dans un fichier du dépôt (règle, endroit, raison). Le gate rougit sur tout constat **absent** de ce fichier, ou sur un score qui passe **sous** son seuil. Accepter un constat devient un changement de fichier, visible dans le diff et relu comme tel.
+
+Un contrôle qui ne sait pas produire son rapport rougit lui aussi : au plancher, « je n'ai pas pu regarder » n'est pas un vert.
+
+Contrôles montés au plancher à ce titre (dans `kit-fastapi` d'abord, `../tools/gates/ADR-outillage.md`) : analyse statique sur règles locales, fuzz du contrat (aucune erreur 5xx), DAST passif et actif contre la cible jetable (aucune règle hors tri, aucune erreur 5xx), mutation (score au seuil), exigence de sécurité sans test (`trace-sec`), accès aux données d'autrui sur toutes les routes du contrat.
 
 ## L'exigence de jalon — ce qui remonte au jugement
 

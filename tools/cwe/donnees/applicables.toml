@@ -1,0 +1,222 @@
+# Faiblesses CWE applicables par kit Foyer (fastapi, actix, php) — tools/cwe/README.md.
+# Point de départ : le Top 25 2025 de MITRE (vue CWE-1435), chacune décidée ici, applicable ou
+# exclue avec sa raison ; puis les faiblesses que les campagnes de mutants ont réellement trouvées
+# (2026-12-04 et 2026-12-05). La vue CWE-1000 (984 faiblesses) n'est pas reprise en bloc : une
+# couverture rapportée à tout le catalogue plafonnerait vers 2 % et ne dirait rien.
+# Relu par les gardiens (AppSec) ; une faiblesse s'ajoute ici avant d'avoir un mutant.
+
+top25 = "CWE-1435"
+
+[[applicable]]
+cwe = "CWE-79"
+raison = "Pages et îlots affichent des valeurs saisies (règle X1 des kits)."
+[[applicable]]
+cwe = "CWE-89"
+raison = "Requêtes SQL écrites à la main (sqlx, psycopg, PDO)."
+[[applicable]]
+cwe = "CWE-352"
+raison = "Session par cookie : double vérification anti-falsification."
+[[applicable]]
+cwe = "CWE-862"
+raison = "Chaque cas d'usage vérifie qui agit."
+[[applicable]]
+cwe = "CWE-22"
+raison = "Fichiers servis et exports (PDF, ZIP, statiques)."
+[[applicable]]
+cwe = "CWE-78"
+raison = "Tout appel à un programme externe (rendu de documents, outils)."
+[[applicable]]
+cwe = "CWE-94"
+raison = "Gabarits de documents : une valeur reçue ne doit jamais en être la source."
+[[applicable]]
+cwe = "CWE-434"
+raison = "Téléversement (logo, pièces jointes) quand le produit en propose."
+[[applicable]]
+cwe = "CWE-502"
+raison = "Désérialisation : formats typés seulement (pickle, unserialize proscrits)."
+[[applicable]]
+cwe = "CWE-863"
+raison = "Autorisation au niveau de l'objet : appartenance au compte."
+[[applicable]]
+cwe = "CWE-20"
+raison = "Validation des entrées : bornes, types, caractères."
+[[applicable]]
+cwe = "CWE-284"
+raison = "Contrôle d'accès en deux barrières : code et politique par ligne."
+[[applicable]]
+cwe = "CWE-200"
+raison = "Réponses et erreurs ne livrent rien de plus que nécessaire."
+[[applicable]]
+cwe = "CWE-306"
+raison = "Toute route qui modifie demande une session."
+[[applicable]]
+cwe = "CWE-918"
+raison = "Agents, webhooks, récupération d'URL fournie par un utilisateur."
+[[applicable]]
+cwe = "CWE-77"
+raison = "Même famille que CWE-78."
+[[applicable]]
+cwe = "CWE-639"
+raison = "Identifiant d'un objet d'un autre compte (le cloisonnement)."
+[[applicable]]
+cwe = "CWE-770"
+raison = "Bornes de corps, de listes et de pages."
+
+# Hors Top 25, trouvées ou prouvées par les campagnes de mutants
+# CWE-613 (session échue) est dépréciée depuis CWE 4.21 (relevé par `sync` le 2026-12-05) :
+# MITRE renvoie à CWE-1462 et ses descendantes ; remplacée ici par 1464 et 1463.
+[[applicable]]
+cwe = "CWE-1464"
+raison = "Session non terminée quand elle doit l'être : survivant de la campagne du 2026-12-05."
+[[applicable]]
+cwe = "CWE-1463"
+raison = "Durée de session bornée."
+[[applicable]]
+cwe = "CWE-307"
+raison = "Verrou après échecs de connexion."
+[[applicable]]
+cwe = "CWE-521"
+raison = "Longueur minimale du mot de passe."
+[[applicable]]
+cwe = "CWE-916"
+raison = "Empreinte de mot de passe lente (Argon2id)."
+[[applicable]]
+cwe = "CWE-312"
+raison = "Jetons et secrets gardés par leur empreinte, jamais en clair."
+[[applicable]]
+cwe = "CWE-1236"
+raison = "Export tableur : cellules commençant par = + - @."
+[[applicable]]
+cwe = "CWE-155"
+raison = "Recherche : jokers % et _ échappés."
+[[applicable]]
+cwe = "CWE-158"
+raison = "Octet nul dans un texte : 500 au lieu d'un refus nommé (campagne du 2026-12-05)."
+[[applicable]]
+cwe = "CWE-1007"
+raison = "Caractères sans rendu dans un nom (campagne du 2026-12-05)."
+[[applicable]]
+cwe = "CWE-209"
+raison = "Refus qui recopiait la requête (campagne du 2026-12-05)."
+[[applicable]]
+cwe = "CWE-525"
+raison = "Pages sensibles et liens publics en no-store."
+[[applicable]]
+cwe = "CWE-601"
+raison = "Adresse de retour après connexion."
+[[applicable]]
+cwe = "CWE-614"
+raison = "Cookie de session Secure."
+[[applicable]]
+cwe = "CWE-1004"
+raison = "Cookie de session HttpOnly."
+[[applicable]]
+cwe = "CWE-1275"
+raison = "Cookie de session SameSite."
+[[applicable]]
+cwe = "CWE-1021"
+raison = "Encadrement par un autre site (frame-ancestors)."
+[[applicable]]
+cwe = "CWE-117"
+raison = "Journaux : fins de ligne neutralisées."
+[[applicable]]
+cwe = "CWE-384"
+raison = "Session renouvelée à la connexion."
+[[applicable]]
+cwe = "CWE-640"
+raison = "Lien de réinitialisation à usage unique et borné dans le temps."
+
+# Relevées par l'architecte sécurité sur Carnet (kit-actix), modèle STRIDE du 2026-12-05 (marque †),
+# ajoutées par l'AppSec le 2026-12-06. Limitées au kit actix tant qu'un projet d'un autre kit ne les a
+# pas relues : les ajouter aux autres kits changerait leur couverture sans décision.
+[[applicable]]
+cwe = "CWE-532"
+kits = ["actix"]
+raison = "Journal du serveur : une erreur d'infrastructure n'y écrit aucune valeur reçue (violation d'unicité portant une adresse)."
+[[applicable]]
+cwe = "CWE-248"
+kits = ["actix"]
+raison = "Erreur de la base non rattrapée (22021, octet nul) : 500 au lieu d'un refus nommé."
+[[applicable]]
+cwe = "CWE-1188"
+kits = ["actix"]
+raison = "État par défaut ouvert : connexion du pool qui voit tous les tenants hors transaction de tenant."
+[[applicable]]
+cwe = "CWE-565"
+kits = ["actix"]
+raison = "Cookie anti-falsification lu sans lien à la session ni préfixe __Host- (cookie posé par un sous-domaine voisin)."
+[[applicable]]
+cwe = "CWE-308"
+kits = ["actix"]
+raison = "Second facteur exigé : session partielle, jeton porteur général sans second facteur."
+[[applicable]]
+cwe = "CWE-328"
+kits = ["actix"]
+raison = "Empreinte faible d'un secret à faible entropie (codes de récupération, SHA-256 sans sel)."
+[[applicable]]
+cwe = "CWE-645"
+kits = ["actix"]
+raison = "Verrou de compte déclenchable par un tiers (déni ciblé) : durée croissante, levée par le lien."
+[[applicable]]
+cwe = "CWE-799"
+kits = ["actix"]
+raison = "Fréquence d'interaction non bornée sur les routes publiques et d'identité."
+[[applicable]]
+cwe = "CWE-598"
+kits = ["actix"]
+raison = "Jeton de lien transmis en paramètre de requête (historique, Referer, journaux du proxy)."
+[[applicable]]
+cwe = "CWE-345"
+kits = ["actix"]
+raison = "Notification de paiement lue avant vérification de son authenticité (signature, simulateur)."
+[[applicable]]
+cwe = "CWE-489"
+kits = ["actix"]
+raison = "Code de recette (simulateur de paiement) présent dans le binaire de service."
+[[applicable]]
+cwe = "CWE-1427"
+kits = ["actix"]
+raison = "Agents : consigne glissée dans une transcription ou un document (injection de prompt), écriture sans confirmation."
+[[applicable]]
+cwe = "CWE-778"
+kits = ["actix"]
+raison = "Échecs de connexion, de second facteur et verrouillages journalisés."
+[[applicable]]
+cwe = "CWE-693"
+kits = ["actix"]
+raison = "Mécanisme de protection absent côté application (en-têtes HSTS, frame-ancestors, no-store)."
+
+# Top 25 2025 exclues, avec leur raison
+[[applicable]]
+cwe = "CWE-204"
+kits = ["actix"]
+raison = "Réponses distinctes : mot de passe oublié, activation ou connexion qui révèlent qu'un compte existe (scénario d'abus AB-10 de Carnet)."
+[[applicable]]
+cwe = "CWE-208"
+kits = ["actix"]
+raison = "Écart de temps : le temps de réponse de mot de passe oublié distingue un compte existant d'un compte absent (Carnet, 2026-12-06)."
+[[applicable]]
+cwe = "CWE-362"
+kits = ["actix"]
+raison = "Course : lien à usage unique consommé deux fois, compteur d'échecs réécrit sans verrou de ligne (Carnet, compte.rs, 2026-12-06)."
+[[exclue]]
+cwe = "CWE-787"
+raison = "Écriture hors limites : langages à mémoire sûre (Python, PHP, Rust sans unsafe). Reste à la charge de l'analyse des dépendances (gate plancher)."
+[[exclue]]
+cwe = "CWE-416"
+raison = "Utilisation après libération : même raison que CWE-787."
+[[exclue]]
+cwe = "CWE-125"
+raison = "Lecture hors limites : même raison que CWE-787."
+[[exclue]]
+cwe = "CWE-120"
+raison = "Copie de tampon sans contrôle : même raison que CWE-787."
+[[exclue]]
+cwe = "CWE-121"
+raison = "Débordement de pile : même raison que CWE-787."
+[[exclue]]
+cwe = "CWE-122"
+raison = "Débordement de tas : même raison que CWE-787."
+[[exclue]]
+cwe = "CWE-476"
+raison = "Pointeur nul : absent du langage (Option en Rust, exception en Python et PHP). Une exception non rattrapée relève de CWE-209 et des tests de refus."

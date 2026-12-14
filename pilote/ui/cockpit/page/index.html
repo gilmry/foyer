@@ -19,6 +19,7 @@
       border-bottom: 1px solid var(--trait); }
     header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
     header p { margin: 0; color: var(--doux); font-size: .85rem; }
+    header .console { margin-left: auto; font-size: .85rem; font-weight: 600; white-space: nowrap; }
     aside { border-right: 1px solid var(--trait); overflow: auto; display: flex; flex-direction: column; min-height: 0; }
     h2 { font-size: .75rem; font-weight: 600; margin: 0; padding: .5rem .75rem .3rem; text-transform: uppercase;
       letter-spacing: .05em; color: var(--doux); }
@@ -70,8 +71,9 @@
   <header>
     <h1>Cockpit Foyer</h1>
     <p>Un signal fait naître un pilote, sous le persona et le skill que désigne <code>pilote/signaux.md</code>.</p>
+    <a class="console" href="/console/" target="_blank" rel="noopener">Ma console</a>
   </header>
-  <p class="bandeau">v0 sur ce poste : un seul membre, page liée à 127.0.0.1. Aucune instance ne passe un point irréversible.</p>
+  <p class="bandeau">v0 sur ce poste : un seul membre, page liée à 127.0.0.1, ou à ton réseau Tailscale. Aucune instance ne passe un point irréversible.</p>
   <aside>
     <h2>Portefeuille</h2>
     <button type="button" id="vue-portefeuille">Tous les produits</button>
