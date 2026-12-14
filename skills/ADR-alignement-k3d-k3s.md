@@ -42,9 +42,9 @@ Rien, pourtant, ne disait que ce choix valait **règle** : que le poste fait tou
 
 ---
 
-## Amendement proposé le 2026-12-14 : le Kubernetes managé en production
+## Amendement du 2026-12-14 : le Kubernetes managé en production
 
-- **Statut** : proposé, à accepter par le PO. Pendant de Sluis ADR-049 (gilmry/sluis#117) et de
+- **Statut** : **accepté par le PO le 2026-12-14** (« tout est accepté »). Pendant de Sluis ADR-049 (gilmry/sluis#117) et de
   Kongruenz ADR-021 (gilmry/Kongruenz#1).
 - **Décision du PO du 2026-12-14** : la production d'un SaaS passe d'un K3s natif à un **Kubernetes
   managé d'OVHcloud** ; il ne reste que Helm et Kustomize. Le RGPD passe avant l'éclatement des
