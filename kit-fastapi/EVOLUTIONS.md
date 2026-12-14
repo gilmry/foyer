@@ -27,104 +27,6 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
     `dump_openapi.py` et `gen-api.mjs`, jouer `verify` : C1 doit rester vert. Un projet dont le
     contrat n'a jamais été écrit en conception le relit contre le PRD avant de le figer.
     Régénérer `api.ts` (`npm run gen:api`) : il peut gagner des opérations jusqu'ici omises.
-
-## Sur `dev`, pas encore sur `main`
-
-- ➕ **Catalogue de mutants : clés facultatives `cwe` et `capec`** (2026-12-05). Un mutant peut citer
-  les faiblesses CWE et les schémas CAPEC qu'il couvre ; le gate `mutants` les ignore.
-  `python3 -I tools/cwe/veille.py statut <projet> --kit fastapi`, lancé depuis le dépôt Foyer, en tire la couverture
-  par exigence et les faiblesses applicables orphelines. Décision : `skills/ADR-veille-cwe.md`.
-  - **Zone** : code du projet (le catalogue) ; aucun fichier du socle ne change.
-  - **À faire** : rien d'obligatoire. Pour suivre la couverture, l'AppSec ajoute `cwe = [...]` aux
-    mutants `SEC-xxx` existants.
-- ➕ **Gate `mutants` : mutants déclarés, tirés des exigences** (2026-12-04). Un catalogue
-  `tests/mutants/catalogue.toml`, écrit par les gardiens : chaque mutant casse une règle nommée
-  (`SEC-xxx`, `R-…`), 5 au plus par exigence, et désigne ses fichiers de test. `bash harness/run-mutants.sh`
-  l'applique sur une copie et rejoue ces tests ; rouge si un mutant survit sans être déclaré, si un
-  survivant déclaré (`attendu = "survivant"`, avec sa story) est tué, si un mutant est orphelin ou une
-  sélection invalide. Le gate est testé par `bash harness/mutants-autotest.sh` (sept cas). Les deux sont
-  ajoutés à `ci.sh`. Décision : `skills/ADR-mutants-declares.md`.
-  - **Zone** : socle pour `harness/mutants.py` et `harness/mutants-autotest.sh` ; code du projet pour
-    `harness/run-mutants.sh` (l'image), le catalogue, `ci.sh` et la ligne de `AGENTS.md`.
-  - **À faire** : reprendre les deux fichiers du socle et `run-mutants.sh` ; créer un catalogue vide ;
-    ajouter les deux lignes à `ci.sh` et la ligne de la table des gates ; puis les gardiens peuplent le
-    catalogue à partir des exigences SEC. Sélectionner des **fichiers** de test, pas des dossiers :
-    sur un projet de 60 stories, la suite unitaire entière coûte deux minutes par mutant.
-
-Les correctifs #41 et #57 partent vers `main` par la PR #72.
-
-- ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
-  bloquant ; ruff (image officielle épinglée, SARIF) ; rapport dans `harness/rapports/lint/`, à trier en gate review
-  (79 constat(s) au premier passage, le 2026-11-30).
-  - **Zone** : code du projet.
-  - **À faire** : facultatif ; reprendre le script, puis trier le rapport au seuil CyFun visé.
-- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
-  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
-  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
-  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
-  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
-  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
-  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
-    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
-- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
-  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
-  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
-  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
-    les gates `contrat` et `visuel`.
-
-- ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
-  des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
-  empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe
-  les fins de ligne en LF.
-  - **Zone** : socle (`harness/socle.sh`, `socle.txt`, `socle.sha256`) et code du projet (la règle
-    dans `verify`, `.gitattributes`).
-  - **À faire** : reprendre ces fichiers et la règle ; puis, pour chaque fichier du socle que le
-    projet a modifié, choisir : le rendre au kit, ou le sortir du socle par ADR du projet.
-
-- 🔒 **Atelier : identifiants du terminal absents des journaux.** ttyd écrivait, au niveau
-  « notice », l'identifiant et le mot de passe du terminal (en base64) dans son journal, que la vue
-  « journaux » de l'atelier montre.
-  - **Zone** : code du projet (`atelier/images/agent.Dockerfile`, `harness/e2e-atelier.sh`).
-  - **À faire** : si l'atelier a été copié, ajouter `-d 3` à la commande `ttyd` de l'image de
-    l'agent, reconstruire l'image, et changer le mot de passe du terminal s'il a pu être vu.
-- 🔒 **Atelier : réseau sortant de l'agent borné** (#74). L'agent n'est plus que sur des réseaux
-  internes ; sa seule sortie est le service `sortant` (tinyproxy, Alpine épinglée), qui n'admet que
-  les domaines de `atelier/sortant/liste-blanche.txt`, en HTTPS sur 443. Le gate `atelier` le prouve
-  depuis le conteneur de l'agent : domaine permis, domaine hors liste refusé (403), imitation par
-  suffixe refusée, aucune route sans le mandataire.
-  - **Zone** : code du projet (`atelier/sortant/`, `atelier/compose.yml`, `harness/e2e-atelier.sh`).
-  - **Pourquoi** : le jeton du modèle est dans la mémoire de l'agent ; une injection de prompt
-    pouvait l'envoyer n'importe où.
-  - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
-    domaine d'un autre fournisseur de modèle si l'agent en utilise un.
-  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
-    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
-
-- 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
-  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale
-    (`harness/repeter-deploiement.sh`) gagne aussi son scénario : code du projet.
-  - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
-    l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
-  - **À faire** : remplacer les fichiers du socle. Aucune migration.
-- **Agents et MCP** (#65) : **en pause**, sa forme va changer. Ne pas reporter.
-- ➕ **Atelier de retouche UX** (#75), même contrat que celui de kit-actix.
-  - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,
-    `harness/hooks/`, `harness/e2e-atelier.sh`, `.claude/`, `CLAUDE.md`, `frontend-todos/index.html`
-    et `vite.atelier.config.mjs`, `docs/demandes-domaine/MODELE.md`.
-  - **Pourquoi** : retoucher l'îlot avec un agent, l'application rechargée à chaud, sans que
-    l'architecture ni le domaine ne bougent : voyant, fin de tour et commit refusés en rouge ou hors
-    du périmètre.
-  - **À faire** : facultatif ; copier ces fichiers, puis `bash harness/e2e-atelier.sh`.
-- ➕ **Gate `architecture`** (#75) : sens des dépendances entre couches et un test par cas d'usage,
-  en Python standard (`harness/architecture.py`, `harness/run-architecture.sh`), ajouté à `ci.sh`.
-  - **Zone** : code du projet.
-  - **À faire** : avant de l'ajouter à sa CI, le jouer, et lister ses propres écarts hérités dans
-    `harness/architecture-ecarts.txt` avec leur motif ; sinon la CI passe au rouge. import-linter,
-    nommé par l'issue, n'est retenu par aucune décision d'outillage de la méthode : le gate s'en
-    passe, sans dépendance nouvelle.
-
-## 2026-12-02
-
 - ⚠️ **SAST, fuzz, DAST actif et mutation au plancher** (décision du PO ; `skills/gates.md`, second
   motif d'entrée : revue humaine faible). Les quatre scripts rendent un code de sortie non nul sur :
   un constat absent de `harness/sast/acceptes.txt` ; une erreur 500 du fuzz ou un adaptateur sans
@@ -235,6 +137,101 @@ Les correctifs #41 et #57 partent vers `main` par la PR #72.
     Sans `docs/conception/`, le gate se dit « non joué ».
 - ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
   l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
+
+## Sur `dev`, pas encore sur `main`
+
+- ➕ **Catalogue de mutants : clés facultatives `cwe` et `capec`** (2026-12-05). Un mutant peut citer
+  les faiblesses CWE et les schémas CAPEC qu'il couvre ; le gate `mutants` les ignore.
+  `python3 -I tools/cwe/veille.py statut <projet> --kit fastapi`, lancé depuis le dépôt Foyer, en tire la couverture
+  par exigence et les faiblesses applicables orphelines. Décision : `skills/ADR-veille-cwe.md`.
+  - **Zone** : code du projet (le catalogue) ; aucun fichier du socle ne change.
+  - **À faire** : rien d'obligatoire. Pour suivre la couverture, l'AppSec ajoute `cwe = [...]` aux
+    mutants `SEC-xxx` existants.
+- ➕ **Gate `mutants` : mutants déclarés, tirés des exigences** (2026-12-04). Un catalogue
+  `tests/mutants/catalogue.toml`, écrit par les gardiens : chaque mutant casse une règle nommée
+  (`SEC-xxx`, `R-…`), 5 au plus par exigence, et désigne ses fichiers de test. `bash harness/run-mutants.sh`
+  l'applique sur une copie et rejoue ces tests ; rouge si un mutant survit sans être déclaré, si un
+  survivant déclaré (`attendu = "survivant"`, avec sa story) est tué, si un mutant est orphelin ou une
+  sélection invalide. Le gate est testé par `bash harness/mutants-autotest.sh` (sept cas). Les deux sont
+  ajoutés à `ci.sh`. Décision : `skills/ADR-mutants-declares.md`.
+  - **Zone** : socle pour `harness/mutants.py` et `harness/mutants-autotest.sh` ; code du projet pour
+    `harness/run-mutants.sh` (l'image), le catalogue, `ci.sh` et la ligne de `AGENTS.md`.
+  - **À faire** : reprendre les deux fichiers du socle et `run-mutants.sh` ; créer un catalogue vide ;
+    ajouter les deux lignes à `ci.sh` et la ligne de la table des gates ; puis les gardiens peuplent le
+    catalogue à partir des exigences SEC. Sélectionner des **fichiers** de test, pas des dossiers :
+    sur un projet de 60 stories, la suite unitaire entière coûte deux minutes par mutant.
+
+## 2026-11-30 (dans `main` par #72 et #84)
+
+- ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
+  bloquant ; ruff (image officielle épinglée, SARIF) ; rapport dans `harness/rapports/lint/`, à trier en gate review
+  (79 constat(s) au premier passage, le 2026-11-30).
+  - **Zone** : code du projet.
+  - **À faire** : facultatif ; reprendre le script, puis trier le rapport au seuil CyFun visé.
+- ➕ **Gate `plancher`** (#56) : `bash harness/run-plancher.sh`, ajouté à `ci.sh`. Secrets par
+  Gitleaks (bloquant ; `harness/gitleaks.toml` n'exclut que les dossiers jamais versionnés), SBOM
+  CycloneDX du back et du front par Trivy, depuis les verrous (bloquant s'il est vide), rattachés
+  au commit ; analyse des dépendances (SCA) en rapport de jalon, jamais bloquante. Rapports dans
+  `harness/rapports/plancher/`, ignorés par git, à archiver par la CI avec chaque version.
+  - **Zone** : code du projet (la liste des verrous, en tête du script, est celle du projet).
+  - **À faire** : reprendre le script, `harness/gitleaks.toml` et la ligne de `.gitignore` ;
+    adapter `VERROUS_BACK` et `VERROUS_FRONT` ; jouer le gate, puis trier son rapport SCA.
+- 🔒 **Îlot : vite 6.4.6, devalue 5.9.4, source-map-js 1.3.0** (2026-11-30). Le gate `plancher` y a
+  relevé 6 failles hautes, 5 moyennes et 2 basses, corrigées dans la même branche.
+  - **Zone** : code du projet (`frontend-todos/package-lock.json`).
+  - **À faire** : `npm update vite devalue source-map-js --package-lock-only` dans l'îlot, puis
+    les gates `contrat` et `visuel`.
+
+- ➕ **Règle K1 du gate `verify` : le socle est vérifié** (#70). `socle.sha256` garde l'empreinte
+  des fichiers de `socle.txt` ; `verify` signale un fichier du socle modifié, ou listé sans
+  empreinte. `harness/socle.sh` vérifie, ou régénère (dans le kit seulement). `.gitattributes` fixe
+  les fins de ligne en LF.
+  - **Zone** : socle (`harness/socle.sh`, `socle.txt`, `socle.sha256`) et code du projet (la règle
+    dans `verify`, `.gitattributes`).
+  - **À faire** : reprendre ces fichiers et la règle ; puis, pour chaque fichier du socle que le
+    projet a modifié, choisir : le rendre au kit, ou le sortir du socle par ADR du projet.
+
+- 🔒 **Atelier : identifiants du terminal absents des journaux.** ttyd écrivait, au niveau
+  « notice », l'identifiant et le mot de passe du terminal (en base64) dans son journal, que la vue
+  « journaux » de l'atelier montre.
+  - **Zone** : code du projet (`atelier/images/agent.Dockerfile`, `harness/e2e-atelier.sh`).
+  - **À faire** : si l'atelier a été copié, ajouter `-d 3` à la commande `ttyd` de l'image de
+    l'agent, reconstruire l'image, et changer le mot de passe du terminal s'il a pu être vu.
+- 🔒 **Atelier : réseau sortant de l'agent borné** (#74). L'agent n'est plus que sur des réseaux
+  internes ; sa seule sortie est le service `sortant` (tinyproxy, Alpine épinglée), qui n'admet que
+  les domaines de `atelier/sortant/liste-blanche.txt`, en HTTPS sur 443. Le gate `atelier` le prouve
+  depuis le conteneur de l'agent : domaine permis, domaine hors liste refusé (403), imitation par
+  suffixe refusée, aucune route sans le mandataire.
+  - **Zone** : code du projet (`atelier/sortant/`, `atelier/compose.yml`, `harness/e2e-atelier.sh`).
+  - **Pourquoi** : le jeton du modèle est dans la mémoire de l'agent ; une injection de prompt
+    pouvait l'envoyer n'importe où.
+  - **À faire** : si l'atelier a été copié, reprendre ces fichiers ; ajouter à la liste blanche le
+    domaine d'un autre fournisseur de modèle si l'agent en utilise un.
+  - **Limites** : le filtre porte sur le nom d'hôte, pas sur l'usage (un `npm publish`, un envoi
+    vers un autre compte du fournisseur restent possibles) ; OpenCode n'est pas prouvé à travers.
+
+- 🔒 **`deployer.sh` refuse un `ALWAYSDATA_SITE` qui ne désigne aucun site** (#41).
+  - **Zone** : socle (`hebergeur.py`, `hebergeur.sh`, `faux-hebergeur.py`). La répétition locale
+    (`harness/repeter-deploiement.sh`) gagne aussi son scénario : code du projet.
+  - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
+    l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
+  - **À faire** : remplacer les fichiers du socle. Aucune migration.
+- **Agents et MCP** (#65) : **en pause**, sa forme va changer. Ne pas reporter.
+- ➕ **Atelier de retouche UX** (#75), même contrat que celui de kit-actix.
+  - **Zone** : code du projet : `atelier/`, `harness/structure.sh`, `harness/perimetre.sh`,
+    `harness/hooks/`, `harness/e2e-atelier.sh`, `.claude/`, `CLAUDE.md`, `frontend-todos/index.html`
+    et `vite.atelier.config.mjs`, `docs/demandes-domaine/MODELE.md`.
+  - **Pourquoi** : retoucher l'îlot avec un agent, l'application rechargée à chaud, sans que
+    l'architecture ni le domaine ne bougent : voyant, fin de tour et commit refusés en rouge ou hors
+    du périmètre.
+  - **À faire** : facultatif ; copier ces fichiers, puis `bash harness/e2e-atelier.sh`.
+- ➕ **Gate `architecture`** (#75) : sens des dépendances entre couches et un test par cas d'usage,
+  en Python standard (`harness/architecture.py`, `harness/run-architecture.sh`), ajouté à `ci.sh`.
+  - **Zone** : code du projet.
+  - **À faire** : avant de l'ajouter à sa CI, le jouer, et lister ses propres écarts hérités dans
+    `harness/architecture-ecarts.txt` avec leur motif ; sinon la CI passe au rouge. import-linter,
+    nommé par l'issue, n'est retenu par aucune décision d'outillage de la méthode : le gate s'en
+    passe, sans dépendance nouvelle.
 
 ## 2026-11-18
 

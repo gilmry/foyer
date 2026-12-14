@@ -36,11 +36,33 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
     `harness/run-conformite.sh`, la ligne de `ci.sh` et la dépendance `utoipa` ; annoter chaque
     route du projet ; jouer `run-tests.sh` : chaque écart nommé se corrige dans le code, ou
     s'écrit au contrat par une décision tracée. Le contrat n'est jamais régénéré depuis le code.
+- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
+  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
+  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
+    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
+  - **À faire** : reprendre le socle.
 
-## Sur `dev`, pas encore sur `main`
+- ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
+  - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
+    `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
+  - **Pourquoi** : les fonctionnalités se retrouvaient citées dans le code, les exigences de
+    sécurité jamais. Le gate rougit si un test cite une exigence inconnue, si une exigence de la
+    story n'a aucun test, et avant promotion si une exigence n'a ni test ni dispense motivée.
+  - **À faire** : reprendre les deux fichiers et la ligne de `ci.sh` ; citer l'identifiant dans
+    chaque test `@security` existant, ou motiver dans `docs/conception/sec-hors-test.md`.
+    Sans `docs/conception/`, le gate se dit « non joué ».
+- ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
+  l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
 
-Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la PR #72.
+## 2026-11-30 (dans `main` par #72 et #84)
 
+- 🔒 **jsonwebtoken 9 → 10.4** (#80, CVE-2026-25537, confusion de type ; montée validée par le PO
+  le 2026-11-30) : `Cargo.toml` choisit le moteur cryptographique `rust_crypto` (pur Rust, sans
+  compilateur C), qui devient obligatoire en 10. `src/adapter/oidc.rs` est inchangé. La 12 existe,
+  non reprise : la faille est corrigée en 10.
+  - **Zone** : code du projet (`Cargo.toml`, `Cargo.lock`).
+  - **À faire** : si le projet vérifie des jetons d'identité, monter jsonwebtoken et la ligne
+    `features`, puis rejouer les gates `oidc` et `e2e`.
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais
   bloquant ; clippy (image `todo-kit-rust-lint:local` (`docker/lint.Dockerfile`), JSON de cargo) ; rapport dans `harness/rapports/lint/`, à trier en gate review
   (9 constat(s) au premier passage, le 2026-11-30).
@@ -167,26 +189,6 @@ Les correctifs #41 et #57, et celui de `verify.sh`, partent vers `main` par la P
   - **Pourquoi** : un numéro de site inexistant faisait échouer le redémarrage une fois la base et
     l'utilisateur créés, et laissait l'hébergeur à moitié configuré.
   - **À faire** : remplacer les fichiers du socle. Aucune migration.
-
-## 2026-12-02
-
-- ➕ **`trace-sec` reconnaît la série `SEC-Kxx`**, réservée aux exigences d'un kit.
-  - **Zone** : socle (`harness/trace_sec.py`, `socle.sha256`).
-  - **Pourquoi** : un kit qui porte son modèle de menaces ne doit pas croiser la numérotation
-    `SEC-xxx` du projet. Les identifiants à trois chiffres sont lus comme avant.
-  - **À faire** : reprendre le socle.
-
-- ➕ **Gate `trace-sec` : chaque exigence `SEC-xxx` citée par un test.**
-  - **Zone** : *socle* pour `harness/trace_sec.py` ; *code du projet* pour
-    `harness/run-trace-sec.sh` (dossiers de tests réglables) et sa ligne dans `harness/ci.sh`.
-  - **Pourquoi** : les fonctionnalités se retrouvaient citées dans le code, les exigences de
-    sécurité jamais. Le gate rougit si un test cite une exigence inconnue, si une exigence de la
-    story n'a aucun test, et avant promotion si une exigence n'a ni test ni dispense motivée.
-  - **À faire** : reprendre les deux fichiers et la ligne de `ci.sh` ; citer l'identifiant dans
-    chaque test `@security` existant, ou motiver dans `docs/conception/sec-hors-test.md`.
-    Sans `docs/conception/`, le gate se dit « non joué ».
-- ➕ **Sous-agent `foyer-gardien-de-tags`** (`.claude/agents/`). Code du projet. Le pilote
-  l'appelle à la fin du rouge puis au bleu ; rien à faire d'autre que reprendre le fichier.
 
 ## 2026-11-29
 
