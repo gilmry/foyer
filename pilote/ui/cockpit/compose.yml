@@ -77,7 +77,7 @@ services:
 
   page:
     <<: *durci
-    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    image: nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     read_only: true
     tmpfs: [/tmp]
     volumes:
@@ -107,7 +107,7 @@ services:
 
   acces:
     <<: *durci
-    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    image: tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387
     profiles: [tailscale]
     read_only: true
     tmpfs: [/tmp, /var/run/tailscale]
