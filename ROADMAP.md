@@ -217,6 +217,10 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - runbooks générés par la CI depuis les règles, gate rouge si une règle n'a pas son runbook ;
   - porté par un skill Foyer de réponse aux incidents, que les kits et le dépôt cible reprennent ;
   - entre au palier du Kubernetes managé, après la preuve de faisabilité sur l'éphémère (eBPF, CRIU, accès au kubelet).
+- **Premier retour, palier Compose (2026-12-16)** : Falco en observation et Tetragon en mode audit (action `Post` seulement, rien d'armé) tournent sur un hôte Docker de l'écosystème, chacun sous un profil AppArmor dédié plutôt que désactivé. Mesuré : pics de démarrage 592 Mo (Falco) et 273 Mo (Tetragon), 75 à 130 Mo au repos. Bruit relevé : les vérifications de santé lancent des shells en continu, et les sorties réseau légitimes (alertes, sondes) sont nombreuses ; c'est le parent du processus qui distingue le normal de l'anormal. Bilan le 2026-12-23, avant d'armer deux ou trois règles. À reprendre dans le skill de réponse aux incidents.
+- **Skills à écrire, priorités du planning 2027** :
+  - #118, skill correctif de sécurité automatique : **priorité 1** (décision du PO du 2026-12-16), H1, déclenché par la contresignature de Sluis ADR-051 ;
+  - #119, skill journalisation et preuves, port `JournalSecurite` dans les kits : priorité 3, après le journal d'audit chaîné de Sluis.
 
 ### C9 · Cycle de vie des données
 
