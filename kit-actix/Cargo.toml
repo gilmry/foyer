@@ -29,7 +29,7 @@ path = "src/bin/accounts.rs"
 actix-web = "4"
 actix-files = "0.6"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "chrono", "macros", "migrate"] }
-sea-orm = { version = "1.1", default-features = false, features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-chrono"] }
+sea-orm = { version = "2.0", default-features = false, features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-chrono"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Contrat (foyer#90) : le spec se génère depuis les annotations des routes et des DTO, et un test
