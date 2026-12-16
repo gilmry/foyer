@@ -75,6 +75,19 @@ Chaque issue ouverte porte une étiquette `capacité:` et un jalon d'horizon.
 - **Pilote** : les métriques de l'arbitre de promotion (#7), et l'UI Foyer derrière un second facteur.
 
 ---
+## C8 et C10 · Réponse automatique à l'intrusion
+
+Une faille applicative ou un reverse shell dans une image distroless : la chaîne répond **seule**, l'humain décide de l'irréversible.
+
+- **Détecter** : Falco et Tetragon, sur des gestes qui n'ont rien à faire dans un distroless.
+- **Isoler** : Tetragon coupe le réseau du conteneur et tue le processus fautif.
+- **Geler** : l'API Checkpoint du kubelet fige le conteneur, mémoire comprise, sans y entrer ; preuves hachées, signées, chiffrées, hors grappe.
+- **Signaler** : échéances NIS2, RGPD et assureur qui démarrent seules, formulaires préremplis ; un humain envoie en un clic.
+- **Prouver** : runbooks et dossier de diligence maximale générés par la CI, post-mortem par incident.
+
+D'abord la faisabilité sur le Kubernetes managé (Sluis ADR-050, Kongruenz axe S, #99).
+
+---
 ## C13 · Agents et workflows
 
 Des agents **dans les solutions générées**, exposés par des serveurs MCP. Une **bibliothèque native par kit** :
