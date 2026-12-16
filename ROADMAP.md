@@ -210,6 +210,13 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - #10, recaler la porte `exploitation` sur la première mise en production réelle ;
   - un objectif de service écrit par produit.
 - **H2** : #60, gate `rolling`, métriques et gate `e2e-tracabilite`.
+- **Réponse automatique à l'intrusion** (demande du PO du 2026-12-16 ; Sluis ADR-050 proposé, Kongruenz axe S.4 à S.11) :
+  - détection Falco et Tetragon, signatures sans ambiguïté dans une image distroless (shell, binaire écrit puis exécuté, reverse shell, sortie inattendue) ;
+  - isolation réseau par Tetragon (décision du PO) : label de quarantaine, `connect` refusés, processus fautif tué ;
+  - gel forensique par l'API Checkpoint du kubelet (décision du PO), sans entrer dans le conteneur : point de contrôle, pod détaché, instantanés, journaux, audit de l'API ; haché, signé, chiffré, hors grappe ;
+  - runbooks générés par la CI depuis les règles, gate rouge si une règle n'a pas son runbook ;
+  - porté par un skill Foyer de réponse aux incidents, que les kits et le dépôt cible reprennent ;
+  - entre au palier du Kubernetes managé, après la preuve de faisabilité sur l'éphémère (eBPF, CRIU, accès au kubelet).
 
 ### C9 · Cycle de vie des données
 
@@ -220,7 +227,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - l'effacement est prouvé dans kit-actix ;
   - l'export et le décommissionnement sont conçus (ADR-006 de kit-actix), pas codés.
 - **H1** : #61, export par personne et décommissionnement dans les kits.
-- **Restent [à compléter] par le PO** : les durées de conservation, les détenteurs de la clé d'archive, la notification aux autorités.
+- **Restent [à compléter] par le PO** : les durées de conservation, les détenteurs de la clé d'archive, la notification aux autorités (chaîne technique : C10, signalement préparé ; envoi sans humain à trancher, #99).
 
 ### C10 · Conformité
 
@@ -234,6 +241,11 @@ kit-actix).
   - côté Sluis : socle sécurité A à F (Sluis #107 à #112, PR #106) et épopée CyFun (Sluis #10, étape 7).
 - **H1** : la première autoévaluation CyFun d'un produit en service.
 - **H3** : le palier régulé, s'il est déclenché par un client qui l'exige.
+- **Diligence maximale générée** (demande du PO du 2026-12-16) :
+  - un dossier régénéré à chaque version : chaque mesure du référentiel retenu reliée à ses preuves (ADR, gates, journaux, exercices, gels) ; un gate rougit sur une mesure sans preuve ;
+  - pour chaque incident, un dossier post-mortem généré depuis l'archive de gel, lisible par une autorité de contrôle, un assureur ou un client ;
+  - signalement préparé : échéances NIS2 (24 h, 72 h, un mois), RGPD (72 h) et assureur qui démarrent seules, formulaires préremplis, relances ;
+  - décisions ouvertes (#99) : envoi sans humain, SPIFFE/SPIRE (Sluis ADR-042), liste des référentiels.
 
 ### C11 · Retoucher l'UX
 
