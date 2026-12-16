@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.3",
-        "api-platform/core": "^4.3",
+        "api-platform/core": "^5.0",
         "doctrine/dbal": "^4.2",
         "doctrine/orm": "^3.3",
         "symfony/cache": "^7.2",
