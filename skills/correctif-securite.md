@@ -33,14 +33,26 @@ Les **délais sont ceux du plan du projet** (défaut : 7 jours pour critique ou 
 
 ## Deux voies de livraison
 
-1. **Correctif ou version mineure.** Branche de correctif → montée de version → plancher des gates et suite complète → livraison par la **séquence B** du déployeur (`../pilote/roles/deployeur-heberge.md`, ou la convergence IaC sur un serveur administré) : un seul smoke public, retour arrière automatique s'il est rouge.
+1. **Correctif ou version mineure.** Branche de correctif → montée de version → plancher des gates et suite complète → livraison par la **séquence B** du déployeur (`../pilote/roles/deployeur-heberge.md`, ou la convergence IaC sur un serveur administré) : un seul smoke public, retour arrière automatique s'il est rouge, **sauf en départ automatique** où la page de maintenance remplace le retour arrière (plus bas).
 2. **Version majeure nécessaire pour combler la faille.** Même chemin, avec une vérification renforcée, car une montée majeure peut changer le comportement sans casser un test :
    - le parcours de référence rejoué **avec sa régression visuelle** (goldens, `documentation-vivante.md`) ;
    - un passage du [testeur exploratoire](../personas/testeur-exploratoire.md) sur les écrans touchés ;
    - la lecture des ruptures annoncées par la dépendance.
-   La mise en production d'un correctif majeur est un **point d'arbitrage** : tu présentes la preuve, **l'humain valide**.
+   La mise en production d'un correctif majeur est un **point d'arbitrage** : tu présentes la preuve, **l'humain valide**, ou, pour un correctif obligatoire, laisse passer le délai de veto (section suivante).
 
 Une migration de schéma reste un arrêt, même en urgence : c'est le seul point irréversible d'un redéploiement.
+
+## Départ automatique à défaut de validation (ADR-051 de Sluis)
+
+Pour un correctif **obligatoire** (critique ou haute après le tri, version corrigée publiée), l'attente de l'humain ne bloque plus : **la sécurité passe avant l'expérience client et le business**.
+
+- **Délai de veto** après la notification : **5 h** pour une critique ou une faille exploitée activement, **18 h** pour une haute. Sans veto, le silence vaut accord et le correctif part.
+- **Garde-fous, tous verts** : pyramide complète, mutants verts sur le diff (`ADR-mutants-declares.md`), diff borné aux dépendances de l'avis et au code nécessaire pour compiler, version corrigée publiée depuis 24 h (sauf exploitation active), provenance vérifiée, **aucune migration de schéma**. La régression visuelle et le passage exploratoire tournent sans bloquer : un produit défiguré est accepté.
+- **Smoke rouge après le départ** : pas de retour arrière vers la version vulnérable. Le produit passe en **page de maintenance** : « Une mise à jour de sécurité, rapportée par nos outils de sécurité, est en cours. Par mesure conservatoire, le service a été placé en mode maintenance. » La sortie de maintenance est humaine.
+- **Revue a posteriori** au plus tard le jour ouvré suivant, tracée dans le registre des changements d'urgence.
+- **Budget API dédié** pour l'adaptation, le tri ambigu et la revue : clé séparée de tout abonnement, 50 $ par mois. Budget épuisé : les montées sans adaptation partent quand même, l'adaptation retombe sur l'humain.
+
+Un projet sans mutants déclarés reste sur la voie humaine.
 
 ## Pas encore de correctif
 
