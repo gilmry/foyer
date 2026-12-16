@@ -1,0 +1,131 @@
+# Vérification des PR ouvertes par Dependabot, en plus des gates Foyer
+# (csi.yml et docs.yml, qui ne vérifient pas les kits) qu'elle ne remplace pas. Jamais pull_request_target :
+# la PR tourne sans secret et avec un jeton en lecture seule.
+name: dependabot / verification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-verif-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: dependabot / audit
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      deps: ${{ steps.meta.outputs.dependency-names }}
+      type: ${{ steps.meta.outputs.update-type }}
+      dossier: ${{ steps.meta.outputs.directory }}
+      audit: ${{ steps.audit.outputs.resultat }}
+      build: ${{ steps.build.outcome }}
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-audit
+      - id: audit
+        name: cargo audit, npm audit et composer audit
+        run: |
+          set -o pipefail
+          echec=""
+          ( cd "kit-actix" && cargo audit ) 2>&1 | tee -a audit.txt || echec="$echec cargo:kit-actix"
+          ( cd "kit-actix/frontend-todos" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-actix/frontend-todos"
+          ( cd "kit-actix/harness/visual" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-actix/harness/visual"
+          ( cd "kit-fastapi/frontend-todos" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-fastapi/frontend-todos"
+          ( cd "kit-fastapi/harness/visual" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-fastapi/harness/visual"
+          ( cd "kit-php/frontend-todos" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-php/frontend-todos"
+          ( cd "kit-php/harness/visual" && npm audit --package-lock-only --audit-level=high ) 2>&1 | tee -a audit.txt || echec="$echec npm:kit-php/harness/visual"
+          ( cd "kit-php" && composer audit --locked --no-interaction ) 2>&1 | tee -a audit.txt || echec="$echec composer:kit-php"
+          if [ -z "$echec" ]; then
+            echo "resultat=vert" >> "$GITHUB_OUTPUT"
+          else
+            echo "resultat=rouge ($echec )" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !cancelled() && startsWith(steps.meta.outputs.directory, '/kit-actix') }}
+        with:
+          workspaces: kit-actix
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+      - id: build
+        name: Compilation du kit touché
+        if: ${{ !cancelled() }}
+        env:
+          DOSSIER: ${{ steps.meta.outputs.directory }}
+        run: |
+          set -e
+          case "$DOSSIER" in
+            /kit-actix*)
+              ( cd kit-actix && cargo build --locked --all-targets ) ;;
+            /kit-fastapi*)
+              python3 -m venv /tmp/venv
+              /tmp/venv/bin/pip install -q -r kit-fastapi/requirements.txt -r kit-fastapi/requirements-dev.txt
+              /tmp/venv/bin/python -m compileall -q kit-fastapi/app ;;
+            /kit-php*)
+              ( cd kit-php && composer install --no-interaction --no-progress --no-scripts \
+                && find src -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null ) ;;
+            *)
+              echo "Aucun kit touché ($DOSSIER) : rien à compiler." ;;
+          esac
+          case "$DOSSIER" in
+            */frontend-todos)
+              ( cd "${DOSSIER#/}" && npm ci --no-audit --no-fund && npm run build ) ;;
+          esac
+      - name: Résumé
+        if: always()
+        env:
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+          TYPE: ${{ steps.meta.outputs.update-type }}
+          ECO: ${{ steps.meta.outputs.package-ecosystem }}
+          DOSSIER: ${{ steps.meta.outputs.directory }}
+          AUDIT: ${{ steps.audit.outputs.resultat }}
+        run: |
+          {
+            echo "### dependabot / verification"
+            echo "- Dépendances : ${DEPS}"
+            echo "- Écosystème : ${ECO} (${DOSSIER})"
+            echo "- Montée : ${TYPE:-inconnue}"
+            echo "- cargo audit, npm audit et composer audit : ${AUDIT:-non joué}"
+            echo "- Compilation : ${{ steps.build.outcome }}. Gates Foyer : aucune ne vérifie les kits sur les PR, cette compilation est la seule preuve en ligne."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  resume:
+    name: dependabot / resume
+    needs: audit
+    if: always() && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Commenter la PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          DEPS: ${{ needs.audit.outputs.deps }}
+          TYPE: ${{ needs.audit.outputs.type }}
+          AUDIT: ${{ needs.audit.outputs.audit }}
+          BUILD: ${{ needs.audit.outputs.build }}
+          RESULTAT: ${{ needs.audit.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$TYPE" in
+            *major*) note="Montée majeure : relire le changelog avant de fusionner." ;;
+            *) note="Montée mineure ou correctif." ;;
+          esac
+          gh pr comment "$PR" --edit-last --create-if-none --body "$(printf '**dependabot / verification** : %s\n\n- Dépendances : %s\n- Montée : %s (%s)\n- cargo audit, npm audit et composer audit : %s\n- Compilation : %s. Gates Foyer : aucune ne vérifie les kits sur les PR, cette compilation est la seule preuve en ligne.\n\n[Détail du run](%s)' "$RESULTAT" "$DEPS" "${TYPE:-inconnue}" "$note" "${AUDIT:-non joué}" "${BUILD:-non jouée}" "$RUN")"

@@ -1,0 +1,150 @@
+# Dependabot : mises à jour courantes mensuelles et groupées, correctifs de
+# sécurité proposés dès qu'un avis paraît. Une montée majeure arrive seule.
+# Vérification dédiée : .github/workflows/dependabot-verif.yml
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /kit-actix
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      cargo-securite:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      cargo-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories:
+      - "/kit-actix/frontend-todos"
+      - "/kit-actix/harness/visual"
+      - "/kit-fastapi/frontend-todos"
+      - "/kit-fastapi/harness/visual"
+      - "/kit-php/frontend-todos"
+      - "/kit-php/harness/visual"
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      npm-securite:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directories:
+      - "/kit-fastapi"
+      - "/"
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      pip-securite:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      pip-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: composer
+    directory: /kit-php
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      composer-securite:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      composer-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - "/kit-actix/atelier/sortant"
+      - "/kit-actix/deploiement/k8s/image"
+      - "/kit-actix/harness/cible"
+      - "/kit-actix/harness/secrets"
+      - "/kit-actix/harness/visual"
+      - "/kit-fastapi/atelier/sortant"
+      - "/kit-fastapi/harness/cible"
+      - "/kit-fastapi/harness/visual"
+      - "/kit-php/atelier/sortant"
+      - "/kit-php/harness/cible"
+      - "/kit-php/harness/visual"
+      - "/pilote/ui/cockpit"
+      - "/pilote/ui/cockpit/console"
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      docker-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - "/kit-actix/atelier"
+      - "/kit-fastapi/atelier"
+      - "/kit-php/atelier"
+      - "/pilote/ui/cockpit"
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      dockercompose-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Brussels
+    open-pull-requests-limit: 2
+    labels: [dependances]
+    assignees: [gilmry]
+    groups:
+      githubactions-courant:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
