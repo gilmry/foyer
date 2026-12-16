@@ -210,7 +210,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - #10, recaler la porte `exploitation` sur la première mise en production réelle ;
   - un objectif de service écrit par produit.
 - **H2** : #60, gate `rolling`, métriques et gate `e2e-tracabilite`.
-- **Réponse automatique à l'intrusion** (demande du PO du 2026-12-16 ; Sluis ADR-050 proposé, Kongruenz axe S.4 à S.11) :
+- **Réponse automatique à l'intrusion** (demande du PO du 2026-12-16 ; Sluis ADR-050 contresigné, Kongruenz axe S.4 à S.11) :
   - détection Falco et Tetragon, signatures sans ambiguïté dans une image distroless (shell, binaire écrit puis exécuté, reverse shell, sortie inattendue) ;
   - isolation réseau par Tetragon (décision du PO) : label de quarantaine, `connect` refusés, processus fautif tué ;
   - gel forensique par l'API Checkpoint du kubelet (décision du PO), sans entrer dans le conteneur : point de contrôle, pod détaché, instantanés, journaux, audit de l'API ; haché, signé, chiffré, hors grappe ;
@@ -227,7 +227,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - l'effacement est prouvé dans kit-actix ;
   - l'export et le décommissionnement sont conçus (ADR-006 de kit-actix), pas codés.
 - **H1** : #61, export par personne et décommissionnement dans les kits.
-- **Restent [à compléter] par le PO** : les durées de conservation, les détenteurs de la clé d'archive, la notification aux autorités (chaîne technique : C10, signalement préparé ; envoi sans humain à trancher, #99).
+- **Restent [à compléter] par le PO** : les durées de conservation, les détenteurs de la clé d'archive, la notification aux autorités (chaîne technique : C10, signalement préparé ; un humain qualifie et envoie en un clic, décision du 2026-12-16, #99).
 
 ### C10 · Conformité
 
@@ -245,7 +245,8 @@ kit-actix).
   - un dossier régénéré à chaque version : chaque mesure du référentiel retenu reliée à ses preuves (ADR, gates, journaux, exercices, gels) ; un gate rougit sur une mesure sans preuve ;
   - pour chaque incident, un dossier post-mortem généré depuis l'archive de gel, lisible par une autorité de contrôle, un assureur ou un client ;
   - signalement préparé : échéances NIS2 (24 h, 72 h, un mois), RGPD (72 h) et assureur qui démarrent seules, formulaires préremplis, relances ;
-  - décisions ouvertes (#99) : envoi sans humain, SPIFFE/SPIRE (Sluis ADR-042), liste des référentiels.
+  - décisions du PO du 2026-12-16 (#99) : un humain qualifie et envoie le signalement en un clic ; SPIFFE/SPIRE reste écarté (Sluis ADR-042), réexaminé quand Keycloak le sort de preview ; référentiels : CyFun 2025, ISO 27001 A.5.24 à A.5.28, NIS2 art. 21 et 23, RGPD art. 32 à 34, clauses de l'assureur ;
+  - reste à fournir par le PO : le contrat ou l'offre d'assurance cyber (délais et canal de notification).
 
 ### C11 · Retoucher l'UX
 
