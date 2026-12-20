@@ -61,10 +61,22 @@ def world(request, monkeypatch):
     return client, state, monkeypatch
 
 
+ORIGINE = {"Origin": "https://kit.exemple.test"}
+
+
+def porteur(client, email: str) -> str:
+    """Connexion par le formulaire (session), puis jeton porteur depuis cette session récente.
+    Le cookie est retiré du client : la suite n'est identifiée que par ce qu'elle présente."""
+    assert client.post("/api/auth/login", json={"email": email, "password": SECRET}).status_code == 200
+    reponse = client.post("/api/auth/token", headers=ORIGINE)
+    client.cookies.clear()
+    assert reponse.status_code == 200, reponse.text
+    return reponse.json()["token"]
+
+
 def _bearer(client) -> dict:
     client.post("/api/auth/register", json={"email": "a@exemple.test", "password": SECRET})
-    token = client.post("/api/auth/token", json={"email": "a@exemple.test", "password": SECRET}).json()["token"]
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {porteur(client, 'a@exemple.test')}"}
 
 
 def test_security_headers_on_page_api_and_errors(world) -> None:  # @security SEC-K12
@@ -171,6 +183,22 @@ def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security
     assert client.get("/api/todos", headers=session).status_code == 401  # session révoquée côté serveur
 
 
+def test_le_jeton_porteur_s_obtient_par_la_session_seule(world) -> None:  # @security SEC-K35
+    client, state, _ = world
+    identifiants = {"email": "a@exemple.test", "password": SECRET}
+    client.post("/api/auth/register", json=identifiants)
+    sur_mot_de_passe = client.post("/api/auth/token", json=identifiants)
+    assert sur_mot_de_passe.status_code == 401 and "token" not in sur_mot_de_passe.text
+    jeton = porteur(client, "a@exemple.test")
+    par_jeton = client.post("/api/auth/token", headers={"Authorization": f"Bearer {jeton}"})
+    assert par_jeton.status_code == 401 and par_jeton.json() == {"error": "Reconnexion requise."}
+    client.post("/api/auth/login", json=identifiants)
+    for entetes in ({}, {"Origin": "https://pirate.exemple.test"}):
+        assert client.post("/api/auth/token", headers=entetes).status_code == 403  # requête forgée
+    client.cookies.clear()
+    assert sum(1 for t in state.tokens.by_hash.values() if t.kind == "bearer") == 1
+
+
 def test_registration_closed_by_default(world) -> None:  # @security SEC-K09
     client, state, monkeypatch = world
     monkeypatch.delenv("TODO_REGISTRATION", raising=False)
@@ -208,7 +236,7 @@ def test_json_content_type_is_required(world) -> None:  # @negative
     for content_type in ("text/plain", "application/x-www-form-urlencoded"):
         response = client.post("/api/todos", content=b'{"title":"x"}', headers={**headers, "Content-Type": content_type})
         assert response.status_code == 422, content_type
-    response = client.post("/api/auth/token", content=b'{"email":"a@exemple.test","password":"' + SECRET.encode() + b'"}',
+    response = client.post("/api/auth/login", content=b'{"email":"a@exemple.test","password":"' + SECRET.encode() + b'"}',
                            headers={"Content-Type": "text/plain"})
     assert response.status_code == 422
     assert state.todos.todos.count() == 0
@@ -220,7 +248,7 @@ def test_body_size_is_bounded(world) -> None:  # @security SEC-K14
     big = client.post("/api/todos", json={"title": "x" * 20000}, headers=headers)
     assert big.status_code == 413 and big.json() == {"error": "Corps trop volumineux."}
     assert "x-content-type-options" in big.headers
-    huge_login = client.post("/api/auth/token", json={"email": "a@exemple.test", "password": "x" * 20000})
+    huge_login = client.post("/api/auth/login", json={"email": "a@exemple.test", "password": "x" * 20000})
     assert huge_login.status_code == 413
     chunked = client.post("/api/todos", content=iter([b'{"title":', b'"x"}']),
                           headers={**headers, "Content-Type": "application/json"})
@@ -279,7 +307,6 @@ def test_unstorable_text_is_a_validation_error_not_a_500(world) -> None:  # @neg
     plain = {"Content-Type": "application/json"}
     for body in (b'{"email":"a\\u0000@exemple.test","password":"' + SECRET.encode() + b'"}',
                  b'{"email":"a@exemple.test","password":"\\ud800' + SECRET.encode() + b'"}'):
-        assert client.post("/api/auth/token", content=body, headers=plain).status_code == 401
         assert client.post("/api/auth/login", content=body, headers=plain).status_code == 401
         assert client.post("/api/auth/register", content=body, headers=plain).status_code == 400
     assert state.todos.todos.count() == 0

@@ -27,6 +27,7 @@ un titulaire de compte qui vise les données d'un autre ; un texte piégé lu pa
 | SEC-K08 | Sur une route protégée, un appelant sans identité reçoit 401, quel que soit son corps | accès anonyme | ADR-001 §4 |
 | SEC-K09 | L'inscription est fermée par défaut ; aucune migration ne pose de compte | compte à mot de passe connu | ADR-001 §5 |
 | SEC-K10 | Le cookie de session est `__Host-`, `Secure`, `HttpOnly`, `SameSite` ; une requête à cookie d'une autre origine est refusée | requête forgée depuis un autre site | ADR-001 §1 |
+| SEC-K35 | Un jeton porteur ne se délivre que depuis une session ouverte il y a moins de cinq minutes ; jamais sur le seul mot de passe, jamais depuis un autre jeton porteur | jeton durable obtenu par un mot de passe volé ou une session ancienne, contournement du second facteur | ADR-001 (amendement du 2026-12-20), foyer#46 |
 | SEC-K11 | Hors développement, l'application refuse de démarrer sans clé d'instance ni adresse publique | empreintes sans clé, origine non vérifiable | ADR-001, conséquences |
 
 ## Socle : enveloppe HTTP

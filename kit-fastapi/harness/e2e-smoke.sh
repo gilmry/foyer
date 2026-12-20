@@ -107,19 +107,33 @@ else
   assert "inscription fermée sur ce déploiement → 403" 403 "$(code -X POST "$BASE/api/auth/register" "${JSON[@]}" --data-binary "@$T/nouveau.json")"
 fi
 
-echo "— jetons porteurs (clients d'API)"
+echo "— jetons porteurs (clients d'API) : depuis une session récente, jamais sur le seul mot de passe"
+# Session : POST /api/auth/login, le cookie posé est écrit dans $T/$1.session (en-tête Cookie).
+session() {  # $1 : a|b → affiche le code HTTP de la connexion
+  local r
+  r=$("${C[@]}" -D "$T/$1.entetes" -o "$T/$1.corps" -w '%{http_code}' -X POST "$BASE/api/auth/login" "${JSON[@]}" \
+    -H "Origin: $ORIGINE" --data-binary "@$T/$1.json")
+  printf 'Cookie: %s\n' "$(grep -i '^set-cookie:' "$T/$1.entetes" | head -1 | tr -d '\r' \
+    | sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/')" > "$T/$1.session"
+  printf '%s' "$r"
+}
 jeton() {  # $1 : a|b → écrit l'en-tête Authorization dans $T/$1.h, affiche le code HTTP
-  local r; r=$(rep -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/$1.json")
+  local r
+  [ "$(session "$1")" = 200 ] || { echo "connexion $1 refusée"; return 0; }
+  r=$(rep -H "@$T/$1.session" -H "Origin: $ORIGINE" -X POST "$BASE/api/auth/token")
   printf 'Authorization: Bearer %s\n' "$(champ token "$(corps_de "$r")")" > "$T/$1.h"
   code_de "$r"
 }
-assert "POST /api/auth/token (A) → 200" 200 "$(jeton a)"
-assert "POST /api/auth/token (B) → 200" 200 "$(jeton b)"
+assert "POST /api/auth/token sur le seul mot de passe → 401" 401 "$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/a.json")"
+assert "POST /api/auth/token (A, depuis sa session) → 200" 200 "$(jeton a)"
+assert "POST /api/auth/token (B, depuis sa session) → 200" 200 "$(jeton b)"
 A=(-H "@$T/a.h"); B=(-H "@$T/b.h")
+assert "un jeton porteur ne délivre pas de jeton porteur → 401" 401 "$(code "${A[@]}" -X POST "$BASE/api/auth/token")"
+assert "émission du jeton, session sans en-tête Origin → 403" 403 "$(code -H "@$T/a.session" -X POST "$BASE/api/auth/token")"
 identifiants faux "$EMAIL_A" "$(alea)"
 identifiants inconnu "inconnu-$(alea 4)@exemple.test" "$(alea)"
-faux=$(rep -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/faux.json")
-inconnu=$(rep -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/inconnu.json")
+faux=$(rep -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/faux.json")
+inconnu=$(rep -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/inconnu.json")
 assert "mauvais mot de passe → 401" 401 "$(code_de "$faux")"
 assert "compte inconnu → 401" 401 "$(code_de "$inconnu")"
 verifier "« compte inconnu » et « mauvais mot de passe » : réponses identiques" "[ \"\$faux\" = \"\$inconnu\" ]"
@@ -156,11 +170,11 @@ for verbe in GET PATCH DELETE; do
   assert "$verbe d'un identifiant avec un octet NUL → 404" 404 "$(code "${A[@]}" -X "$verbe" "$BASE/api/todos/a%00b")"
 done
 printf '{"email":"a\\u0000@exemple.test","password":"%s"}' "$(alea)" > "$T/nul.json"
-assert "connexion, courriel avec un octet NUL → 401" 401 "$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/nul.json")"
+assert "connexion, courriel avec un octet NUL → 401" 401 "$(code -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/nul.json")"
 printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$(alea 100)" > "$T/long.json"
-assert "connexion, mot de passe de 200 caractères → 401 (refusé avant hachage)" 401 "$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/long.json")"
+assert "connexion, mot de passe de 200 caractères → 401 (refusé avant hachage)" 401 "$(code -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/long.json")"
 printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$(alea 10000)" > "$T/enorme.json"
-assert "corps de 20 Ko → 413" 413 "$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/enorme.json")"
+assert "corps de 20 Ko → 413" 413 "$(code -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/enorme.json")"
 assert "le compte A n'est pas verrouillé par ces refus → 200" 200 "$(code "${A[@]}" "$BASE/api/auth/me")"
 fi
 
@@ -221,9 +235,9 @@ if [ "$PROFIL" = complet ]; then
 echo "— limite d'essais de connexion (courriel jetable : les comptes du smoke ne sont pas verrouillés)"
 identifiants limite "limite-$(alea 6)@exemple.test" "$(alea)"
 essais=""
-for _ in 1 2 3 4 5; do essais="$essais$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/limite.json") "; done
+for _ in 1 2 3 4 5; do essais="$essais$(code -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/limite.json") "; done
 assert "cinq essais échoués → 401 chacun" "401 401 401 401 401 " "$essais"
-assert "sixième essai → 429" 429 "$(code -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/limite.json")"
+assert "sixième essai → 429" 429 "$(code -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/limite.json")"
 assert "le compte A n'est pas verrouillé par ces essais → 200" 200 "$(code "${A[@]}" "$BASE/api/auth/me")"
 fi
 
@@ -281,7 +295,7 @@ if [ "$LOCAL" = 1 ]; then
   docker stop "$cid" >/dev/null
   cid=$(demarrer -e DB_PORT=1)   # aucun serveur de bases sur ce port
   for _ in $(seq 1 60); do [ "$(code "$BASE/api/health")" != 000 ] && break; sleep 0.5; done
-  panne=$(rep -X POST "$BASE/api/auth/token" "${JSON[@]}" --data-binary "@$T/a.json")
+  panne=$(rep -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/a.json")
   assert "base injoignable → 500" 500 "$(code_de "$panne")"
   verifier "corps générique, sans trace ni identifiant" \
     "[ \"\$(corps_de \"\$panne\")\" = '{\"error\":\"Erreur interne.\"}' ] && ! printf '%s' \"\$panne\" | grep -qiE 'traceback|psycopg|$KIT_DB|127\\.0\\.0\\.1|connection'"

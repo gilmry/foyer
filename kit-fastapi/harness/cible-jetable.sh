@@ -35,20 +35,20 @@ SQL
     -e TODO_REGISTRATION=open -e TODO_PUBLIC_URL=http://cible:8080 -e TODO_HTTP="$http" \
     -e TODO_PERSISTENCE="${TODO_PERSISTENCE:-cqrs}" todo-kit-fastapi:local \
     uvicorn app.http.app:app --host 0.0.0.0 --port 8080 --log-level "${CIBLE_JOURNAL:-warning}" >/dev/null || return 1
-  # Un compte et son jeton porteur, créés par les routes publiques, depuis la cible elle-même.
-  CIBLE_JETON="$(docker exec -i -e MDP="$(kit_alea 16)" "$CIBLE_ID-cible" python - <<'PY'
-import json, os, time, urllib.request
-def poster(chemin, corps):
-    r = urllib.request.Request("http://127.0.0.1:8080" + chemin, json.dumps(corps).encode(), {"Content-Type": "application/json"})
-    return json.load(urllib.request.urlopen(r, timeout=10))
+  # Un compte et son jeton porteur, créés par les routes publiques, depuis la cible elle-même :
+  # inscription, session, puis jeton depuis la session (harness/connexion.py).
+  CIBLE_JETON="$(docker exec -i -e MDP="$(kit_alea 16)" -e PYTHONPATH=/app -e CONNEXION_ORIGINE=http://cible:8080 "$CIBLE_ID-cible" python - <<'PY'
+import os, time, urllib.request
+from harness import connexion
+base = "http://127.0.0.1:8080"
 for _ in range(40):
     try:
-        urllib.request.urlopen("http://127.0.0.1:8080/api/health", timeout=2); break
+        urllib.request.urlopen(base + "/api/health", timeout=2); break
     except Exception:
         time.sleep(0.5)
 ident = {"email": "sonde@exemple.test", "password": os.environ["MDP"]}
-poster("/api/auth/register", ident)
-print(poster("/api/auth/token", ident)["token"])
+connexion.poster(base, "/api/auth/register", ident)
+print(connexion.jeton(base, ident))
 PY
 )"
   [ -n "$CIBLE_JETON" ] || { docker logs "$CIBLE_ID-cible" > "$d/cible.txt" 2>&1; return 1; }

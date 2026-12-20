@@ -25,7 +25,6 @@ from app.application.todo.delete_todo import DeleteTodo
 from app.application.todo.get_todo import GetTodo
 from app.application.todo.list_todos import ListTodos
 from app.application.todo.toggle_todo import ToggleTodo
-from app.domain.identity.token import BEARER, SESSION
 from app.http import common
 
 
@@ -72,21 +71,18 @@ async def login(request: Request) -> JSONResponse:
 
     def work():
         with factory.persistence() as p:
-            return common.log_in(p, body["email"], body["password"], SESSION)
+            return common.log_in(p, body["email"], body["password"])
     issued = await run_in_threadpool(work)
     response = JSONResponse({"id": issued.account_id, "email": body["email"].strip().lower()})
     common.set_session_cookie(response, issued)
     return response
 
 
-async def issue_token(request: Request) -> JSONResponse:
-    common.refuse_foreign_origin(request)
-    body = await _strict_body(request, {"email", "password"})
-
-    def work():
-        with factory.persistence() as p:
-            return common.log_in(p, body["email"], body["password"], BEARER)
-    return JSONResponse(common.token_view(await run_in_threadpool(work)))
+def issue_token(request: Request) -> JSONResponse:
+    with factory.persistence() as p:
+        who = common.identify(request, p)
+        common.require_json(request)
+        return JSONResponse(common.token_view(common.issue_token(p, who)))
 
 
 def logout(request: Request) -> JSONResponse:

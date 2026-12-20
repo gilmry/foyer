@@ -23,7 +23,6 @@ from app.application.todo.delete_todo import DeleteTodo
 from app.application.todo.get_todo import GetTodo
 from app.application.todo.list_todos import ListTodos
 from app.application.todo.toggle_todo import ToggleTodo
-from app.domain.identity.token import BEARER, SESSION
 from app.http import common
 from app.http.common import Caller
 from app.http.schemas import (
@@ -37,7 +36,7 @@ app = FastAPI(title="Todo — API", version="2.0.0", docs_url=None, redoc_url=No
 
 for _exc, _handler in common.EXCEPTION_HANDLERS.items():
     app.add_exception_handler(_exc, _handler)
-_OPEN_PATHS = frozenset({"/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/token"})
+_OPEN_PATHS = frozenset({"/api/health", "/api/auth/register", "/api/auth/login"})
 
 
 def _on_invalid_request(request: Request, exc: Exception):
@@ -59,7 +58,7 @@ app.add_exception_handler(RequestValidationError, _on_invalid_request)
 # Schémas de sécurité du contrat. `auto_error=False` : ils DÉCRIVENT ; la décision est prise par
 # common.identify, commun aux deux adaptateurs.
 _bearer = HTTPBearer(auto_error=False, scheme_name="bearerAuth",
-                     description="Jeton opaque délivré par POST /api/auth/token.")
+                     description="Jeton opaque délivré par POST /api/auth/token, depuis une session récente.")
 _cookie = APIKeyCookie(name=common.SESSION_COOKIE, auto_error=False, scheme_name="sessionCookie",
                        description="Session du front, posée par POST /api/auth/login "
                                    "(HttpOnly, SameSite=Strict, Secure).")
@@ -78,6 +77,14 @@ def caller(request: Request, p: Persistence = Depends(get_persistence),
            _b=Security(_bearer), _c=Security(_cookie)) -> Caller:
     who = common.identify(request, p)
     common.require_json(request)  # après l'identité : sans elle, la réponse reste 401
+    return who
+
+
+def session_caller(request: Request, p: Persistence = Depends(get_persistence),
+                   _c=Security(_cookie)) -> Caller:
+    """Routes réservées à la session du navigateur (émission d'un jeton porteur)."""
+    who = common.identify(request, p)
+    common.require_json(request)
     return who
 
 
@@ -112,16 +119,14 @@ def register(body: CredentialsInput, p: Persistence = Depends(get_persistence)) 
           responses={401: {"model": Error}, 403: {"model": Error}, 429: {"model": Error}, **_BODY},
           dependencies=[Depends(same_origin)])
 def login(body: CredentialsInput, response: Response, p: Persistence = Depends(get_persistence)) -> dict:
-    issued = common.log_in(p, body.email, body.password, SESSION)
+    issued = common.log_in(p, body.email, body.password)
     common.set_session_cookie(response, issued)
     return {"id": issued.account_id, "email": body.email.strip().lower()}
 
 
-@app.post("/api/auth/token", response_model=TokenView, operation_id="issueToken",
-          responses={401: {"model": Error}, 403: {"model": Error}, 429: {"model": Error}, **_BODY},
-          dependencies=[Depends(same_origin)])
-def issue_token(body: CredentialsInput, p: Persistence = Depends(get_persistence)) -> dict:
-    return common.token_view(common.log_in(p, body.email, body.password, BEARER))
+@app.post("/api/auth/token", response_model=TokenView, operation_id="issueToken", responses=_AUTH)
+def issue_token(who: Caller = Depends(session_caller), p: Persistence = Depends(get_persistence)) -> dict:
+    return common.token_view(common.issue_token(p, who))
 
 
 @app.post("/api/auth/logout", response_model=LogoutResult, operation_id="logout", responses=_AUTH)

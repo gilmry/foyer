@@ -13,6 +13,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **Le jeton porteur naît d'une session récente, jamais du seul mot de passe** (foyer#46,
+  SEC-K35). `POST /api/auth/token` n'accepte plus de corps d'identifiants : il exige la session du
+  navigateur (`sessionCookie`, en-tête `Origin` compris) ouverte il y a moins de cinq minutes, et
+  refuse un jeton porteur (401 « Reconnexion requise. »). `LogIn` n'ouvre plus que des sessions ;
+  le nouveau cas d'usage `IssueBearerToken` délivre le jeton. La règle C1 de `verify` rougit si le
+  contrat redonne un corps d'identifiants ou un autre schéma à `issueToken`. Le harnais se connecte
+  par `harness/connexion.py` (session, puis jeton).
+  - **Zone** : code du projet (`app/application/identity/`, `app/http/`, contrat, client généré,
+    `harness/verify.py`, `harness/connexion.py`, harnais qui obtenaient un jeton).
+  - **Conduite** : reprendre les fichiers ; tout client d'API qui postait courriel et mot de passe
+    à `/api/auth/token` se connecte d'abord (`/api/auth/login`), puis demande le jeton avec le
+    cookie reçu dans les cinq minutes. Rejouer `verify`, `unit`, `e2e`, `fuzz`, `dast`, `visuel`
+    et `deploiement`.
+
 - ⚠️ **Règle P1 du gate `verify` : plus de variable `TODO_*` dans un projet dérivé**
   (`harness/residus_kit.py`). Un projet dérivé renomme les variables d'environnement du kit
   d'exemple à son préfixe ; P1 rougit sur la première qui reste dans ce qu'il exécute ou livre

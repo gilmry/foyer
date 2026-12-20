@@ -178,8 +178,9 @@ def c1_complet(contrat: dict, genere: dict, complet: bool) -> list[str]:
 
 
 def c1_regles_du_contrat(contrat: dict) -> list[str]:
-    """Le contrat lui-même : il décrit les deux schémas de sécurité, et toute opération sur les todos
-    les exige et documente le refus 401 (servie ou non)."""
+    """Le contrat lui-même : il décrit les deux schémas de sécurité, toute opération sur les todos
+    les exige et documente le refus 401 (servie ou non), et le jeton porteur ne s'obtient que depuis
+    une session (aucun identifiant dans le corps)."""
     sortie: list[str] = []
     schemes = contrat.get("components", {}).get("securitySchemes", {})
     if schemes.get("bearerAuth", {}).get("scheme") != "bearer" or schemes.get("sessionCookie", {}).get("in") != "cookie":
@@ -192,6 +193,13 @@ def c1_regles_du_contrat(contrat: dict) -> list[str]:
             sortie.append(f"C1: {verbe} {chemin} n'exige pas d'identité dans le contrat")
         if "401" not in op.get("responses", {}):
             sortie.append(f"C1: {verbe} {chemin} ne documente pas le refus 401")
+    for (verbe, chemin), op in sorted(operations(contrat).items()):
+        if op.get("operationId") != "issueToken":
+            continue
+        requis = {nom for req in op.get("security", []) for nom in req}
+        if requis != {"sessionCookie"} or "requestBody" in op:
+            sortie.append(f"C1: {verbe} {chemin} (issueToken) doit exiger la seule session, sans identifiants "
+                          "dans le corps : aucun jeton sur le seul mot de passe (foyer#46)")
     return sortie
 
 

@@ -24,3 +24,8 @@ class InvalidCredentialsError(Exception):
 
 class TooManyAttemptsError(Exception):
     """Trop d'essais de connexion échoués pour ce courriel → HTTP 429."""
+
+
+class ReauthenticationRequiredError(Exception):
+    """L'opération exige une authentification récente (jeton porteur) : la session présentée est
+    trop ancienne, ou n'est pas une session → HTTP 401."""

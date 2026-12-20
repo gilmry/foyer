@@ -66,3 +66,15 @@ def test_une_operation_des_todos_sans_identite_au_contrat_rougit() -> None:  # @
     contrat = copy.deepcopy(CONTRAT)
     contrat["paths"]["/api/todos"]["get"]["security"] = []
     assert verify.c1_regles_du_contrat(contrat) == ["C1: GET /api/todos n'exige pas d'identité dans le contrat"]
+
+
+def test_un_jeton_porteur_sur_le_seul_mot_de_passe_rougit() -> None:  # @security SEC-K35
+    sur_identifiants = copy.deepcopy(CONTRAT)
+    op = sur_identifiants["paths"]["/api/auth/token"]["post"]
+    op["security"] = []
+    op["requestBody"] = {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CredentialsInput"}}}}
+    par_jeton = copy.deepcopy(CONTRAT)
+    par_jeton["paths"]["/api/auth/token"]["post"]["security"] = [{"bearerAuth": []}, {"sessionCookie": []}]
+    for contrat in (sur_identifiants, par_jeton):
+        constats = verify.c1_regles_du_contrat(contrat)
+        assert len(constats) == 1 and "issueToken" in constats[0]

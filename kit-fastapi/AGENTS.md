@@ -24,7 +24,7 @@ Domain (pur)  →  Application (use-cases + ports)  →  Adapter (HTTP / persist
   argon2 ni accès à l'environnement (vérifié par le gate H1).
 - `app/application/todo/` — `CreateTodo`, `ListTodos`, `GetTodo`, `ToggleTodo`, `DeleteTodo` :
   `execute(current_user, …)`. `app/application/identity/` — `RegisterAccount`, `LogIn`,
-  `ResolveIdentity`, `LogOut`, `GetAccount`. Ne dépendent **que** du domaine.
+  `ResolveIdentity`, `LogOut`, `GetAccount`, `IssueBearerToken`. Ne dépendent **que** du domaine.
 - `app/adapter/` — implémentations concrètes (voir « adaptateurs enfichables » ci-dessous) ;
   `app/adapter/factory.py` choisit la persistance.
 - `app/http/` — `api.py` (**adaptateur FastAPI**, SEUL fichier qui connaît FastAPI, source du
@@ -43,7 +43,8 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 - **Deux mécanismes** : session par **cookie** pour le front (`POST /api/auth/login` ; cookie
   `__Host-todo_session`, `HttpOnly`, `Secure`, `SameSite=Strict` ; contrôle de l'en-tête `Origin`
   sur toute méthode non sûre) et **jeton porteur** pour les clients d'API
-  (`POST /api/auth/token`, puis `Authorization: Bearer …`). Jetons **opaques**, conservés **hachés**
+  (`POST /api/auth/token` **depuis une session de moins de 5 minutes**, jamais sur le seul mot de
+  passe ; puis `Authorization: Bearer …`). Jetons **opaques**, conservés **hachés**
   (HMAC-SHA-256 avec la clé de l'instance), avec échéance, révoqués par `POST /api/auth/logout`.
 - **Mots de passe** : Argon2id (`argon2-cffi`). Jamais en clair en base, dans un journal ou dans
   une réponse. Compte inconnu et mauvais mot de passe : même réponse. 5 échecs en 15 minutes

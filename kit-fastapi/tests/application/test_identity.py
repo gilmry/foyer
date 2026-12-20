@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 
 from app.application.identity.fingerprint import fingerprint
+from app.application.identity.issue_bearer_token import IssueBearerToken
 from app.application.identity.log_in import LogIn
 from app.application.identity.log_out import LogOut
 from app.application.identity.register_account import RegisterAccount
@@ -14,6 +15,7 @@ from app.domain.identity.exceptions import (
     AccountValidationError,
     EmailAlreadyUsedError,
     InvalidCredentialsError,
+    ReauthenticationRequiredError,
     RegistrationClosedError,
     TooManyAttemptsError,
 )
@@ -45,9 +47,12 @@ class World:
     def register(self, email: str = "a@exemple.test", password: str = SECRET, open_: bool = True):
         return RegisterAccount(self.accounts, self.hasher, self.clock, self.ids, open_).execute(email, password)
 
-    def log_in(self, email: str = "a@exemple.test", password: str = SECRET, kind: str = SESSION):
+    def log_in(self, email: str = "a@exemple.test", password: str = SECRET):
         return LogIn(self.accounts, self.hasher, self.tokens, self.attempts, FakeTokenGenerator(),
-                     self.clock, self.ids, KEY).execute(email, password, kind, TTL)
+                     self.clock, self.ids, KEY).execute(email, password, TTL)
+
+    def bearer(self, session_value: str):
+        return IssueBearerToken(self.tokens, FakeTokenGenerator(), self.clock, KEY).execute(session_value, TTL)
 
     def resolve(self, value: str, kind: str = SESSION):
         return ResolveIdentity(self.tokens, self.clock, KEY).execute(value, kind)
@@ -133,9 +138,12 @@ def test_successful_log_in_clears_attempts() -> None:  # @edge
 def test_token_kind_is_not_interchangeable() -> None:  # @security SEC-K04
     w = World()
     w.register()
-    session = w.log_in(kind=SESSION)
+    session = w.log_in()
     assert w.resolve(session.value, BEARER) is None
     assert w.resolve(session.value, SESSION) is not None
+    porteur = w.bearer(session.value)
+    assert w.resolve(porteur.value, SESSION) is None
+    assert w.resolve(porteur.value, BEARER) is not None
 
 
 def test_expired_or_revoked_token_resolves_to_nothing() -> None:  # @edge SEC-K03
@@ -190,7 +198,7 @@ def test_l_empreinte_depend_de_la_valeur_et_de_la_cle() -> None:  # @security SE
 def test_le_jeton_remis_porte_son_type_son_echeance_et_sa_date() -> None:  # @edge
     w = World()
     w.register()
-    issued = w.log_in(kind=BEARER)
+    issued = w.bearer(w.log_in().value)
     assert issued.kind == BEARER
     assert issued.expires_at == w.clock.now() + TTL
     stored = w.tokens.by_hash[fingerprint(KEY, issued.value)]
@@ -240,3 +248,43 @@ def test_la_deconnexion_repond_logged_out() -> None:  # @happy
     issued = w.log_in()
     assert LogOut(w.tokens, KEY).execute(issued.value) == {"loggedOut": True}
     assert w.resolve(issued.value) is None
+
+
+# --- Jeton porteur : depuis une session récente seulement (foyer#46) ----------------------------
+
+def test_la_connexion_n_ouvre_qu_une_session_jamais_un_jeton_porteur() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    assert w.log_in().kind == SESSION
+    assert {t.kind for t in w.tokens.by_hash.values()} == {SESSION}
+
+
+def test_le_jeton_porteur_nait_d_une_session_de_moins_de_cinq_minutes() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    session = w.log_in()
+    w.clock.advance(5 * 60)
+    assert w.bearer(session.value).account_id == session.account_id  # la borne est incluse
+    w.clock.advance(1)
+    with pytest.raises(ReauthenticationRequiredError):
+        w.bearer(session.value)
+
+
+def test_un_jeton_porteur_ne_fabrique_pas_de_jeton_porteur() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    porteur = w.bearer(w.log_in().value)
+    for valeur in (porteur.value, "", "jamais-délivré"):
+        with pytest.raises(ReauthenticationRequiredError):
+            w.bearer(valeur)
+
+
+def test_une_session_revoquee_ou_echue_ne_delivre_rien() -> None:  # @negative
+    w = World()
+    w.register()
+    session = w.log_in()
+    LogOut(w.tokens, KEY).execute(session.value)
+    with pytest.raises(ReauthenticationRequiredError):
+        w.bearer(session.value)
+    nombre = len(w.tokens.by_hash)
+    assert nombre == 0

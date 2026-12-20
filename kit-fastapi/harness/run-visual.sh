@@ -17,8 +17,7 @@ EMAIL=demo@exemple.test
 MDP="$(kit_alea 18)"
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$MDP" > "$T/compte.json"
 curl -sf -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' --data-binary "@$T/compte.json"
-jeton=$(curl -sf -X POST "$BASE/api/auth/token" -H 'Content-Type: application/json' --data-binary "@$T/compte.json" \
-  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+jeton=$(python3 -I "$ROOT/harness/connexion.py" jeton "$BASE" "$T/compte.json")  # session, puis jeton depuis la session
 printf 'Authorization: Bearer %s\n' "$jeton" > "$T/jeton.h"
 for t in "acheter du pain" "réviser Foyer" "préparer la démo"; do
   curl -sf -o /dev/null -X POST "$BASE/api/todos" -H "@$T/jeton.h" -H 'Content-Type: application/json' -d "{\"title\":\"$t\"}"

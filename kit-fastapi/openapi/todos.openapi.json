@@ -173,16 +173,6 @@
       "post": {
         "summary": "Issue Token",
         "operationId": "issueToken",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CredentialsInput"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -213,28 +203,13 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
     "/api/auth/logout": {
@@ -988,7 +963,7 @@
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "description": "Jeton opaque délivré par POST /api/auth/token.",
+        "description": "Jeton opaque délivré par POST /api/auth/token, depuis une session récente.",
         "scheme": "bearer"
       },
       "sessionCookie": {

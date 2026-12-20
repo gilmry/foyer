@@ -1,10 +1,12 @@
-"""Cas d'usage : ouvrir une session (cookie) ou délivrer un jeton porteur.
+"""Cas d'usage : ouvrir une session (cookie) sur courriel et mot de passe.
 
 - « compte inconnu » et « mauvais mot de passe » lèvent la MÊME erreur, après le même travail ;
 - au-delà de `max_attempts` échecs dans la fenêtre pour un même courriel, tout essai est refusé,
   bon mot de passe compris, jusqu'à ce que la fenêtre glisse ; la limite tient aussi sous des
   requêtes simultanées (essai réservé, avec son rang, avant toute vérification) ;
-- le jeton remis est opaque ; seule son empreinte est conservée, avec son échéance."""
+- le jeton remis est opaque ; seule son empreinte est conservée, avec son échéance ;
+- seule une SESSION s'ouvre ici : le jeton porteur naît d'une session récente
+  (`issue_bearer_token.py`), jamais du seul mot de passe (foyer#46)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,7 +22,7 @@ from app.domain.identity.ports import (
     TokenGenerator,
     TokenRepository,
 )
-from app.domain.identity.token import AccessToken
+from app.domain.identity.token import SESSION, AccessToken
 from app.domain.todo.clock import Clock
 from app.domain.todo.id_generator import IdGenerator
 
@@ -54,7 +56,7 @@ class LogIn:
         self._max = max_attempts
         self._window = window
 
-    def execute(self, email: str, password: str, kind: str, ttl: timedelta) -> IssuedToken:
+    def execute(self, email: str, password: str, ttl: timedelta) -> IssuedToken:
         # Bornes d'abord : ni hachage ni accès à la base pour une valeur démesurée ou non stockable.
         if not rules.acceptable_for_login(email, password):
             raise InvalidCredentialsError("Identifiants invalides.")
@@ -86,8 +88,8 @@ class LogIn:
         self._tokens.add(AccessToken(
             token_hash=fingerprint(self._key, value),
             account_id=account.id,
-            kind=kind,
+            kind=SESSION,
             created_at=now,
             expires_at=expires_at,
         ))
-        return IssuedToken(value=value, kind=kind, account_id=account.id, expires_at=expires_at)
+        return IssuedToken(value=value, kind=SESSION, account_id=account.id, expires_at=expires_at)

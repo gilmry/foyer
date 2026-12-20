@@ -243,8 +243,7 @@ fi
 
 # Une donnée témoin (un todo du compte A), l'état des migrations et celui de .env, pour le second passage.
 printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$MDP_A" > "$TMP/a.json"
-jeton=$(curl -s --max-time 20 -X POST "$ADRESSE/api/auth/token" -H 'Content-Type: application/json' --data-binary "@$TMP/a.json" \
-  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+jeton=$(python3 -I "$ROOT/harness/connexion.py" jeton "$ADRESSE" "$TMP/a.json" || true)  # session, puis jeton depuis la session
 printf 'Authorization: Bearer %s\n' "$jeton" > "$TMP/a.h"
 temoin=$(curl -s --max-time 20 -X POST "$ADRESSE/api/todos" -H "@$TMP/a.h" -H 'Content-Type: application/json' -d '{"title":"donnée témoin"}' \
   | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')

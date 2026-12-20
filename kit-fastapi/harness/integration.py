@@ -26,6 +26,7 @@ from app.adapter.identity.random_token_generator import RandomTokenGenerator  # 
 from app.adapter.todo.real_clock import RealClock  # noqa: E402
 from app.adapter.todo.uuid_generator import UuidGenerator  # noqa: E402
 from app.application.identity.fingerprint import fingerprint  # noqa: E402
+from app.application.identity.issue_bearer_token import IssueBearerToken  # noqa: E402
 from app.application.identity.log_in import LogIn  # noqa: E402
 from app.application.identity.log_out import LogOut  # noqa: E402
 from app.application.identity.register_account import RegisterAccount  # noqa: E402
@@ -153,17 +154,20 @@ def run(kind: str) -> None:
               scalar("SELECT COUNT(*) FROM accounts WHERE accounts::text LIKE %s OR accounts::text LIKE %s",
                      (f"%{mdp_a}%", f"%{mdp_b}%")) == 0)
 
-        def log_in(email: str, password: str, kind_: str = BEARER):
+        def log_in(email: str, password: str):
             return LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY) \
-                .execute(email, password, kind_, timedelta(hours=1))
+                .execute(email, password, timedelta(hours=1))
 
         resolve = ResolveIdentity(p.tokens, clock, KEY)
-        issued = log_in("a@exemple.test", mdp_a)
-        check(f"{kind}: connexion → jeton résolu en identité", resolve.execute(issued.value, BEARER) == CurrentUser(a.id))
+        session = log_in("a@exemple.test", mdp_a)
+        check(f"{kind}: connexion → session résolue en identité", resolve.execute(session.value, SESSION) == CurrentUser(a.id))
+        check(f"{kind}: une session ne vaut pas jeton porteur", resolve.execute(session.value, BEARER) is None)
+        issued = IssueBearerToken(p.tokens, generator, clock, KEY).execute(session.value, timedelta(hours=1))
+        check(f"{kind}: jeton porteur depuis la session récente → identité", resolve.execute(issued.value, BEARER) == CurrentUser(a.id))
         check(f"{kind}: un jeton porteur ne vaut pas session", resolve.execute(issued.value, SESSION) is None)
         check(f"{kind}: le jeton n'est pas en clair en base (empreinte seule)",
               scalar("SELECT COUNT(*) FROM auth_tokens WHERE token_hash = %s", (issued.value,)) == 0
-              and scalar("SELECT COUNT(*) FROM auth_tokens WHERE length(token_hash) = 64") == 1)
+              and scalar("SELECT COUNT(*) FROM auth_tokens WHERE length(token_hash) = 64") == 2)
         check(f"{kind}: mauvais mot de passe → refus",
               raises(InvalidCredentialsError, lambda: log_in("a@exemple.test", "mauvais mot de passe")))
         check(f"{kind}: compte inconnu → même refus",
@@ -241,7 +245,7 @@ def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
             use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY)
             depart.wait()
             try:
-                use_case.execute(email, "mauvais mot de passe", BEARER, timedelta(hours=1))
+                use_case.execute(email, "mauvais mot de passe", timedelta(hours=1))
                 verdicts.append("accepté")
             except InvalidCredentialsError:
                 verdicts.append("vérifié")
@@ -265,9 +269,9 @@ def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
     with persistence(kind) as p:
         use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY)
         for _ in range(5 - verifies):  # compléter jusqu'au seuil, en série
-            raises(InvalidCredentialsError, lambda: use_case.execute(email, "mauvais mot de passe", BEARER, timedelta(hours=1)))
+            raises(InvalidCredentialsError, lambda: use_case.execute(email, "mauvais mot de passe", timedelta(hours=1)))
         check(f"{kind}: seuil atteint → le bon mot de passe est refusé lui aussi",
-              raises(TooManyAttemptsError, lambda: use_case.execute(email, bon_mdp, BEARER, timedelta(hours=1))))
+              raises(TooManyAttemptsError, lambda: use_case.execute(email, bon_mdp, timedelta(hours=1))))
 
 
 def interchangeabilite() -> None:

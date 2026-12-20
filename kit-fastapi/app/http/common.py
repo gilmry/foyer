@@ -22,6 +22,7 @@ from app.adapter.identity.random_token_generator import RandomTokenGenerator
 from app.adapter.todo.real_clock import RealClock
 from app.adapter.todo.uuid_generator import UuidGenerator
 from app.application.identity.get_account import GetAccount
+from app.application.identity.issue_bearer_token import IssueBearerToken
 from app.application.identity.log_in import IssuedToken, LogIn
 from app.application.identity.log_out import LogOut
 from app.application.identity.register_account import RegisterAccount
@@ -31,6 +32,7 @@ from app.domain.identity.exceptions import (
     AccountValidationError,
     EmailAlreadyUsedError,
     InvalidCredentialsError,
+    ReauthenticationRequiredError,
     RegistrationClosedError,
     TooManyAttemptsError,
 )
@@ -124,10 +126,18 @@ def register(p: Persistence, email: str, password: str) -> Account:
                            registration_open=config.registration_open()).execute(email, password)
 
 
-def log_in(p: Persistence, email: str, password: str, kind: str) -> IssuedToken:
-    ttl = config.session_ttl() if kind == SESSION else config.bearer_ttl()
+def log_in(p: Persistence, email: str, password: str) -> IssuedToken:
     return LogIn(p.accounts, Argon2PasswordHasher(), p.tokens, p.attempts, RandomTokenGenerator(),
-                 RealClock(), UuidGenerator(), config.secret_key()).execute(email, password, kind, ttl)
+                 RealClock(), UuidGenerator(), config.secret_key()).execute(email, password, config.session_ttl())
+
+
+def issue_token(p: Persistence, caller: Caller) -> IssuedToken:
+    """Jeton porteur : depuis une session de navigateur récente seulement. Un jeton porteur n'en
+    délivre pas d'autre (foyer#46)."""
+    if caller.kind != SESSION:
+        raise ReauthenticationRequiredError("Reconnexion requise.")
+    return IssueBearerToken(p.tokens, RandomTokenGenerator(), RealClock(),
+                            config.secret_key()).execute(caller.token, config.bearer_ttl())
 
 
 def log_out(p: Persistence, caller: Caller) -> dict:
@@ -177,6 +187,8 @@ EXCEPTION_HANDLERS = {
     Unauthenticated: lambda _, e: _json(401, {"error": "Authentification requise."},
                                         {"WWW-Authenticate": "Bearer"}),
     InvalidCredentialsError: lambda _, e: _json(401, {"error": "Identifiants invalides."}),
+    ReauthenticationRequiredError: lambda _, e: _json(401, {"error": "Reconnexion requise."},
+                                                      {"WWW-Authenticate": "Bearer"}),
     OriginRefused: lambda _, e: _json(403, {"error": "Origine refusée."}),
     RegistrationClosedError: lambda _, e: _json(403, {"error": "Inscription fermée."}),
     TodoNotFoundError: lambda _, e: _json(404, {"error": "Tâche introuvable."}),

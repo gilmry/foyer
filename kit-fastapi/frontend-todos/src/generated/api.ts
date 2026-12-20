@@ -74,7 +74,7 @@ export interface ValidationError {
 export const securitySchemes = {
   "bearerAuth": {
     "type": "http",
-    "description": "Jeton opaque délivré par POST /api/auth/token.",
+    "description": "Jeton opaque délivré par POST /api/auth/token, depuis une session récente.",
     "scheme": "bearer"
   },
   "sessionCookie": {
@@ -90,7 +90,9 @@ export const operationSecurity = {
   "health": [],
   "register": [],
   "login": [],
-  "issueToken": [],
+  "issueToken": [
+    "sessionCookie"
+  ],
   "logout": [
     "bearerAuth",
     "sessionCookie"
@@ -136,8 +138,8 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
     login: (input: CredentialsInput): Promise<AccountView> =>
       transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
-    issueToken: (input: CredentialsInput): Promise<TokenView> =>
-      transport(`api/auth/token`, { method: 'POST', body: JSON.stringify(input) }) as Promise<TokenView>,
+    issueToken: (): Promise<TokenView> =>
+      transport(`api/auth/token`, { method: 'POST' }) as Promise<TokenView>,
     logout: (): Promise<LogoutResult> =>
       transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
     me: (): Promise<AccountView> =>

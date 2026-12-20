@@ -30,7 +30,7 @@ INEXISTANT = "00000000-0000-4000-8000-000000000000"
 
 # --- Ce que le projet déclare, et rien d'autre ---------------------------------------------------
 # Opérations ouvertes sans identité. En ajouter une est une décision, relue ici.
-PUBLIQUES = {"health", "register", "login", "issueToken"}
+PUBLIQUES = {"health", "register", "login"}
 # Pour chaque chemin à identifiant : comment A crée l'objet visé. Rend la valeur du paramètre.
 FABRICANTS = {
     "/api/todos/{id}": lambda client, entetes: client.post("/api/todos", json={"title": MARQUE}, headers=entetes).json()["id"],
@@ -40,9 +40,9 @@ CORPS = {"createTodo": {"title": "tâche"}}
 
 
 def _compte(client, courriel: str) -> dict:
+    from tests.http.test_hardening import porteur
     client.post("/api/auth/register", json={"email": courriel, "password": SECRET})
-    jeton = client.post("/api/auth/token", json={"email": courriel, "password": SECRET}).json()["token"]
-    return {"Authorization": f"Bearer {jeton}"}
+    return {"Authorization": f"Bearer {porteur(client, courriel)}"}
 
 
 def _appel(client, verbe: str, chemin: str, op: dict, entetes: dict, valeur: str = INEXISTANT):
