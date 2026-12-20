@@ -11,7 +11,8 @@ run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais b
 run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, app/ + front, sans réseau) : plancher, échec fermé
 run bash "$ROOT/harness/sast-autotest.sh"    # témoins : chaque règle signale ses témoins ; exceptions refusées ; rien de sauté
 run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, cliquet des écarts hérités
-run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
+run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ committé = celui que le contrat génère (anti-drift)
+run bash "$ROOT/harness/front-autotest.sh"  # témoins : un octet d'écart, une opération non générée rougissent le gate contrat
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
 run bash "$ROOT/harness/mutants-autotest.sh" # le gate `mutants` est testé (tué, survivant, orphelin, sélection vide…)

@@ -13,6 +13,17 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Gate `contrat` durci, et éprouvé** (`harness/run-contract.sh`, `harness/front-autotest.sh`).
+  Le gate monte l'arbre en lecture seule, rougit si le client n'est pas générable (il disait
+  « désynchronisé »), s'il ne porte pas toutes les opérations du contrat ou ses schémas de sécurité,
+  et montre le début de l'écart. `front-autotest.sh` prouve sur une copie qu'un octet changé dans
+  `api.ts`, ou une opération ajoutée au contrat sans régénérer le client, le rend rouge pour cette
+  raison (dans `ci.sh`, quelques secondes).
+  - **Zone** : code du projet.
+  - **Conduite** : reprendre les deux scripts ; régler les noms des schémas de sécurité
+    (`bearerAuth`, `sessionCookie`) et le chemin du front sur ceux du projet ; jouer
+    `front-autotest.sh`.
+
 - 🔒 **DAST : échec fermé sur un journal de la cible illisible** (`harness/dast_verdict.py`). Le
   gate comptait les 5xx de la cible dans son journal par un motif du format texte d'uvicorn : un
   journal passé en JSON (guillemets échappés) ne montrait plus aucune réponse, et une 5xx ne

@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
-# Gate `contrat` — le client TYPÉ api.ts doit être à jour vs le contrat OpenAPI (anti-drift).
-# Régénère api.ts et échoue si le fichier committé diffère. Tourne dans l'image node (publique).
+# Gate `contrat` — le client TYPÉ committé (frontend-todos/src/generated/api.ts) est exactement celui
+# que le contrat openapi/todos.openapi.json génère (anti-dérive). Le générateur est celui du front,
+# frontend-todos/scripts/gen-api.mjs, rejoué vers un fichier temporaire : l'arbre est monté en
+# lecture seule, il n'est pas écrit. Rouge si le client n'est pas générable depuis le contrat, s'il
+# ne porte pas toutes les opérations du contrat ou ses schémas de sécurité, ou au premier octet
+# d'écart. Tourne dans l'image node (publique). La comparaison contrat ↔ code servi est la règle C1
+# du gate `verify` ; le gate lui-même est éprouvé par harness/front-autotest.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_visual_image
 
-docker run --rm -v "$ROOT":/app -w /app/frontend-todos todo-kit-visual:local bash -lc '
-  API_TS_OUT=/tmp/api.check.ts node scripts/gen-api.mjs >/dev/null
-  if diff -q /tmp/api.check.ts src/generated/api.ts >/dev/null; then
-    echo "contrat: 🟢 api.ts à jour vs OpenAPI"
-  else
-    echo "contrat: 🔴 api.ts désynchronisé — lancer: (cd frontend-todos && npm run gen:api)"; exit 1
-  fi'
+docker run --rm -v "$ROOT":/app:ro -w /app/frontend-todos todo-kit-visual:local bash -c '
+  API_TS_OUT=/tmp/api.ts node scripts/gen-api.mjs >/dev/null || { echo "contrat: 🔴 client non générable depuis le contrat"; exit 1; }
+  n=$(grep -c "transport(" /tmp/api.ts || true)
+  attendu=$(node -e "const s=require(\"/app/openapi/todos.openapi.json\");let n=0;for(const p of Object.values(s.paths))for(const v of [\"get\",\"post\",\"put\",\"patch\",\"delete\"])if(p[v])n++;console.log(n)")
+  if [ "$n" != "$attendu" ]; then echo "contrat: 🔴 $n opération(s) générée(s) sur $attendu"; exit 1; fi
+  for s in bearerAuth sessionCookie; do
+    grep -q "\"$s\"" /tmp/api.ts || { echo "contrat: 🔴 schéma de sécurité $s absent du client"; exit 1; }
+  done
+  [ -f src/generated/api.ts ] || { echo "contrat: 🔴 src/generated/api.ts absent (npm run gen:api)"; exit 1; }
+  if ! cmp -s /tmp/api.ts src/generated/api.ts; then
+    diff -u src/generated/api.ts /tmp/api.ts | head -20
+    echo "contrat: 🔴 api.ts n est pas à jour du contrat — lancer : (cd frontend-todos && npm run gen:api), jamais à la main"; exit 1
+  fi
+  echo "contrat: 🟢 client typé à jour du contrat ($n opérations)"'
