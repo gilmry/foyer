@@ -13,6 +13,18 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **SAST en échec fermé, front analysé** (aligné sur kit-fastapi). Le verdict passe dans
+  `harness/sast_verdict.py` (bibliothèque standard, le même que kit-fastapi à `.php` près) : rouge
+  aussi sur un tri périmé ou sans raison au `TRIAGE.md`, une exception à une règle
+  `sans_exception`, une règle déclarée non chargée, un fichier du produit non analysé, un
+  `.semgrepignore` ; `nosemgrep` est désactivé. Nouveau `harness/sast/front.yml` (cinq règles sur
+  `frontend-todos/src`, identique à kit-fastapi), témoins par règle (`harness/sast/temoins/`) et
+  `harness/sast-autotest.sh` (environ une minute), dans `ci.sh` avec `harness/tests_harnais.py`
+  (tests du harnais sans pytest). `public/` n'est plus analysé (contrôleur frontal de deux lignes
+  et fichiers construits, dont la source est analysée).
+  - **Conduite** : reprendre les fichiers ; un projet qui a des `nosemgrep` ou un `.semgrepignore`
+    les remplace par une ligne d'`acceptes.txt` avec sa raison au `TRIAGE.md` ; une ligne
+    d'`acceptes.txt` sans raison rougit désormais. Mesuré sur le kit : vert, quatre constats acceptés.
 - ⚠️ **DAST actif au plancher : `harness/run-dast.sh`**. OWASP ZAP 2.17.1 (image épinglée par
   empreinte) importe le contrat et attaque la cible jetable du fuzz, un adaptateur par passage
   (`DAST_HTTP=apiplatform|vanilla`, les deux dans `ci.sh`, environ 5 min chacun). Rouge sur une
