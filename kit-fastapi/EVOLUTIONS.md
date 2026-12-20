@@ -13,6 +13,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **Règle P1 du gate `verify` : plus de variable `TODO_*` dans un projet dérivé**
+  (`harness/residus_kit.py`). Un projet dérivé renomme les variables d'environnement du kit
+  d'exemple à son préfixe ; P1 rougit sur la première qui reste dans ce qu'il exécute ou livre
+  (code, harnais, tests, déploiement, images, atelier, front), hors documentation et hors socle.
+  **Activation** : la règle ne vaut que si la racine porte un registre Foyer (`PROJET.md`,
+  `RETROFIT.md` ou `RELEASE.md`) dont l'origine est écrite (`kit-origine: kit-<nom> @ <commit>` de
+  l'en-tête machine, ou la ligne « Kit d'origine ») ; le kit n'a pas de registre, elle y est
+  inopérante. Elle s'arme d'elle-même à la phase B, geste 1, qui écrit l'origine.
+  - **Zone** : code du projet (`verify.py`, `residus_kit.py`, `tests/harness/test_residus_kit.py`).
+  - **Conduite** : reprendre les trois fichiers et jouer `verify`. Si P1 rougit : renommer les
+    variables au préfixe du projet partout où elles sont lues et posées (application, lanceurs,
+    harnais, `.env` d'exemple, déploiement), puis rejouer tous les gates. Un projet qui garde
+    délibérément le préfixe du kit le décide par ADR et ne reprend pas P1.
+
 - ⚠️ **C1 opération par opération, contrat en avance sur le code ; fuzz et DAST sur les opérations
   servies** (`harness/verify.py`, `harness/contrat_servi.py`, `harness/cible-jetable.sh`,
   `run-fuzz.sh`, `run-dast.sh`, `run-verify.sh`). Le contrat s'écrit en conception (#91) et peut

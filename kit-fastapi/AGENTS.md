@@ -111,7 +111,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/D1/K1 ; C1 opération servie par opération servie, les opérations du contrat pas encore servies dans `harness/rapports/contrat/a-servir.txt`, bloquantes avec `CONTRAT_COMPLET=1`) | `bash harness/run-verify.sh` | — |
+| `verify` (G1/G2/H1/C1/P1/D1/K1 ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py` ; C1 opération servie par opération servie, les opérations du contrat pas encore servies dans `harness/rapports/contrat/a-servir.txt`, bloquantes avec `CONTRAT_COMPLET=1`) | `bash harness/run-verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
 | `lint` (ruff (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `dast` (OWASP ZAP depuis le contrat, cible jetable sur réseau interne ; **actif par défaut, contre la cible jetable seulement** (`DAST_MODE=passif` pour un diagnostic) ; SARIF ; **plancher** : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx, sur un journal de la cible où aucune réponse n'est lisible (échec fermé, `harness/dast_verdict.py`), ou sans rapport ; environ 4 min par adaptateur, les deux dans `ci.sh` ; triage : `harness/dast/TRIAGE.md`) | `bash harness/run-dast.sh` | Docker |

@@ -1,7 +1,8 @@
 """Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴).
 Checks : G1 (pas de secret en dur), G2 (migrations réversibles + SQL portable),
 H1 (pureté hexagonale : domaine/application sans infra), C1 (le code tient le contrat écrit en conception,
-schémas de sécurité compris, opération servie par opération servie), D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
+schémas de sécurité compris, opération servie par opération servie), P1 (projet dérivé : plus de variable du kit d'exemple),
+D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
 from __future__ import annotations
 
 import ast
@@ -287,8 +288,16 @@ def _k1() -> None:
                     failures.append(f"K1: fichier du socle modifié : {chemin} (le rendre au kit, ou le sortir du socle par ADR du projet ; dans le kit : bash harness/socle.sh --regenerer)")
 
 
+def _p1() -> None:
+    """P1 : un projet dérivé (registre Foyer dont l'origine est écrite) ne garde aucune variable
+    `TODO_*` du kit d'exemple ; inopérante dans le kit lui-même (harness/residus_kit.py)."""
+    sys.path.insert(0, str(ROOT))
+    from harness.residus_kit import regle_p1
+    failures.extend(regle_p1(ROOT))
+
+
 def main() -> int:
-    for regle in (_g1_g2_h1, _c1, _d1, _k1):
+    for regle in (_g1_g2_h1, _c1, _p1, _d1, _k1):
         regle()
     if failures:
         sys.stderr.write("verify: 🔴\n - " + "\n - ".join(failures) + "\n")
