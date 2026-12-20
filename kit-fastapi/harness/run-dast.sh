@@ -5,7 +5,8 @@
 # dans le journal de la cible (échec fermé, harness/dast_verdict.py), et quand le rapport n'est pas
 # produit.
 # OWASP ZAP (image épinglée par empreinte, tools/gates/ADR-outillage.md) importe le contrat
-# versionné, appelle chaque opération avec un jeton porteur, et lit les réponses.
+# versionné RÉDUIT aux opérations servies (harness/contrat_servi.py), appelle chaque opération avec
+# un jeton porteur, et lit les réponses.
 #   DAST_MODE=actif (défaut)  : ZAP attaque. Permis ICI parce que la cible est jetable et isolée
 #                               (harness/cible-jetable.sh) ; JAMAIS contre un hébergement, qui
 #                               appartient à un tiers.
@@ -31,11 +32,11 @@ rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 DEBUT=$(date +%s)
 CIBLE_JOURNAL=info cible_demarrer "kit-dast-$$" "${DAST_HTTP:-fastapi}" "$SORTIE" || non_produit "la cible n'a pas démarré"
 
-python3 -I - "$ROOT/openapi/todos.openapi.json" "$W/contrat.json" <<'PY'
+# Le contrat RÉDUIT aux opérations servies (écrit par cible_demarrer, harness/contrat_servi.py).
+python3 -I - "$SORTIE/contrat-servi.json" "$W/contrat.json" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1], encoding="utf-8"))
 c["paths"].pop("/api/auth/logout", None)
-c["servers"] = [{"url": "http://cible:8080"}]
 json.dump(c, open(sys.argv[2], "w", encoding="utf-8"))
 PY
 {

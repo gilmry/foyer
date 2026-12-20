@@ -111,11 +111,11 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | — |
+| `verify` (G1/G2/H1/C1/D1/K1 ; C1 opération servie par opération servie, les opérations du contrat pas encore servies dans `harness/rapports/contrat/a-servir.txt`, bloquantes avec `CONTRAT_COMPLET=1`) | `bash harness/run-verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
 | `lint` (ruff (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `dast` (OWASP ZAP depuis le contrat, cible jetable sur réseau interne ; **actif par défaut, contre la cible jetable seulement** (`DAST_MODE=passif` pour un diagnostic) ; SARIF ; **plancher** : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx, sur un journal de la cible où aucune réponse n'est lisible (échec fermé, `harness/dast_verdict.py`), ou sans rapport ; environ 4 min par adaptateur, les deux dans `ci.sh` ; triage : `harness/dast/TRIAGE.md`) | `bash harness/run-dast.sh` | Docker |
-| `fuzz` (Schemathesis depuis le contrat, FastAPI **et** Starlette, réseau interne et base jetable ; **plancher** : rouge sur toute erreur 500, un adaptateur sans passage, ou sans rapport ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
+| `fuzz` (Schemathesis depuis le contrat réduit aux opérations servies, FastAPI **et** Starlette, réseau interne et base jetable ; **plancher** : rouge sur toute erreur 500, un adaptateur sans passage, ou sans rapport ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
 | `mutation` (mutmut sur `app/domain` et `app/application`, sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt` ou sans rapport ; 35 s à 2 min 30 ; triage des survivants : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | — |
 | `sast` (Opengrep sans réseau, règles locales `harness/sast/*.yml` (SARIF) sur `app/` et `frontend-todos/src` ; **plancher, échec fermé** (`harness/sast_verdict.py`) : rouge sur tout constat absent de `harness/sast/acceptes.txt`, un tri périmé ou sans raison, une ligne au tri pour une règle `sans_exception`, une règle déclarée non chargée, une erreur d'Opengrep, un fichier du produit non analysé, un `.semgrepignore`, ou sans rapport ; `nosemgrep` désactivé ; `harness/rapports/sast/` ; raisons : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` (le gate lui-même : `bash harness/sast-autotest.sh`, témoins `harness/sast/temoins/`) | — |
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | — |
@@ -205,9 +205,12 @@ reste au porteur, ce qui n'est pas prouvé). En bref :
 `openapi/todos.openapi.json` **s'écrit en conception**, avant le code, avec un exemple par schéma
 de réponse (la maquette les sert) : il n'est **jamais régénéré depuis le code**
 (`../skills/contrat-api.md`, élément 0). FastAPI génère son propre spec depuis les routes et les
-schémas Pydantic ; le gate `verify` (C1) compare leurs **formes** (chemins, verbes, paramètres,
-corps, codes, schémas, sécurité ; ni textes ni exemples) et vérifie que le contrat exige une
-identité sur les todos. Un écart se corrige **dans le code** ; un changement de contrat se décide,
+schémas Pydantic ; le gate `verify` (C1) compare leurs **formes**, opération servie par opération
+servie (paramètres, corps, codes, schémas cités, sécurité ; ni textes ni exemples), et vérifie que le
+contrat exige une identité sur les todos. Le contrat peut être en avance sur le code : ses opérations
+pas encore servies sont listées dans `harness/rapports/contrat/a-servir.txt`, et ne bloquent qu'avec
+`CONTRAT_COMPLET=1` (avant la promotion) ; le fuzz et le DAST n'importent que les opérations servies
+(`harness/contrat_servi.py`). Un écart se corrige **dans le code** ; un changement de contrat se décide,
 s'écrit à la main dans le fichier et se trace (ADR ou amendement du PRD).
 `frontend-todos/scripts/gen-api.mjs` génère du contrat le client **TypeScript typé** `api.ts`
 (tous les verbes, tous les paramètres de chemin, les paramètres de requête ; il échoue si une

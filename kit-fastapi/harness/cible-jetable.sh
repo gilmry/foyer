@@ -3,7 +3,9 @@
 # Un réseau Docker INTERNE, sa propre base PostgreSQL (login sans privilège), le service du kit
 # sous l'alias `cible:8080`, aucun port publié : ni la cible ni l'outil ne joignent l'extérieur,
 # et la base partagée des gates n'est pas touchée.
-#   cible_demarrer <nom> <fastapi|starlette> <dossier des journaux>  → écrit $CIBLE_JETON, 0 si prête
+#   cible_demarrer <nom> <fastapi|starlette> <dossier des journaux>  → écrit $CIBLE_JETON, 0 si prête ;
+#                    écrit aussi <dossier>/contrat-servi.json : le contrat RÉDUIT aux opérations que le
+#                    code sert (harness/contrat_servi.py ; les autres ne prouveraient qu'un 404)
 #   cible_nettoyer                                                    → retire conteneurs et réseau
 CIBLE_PG="postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f"
 CIBLE_ID=""
@@ -15,6 +17,9 @@ cible_demarrer() {
   local http="$2" d="$3" i
   local db=(-e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=jetable_app -e DB_USER=jetable_app -e DB_PASSWORD=jetable_app)
   cible_nettoyer; CIBLE_ID="$1"; CIBLE_JETON=""
+  docker run --rm --network none -v "$ROOT":/app:ro -v "$d":/sortie -u "$(id -u):$(id -g)" -w /app -e PYTHONPATH=/app \
+    -e PYTHONDONTWRITEBYTECODE=1 -e TODO_ENV=development todo-kit-fastapi:local \
+    python harness/contrat_servi.py /sortie/contrat-servi.json http://cible:8080 > "$d/contrat-servi.txt" 2>&1 || return 1
   docker network create --internal "$CIBLE_ID" >/dev/null || return 1
   docker run -d --name "$CIBLE_ID-db" --network "$CIBLE_ID" --network-alias db --tmpfs /var/lib/postgresql/data \
     -e POSTGRES_USER=admin -e POSTGRES_PASSWORD="$(kit_alea 12)" -e POSTGRES_DB=admin "$CIBLE_PG" >/dev/null || return 1

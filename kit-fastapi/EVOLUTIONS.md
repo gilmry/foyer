@@ -13,6 +13,26 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **C1 opération par opération, contrat en avance sur le code ; fuzz et DAST sur les opérations
+  servies** (`harness/verify.py`, `harness/contrat_servi.py`, `harness/cible-jetable.sh`,
+  `run-fuzz.sh`, `run-dast.sh`, `run-verify.sh`). Le contrat s'écrit en conception (#91) et peut
+  décrire des opérations que le code ne sert pas encore. C1 compare désormais, pour chaque
+  opération **servie**, sa forme à celle du contrat (paramètres, corps, codes, sécurité effective,
+  schémas cités et leur fermeture) ; une opération servie absente du contrat rougit. Les opérations
+  du contrat pas encore servies sont listées dans `harness/rapports/contrat/a-servir.txt` (le seul
+  dossier monté en écriture par `run-verify.sh`) et ne bloquent qu'avec `CONTRAT_COMPLET=1`. La
+  cible jetable écrit le contrat réduit aux opérations servies (`contrat-servi.json`), que le fuzz
+  et le DAST importent : une opération non servie ne prouverait qu'un 404. `verify.py` est
+  découpé en fonctions importables (tests : `tests/harness/test_verify_c1.py`,
+  `test_contrat_servi.py`).
+  - **Zone** : code du projet.
+  - **Conduite** : reprendre les six fichiers et les deux tests ; garder les règles de sécurité du
+    contrat propres au projet (`c1_regles_du_contrat`). Un projet dont le contrat est entièrement
+    servi ne voit pas de différence ; sinon C1, jusqu'ici rouge sur chaque opération à venir,
+    devient vert et la liste `a-servir.txt` les porte. Mettre `CONTRAT_COMPLET=1` dans la CI de
+    promotion : c'est là que la liste doit être vide. Schémas du contrat que plus aucune opération
+    servie ne cite : C1 ne les compare plus.
+
 - ➕ **Gate `contrat` durci, et éprouvé** (`harness/run-contract.sh`, `harness/front-autotest.sh`).
   Le gate monte l'arbre en lecture seule, rougit si le client n'est pas générable (il disait
   « désynchronisé »), s'il ne porte pas toutes les opérations du contrat ou ses schémas de sécurité,
