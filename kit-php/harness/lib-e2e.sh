@@ -134,6 +134,8 @@ e2e_parcours() {
   if grep -q "\"$idb\"" "$f" || grep -q "$marque de B" "$f"; then ko "la liste de A contient le todo de B"; else ok "la liste de A ne contient pas le todo de B"; fi
   assert "liste bornée : ?limit=1 → 200" 200 "$(corps "$f" "$BASE/api/todos?limit=1" "${_a[@]}")"
   assert "liste bornée : ?limit=1 rend un seul élément" 1 "$(grep -o '"id":' "$f" | wc -l | tr -d ' ')"
+  assert "liste : ?limit=52-2 (hors contrat) → 422, jamais le défaut en silence" 422 "$(corps "$f" "$BASE/api/todos?limit=52-2" "${_a[@]}")"
+  assert "liste : ?limit=101 (au-delà de la borne) → 422" 422 "$(corps "$f" "$BASE/api/todos?limit=101" "${_a[@]}")"
 
   # @edge (#31) — le todo d'autrui : 404, IDENTIQUE à celui d'un identifiant inexistant.
   for verbe in GET PATCH DELETE; do

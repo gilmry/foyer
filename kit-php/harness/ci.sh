@@ -33,6 +33,8 @@ run bash "$ROOT/harness/e2e-apiplatform.sh"  # adaptateur HTTP de référence : 
 # 5 bis. Sécurité outillée au plancher (décision du PO du 2026-12-02, étendue à kit-php le 2026-12-20).
 run bash "$ROOT/harness/run-mutation.sh"     # mutation (Infection) : rouge sous harness/mutation/seuil.txt
 run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), apiplatform et vanilla : aucune erreur 5xx
+run env DAST_HTTP=apiplatform bash "$ROOT/harness/run-dast.sh"  # DAST actif (ZAP) contre la cible jetable : rouge hors du tri, ou sur une 5xx
+run env DAST_HTTP=vanilla bash "$ROOT/harness/run-dast.sh"      # idem, second adaptateur HTTP
 
 # 6. Régression visuelle (Chromium, goldens). VISUAL_MODE=compare par défaut.
 run bash "$ROOT/harness/run-visual.sh"

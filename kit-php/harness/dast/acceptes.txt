@@ -1,0 +1,6 @@
+# Règles de ZAP ACCEPTÉES (harness/run-dast.sh), avec leur raison dans harness/dast/TRIAGE.md.
+# Une règle par ligne. Le gate est rouge sur toute règle absente d'ici, et sur toute réponse 5xx
+# de la cible pendant le passage. Accepter une règle, c'est changer ce fichier : le diff le montre.
+10111 requête d'authentification identifiée (information)
+10104 réponse variable selon le User-Agent (information)
+40014 XSS persistant, confiance faible : JSON servi en application/json avec nosniff

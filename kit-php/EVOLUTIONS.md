@@ -13,6 +13,28 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **DAST actif au plancher : `harness/run-dast.sh`**. OWASP ZAP 2.17.1 (image épinglée par
+  empreinte) importe le contrat et attaque la cible jetable du fuzz, un adaptateur par passage
+  (`DAST_HTTP=apiplatform|vanilla`, les deux dans `ci.sh`, environ 5 min chacun). Rouge sur une
+  règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx de la cible, ou sans rapport.
+  - **Mesuré** : règles informatives 10104 et 10111, et 40014 (JSON servi avec `nosniff`), acceptées
+    avec leur raison (`harness/dast/TRIAGE.md`). Une règle 40018 (injection SQL) sur vanilla,
+    **corrigée à la cause** : l'adaptateur vanilla remplaçait en silence un `limit` hors contrat
+    (`52-2`, `abc`, `0`, `500`) par le défaut, quand apiplatform le refusait en 422 ; vanilla le
+    refuse désormais en 422 aussi (`src/Application.php`, contrôle ajouté à `harness/lib-e2e.sh`
+    pour les deux adaptateurs). Rejoué vert sur les deux. Témoin : l'identifiant interpolé dans un
+    `SELECT` d'une copie, rouge sur les deux adaptateurs (50 et 183 réponses 5xx) ; la règle 40018
+    n'est pas levée, c'est le compte des 5xx qui l'attrape.
+  - **Correctif** : `harness/cible-jetable.sh` attend la base par TCP et non plus par le socket
+    (le serveur temporaire d'initialisation de l'image répondait au socket avant de s'arrêter : la
+    migration échouait parfois, cible non démarrée).
+  - **Zone** : code du projet (`run-dast.sh`, `harness/dast/`, deux lignes de `ci.sh`) ; pour
+    vanilla, `src/Application.php` et `src/Http/Request.php`.
+  - **Conduite** : reprendre le script et le tri ; jouer le gate sur chaque adaptateur gardé ;
+    trier chaque règle nouvelle (corriger, ou accepter avec sa raison). Un projet qui garde vanilla
+    reprend le refus du `limit` hors contrat : un client qui envoyait une valeur hors bornes reçoit
+    422 au lieu d'une liste.
+
 - ⚠️ **Fuzz du contrat au plancher : `harness/run-fuzz.sh`**. Schemathesis v4.34.4 (image épinglée
   par empreinte) génère les requêtes depuis `public/openapi.json`, contre une **cible jetable** par
   adaptateur (`apiplatform` et `vanilla`) : `harness/cible-jetable.sh` monte un réseau Docker
@@ -22,7 +44,7 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   adaptateur sans passage, ou sans rapport. Ajouté à `ci.sh` (environ deux minutes).
   - **Mesuré** : vert, 12 opérations par adaptateur (1096 requêtes pour apiplatform, 813 pour
     vanilla). QUERY et TRACE sont retirés des méthodes inattendues : le serveur intégré les refuse
-    lui-même en 501, avant l'application ; un hébergement réel les éprouve au DAST. Témoin : la
+    lui-même en 501, avant l'application ; elles restent à éprouver derrière le frontal de l'hébergement. Témoin : la
     borne du libellé élargie au-delà de la colonne, une erreur 500 trouvée, rouge.
   - **Zone** : code du projet (`run-fuzz.sh`, `cible-jetable.sh`, `cible-router.php`,
     `harness/fuzz/`, une ligne de `ci.sh`).

@@ -39,6 +39,12 @@ final class Request
         return $this->path;
     }
 
+    /** Valeur brute d'un paramètre de requête, ou null s'il est absent. */
+    public function query(string $name): ?string
+    {
+        return $this->query[$name] ?? null;
+    }
+
     public function queryInt(string $name, int $default): int
     {
         $value = $this->query[$name] ?? null;

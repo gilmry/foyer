@@ -28,8 +28,10 @@ cible_demarrer() {
   docker network create --internal "$CIBLE_ID" >/dev/null || return 1
   docker run -d --name "$CIBLE_ID-db" --network "$CIBLE_ID" --network-alias db --tmpfs /var/lib/mysql \
     --env-file <(printf 'MYSQL_ROOT_PASSWORD=%s\nMYSQL_DATABASE=jetable\n' "$mdp_root") "$CIBLE_MYSQL" --default-authentication-plugin=mysql_native_password >/dev/null || return 1
-  for i in $(seq 1 120); do
-    docker exec "$CIBLE_ID-db" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -e "SELECT 1"' >/dev/null 2>&1 && { pret=1; break; }
+  # Par TCP, pas par le socket : pendant son initialisation, l'image fait tourner un serveur
+  # temporaire sans réseau, qui répond au socket puis s'arrête ; la cible, elle, vient par TCP.
+  for i in $(seq 1 180); do
+    docker exec "$CIBLE_ID-db" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h127.0.0.1 -uroot -e "SELECT 1"' >/dev/null 2>&1 && { pret=1; break; }
     sleep 1
   done
   [ "$pret" = 1 ] || { docker logs "$CIBLE_ID-db" > "$d/db.txt" 2>&1; return 1; }

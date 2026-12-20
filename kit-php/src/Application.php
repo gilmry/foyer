@@ -101,7 +101,15 @@ final class Application
         }
         if ($p === '/api/todos' && $m === 'GET') {
             $uc = new ListTodos($this->services->todos(), $user);
-            Response::json($uc->execute($r->queryInt('limit', ListTodos::DEFAULT_LIMIT), $r->queryInt('offset', 0)));
+            $limit = $r->queryInt('limit', ListTodos::DEFAULT_LIMIT);
+            if (!self::limitConforme($r->query('limit'))) {
+                // Même réponse que l'adaptateur de référence : une valeur hors contrat est refusée,
+                // jamais remplacée en silence par le défaut (un sondeur y lirait une expression évaluée).
+                Response::problem(422, null, [['propertyPath' => 'limit', 'message' => 'Entier de 1 à ' . ListTodos::MAX_LIMIT . ' attendu.']]);
+
+                return;
+            }
+            Response::json($uc->execute($limit, $r->queryInt('offset', 0)));
 
             return;
         }
@@ -148,5 +156,12 @@ final class Application
         $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock(), $this->services->tokenFingerprint());
 
         return new FixedCurrentUser($resolve->execute($token));
+    }
+
+    /** `limit` absent, ou entier de 1 à ListTodos::MAX_LIMIT écrit en chiffres (contrat). */
+    private static function limitConforme(?string $valeur): bool
+    {
+        return $valeur === null
+            || (preg_match('/^\d{1,9}$/', $valeur) === 1 && (int) $valeur >= 1 && (int) $valeur <= ListTodos::MAX_LIMIT);
     }
 }
