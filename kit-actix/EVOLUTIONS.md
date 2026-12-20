@@ -11,6 +11,27 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-20
+
+Nivellement des trois kits sur la sécurité outillée (décision du PO du 2026-12-20) : kit-actix
+reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des outils pour Rust.
+
+- ⚠️ **SAST au plancher : `harness/run-sast.sh`**. Opengrep v2.1.0 (binaire, empreinte vérifiée),
+  sans réseau, dans l'image du kit, sur `src/` ; neuf règles locales pour Rust
+  (`harness/sast/regles.yml` : SQL par `format!`, commande système, `unsafe`, hachage faible, aléa
+  prévisible, TLS non vérifié, signature de jeton non vérifiée, secret comparé par `==`, panique dans
+  la couche HTTP) ; SARIF. Verdict séparé, `harness/sast/verdict.py` (bibliothèque standard), qui
+  échoue fermé : rouge sur un constat absent de `harness/sast/acceptes.txt`, sur un rapport absent,
+  illisible ou vide, sur une ligne de tri mal formée. Dans `ci.sh`, environ 2 s.
+  - **Mesuré** : 7 constats au premier passage, acceptés avec leur raison (`harness/sast/TRIAGE.md`).
+    Témoin : une injection SQL posée exprès dans l'adaptateur CQRS rougit le gate (code 1).
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh`,
+    `/harness/.outils/` dans `.gitignore`).
+  - **Conduite** : reprendre le script, les règles et le verdict ; jouer le gate ; pour chaque
+    constat, corriger ou accepter avec sa raison (ligne dans `acceptes.txt`, raison dans
+    `TRIAGE.md`) ; ajouter les règles du projet à côté. Un projet dont la revue humaine est réelle
+    peut garder ce contrôle au jalon : c'est une décision tracée en ADR.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

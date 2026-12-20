@@ -1,0 +1,109 @@
+# Règles Opengrep du kit, versionnées avec lui : aucune règle n'est téléchargée à l'exécution
+# (tools/gates/ADR-outillage.md : `--config auto` interroge un registre tiers). Elles disent les
+# conventions de CE kit (Rust, actix-web, sqlx, sea-orm) ; un constat est une question de triage,
+# pas un verdict. Un projet dérivé ajoute les siennes à côté (harness/sast/*.yml).
+# Mêmes familles que kit-fastapi (harness/sast/regles.yml), écrites pour Rust ; deux de plus,
+# propres au langage : bloc `unsafe` et panique dans la couche HTTP.
+rules:
+  - id: sql-construit-par-interpolation
+    languages: [rust]
+    severity: ERROR
+    message: Requête SQL construite par format!. Passer les valeurs en paramètres (bind).
+    metadata: {cwe: "CWE-89", owasp: "A03:2021 Injection"}
+    pattern-either:
+      - pattern: sqlx::query(&format!(...))
+      - pattern: sqlx::query(format!(...).as_str())
+      - pattern: sqlx::query_as(&format!(...))
+      - pattern: sqlx::query_as(format!(...).as_str())
+      - pattern: sqlx::query_scalar(&format!(...))
+      - pattern: sqlx::query_scalar(format!(...).as_str())
+      - pattern: sqlx::raw_sql(&format!(...))
+      - pattern: Statement::from_string($B, format!(...))
+      - pattern: |
+          let $SQL = format!(...);
+          ...
+          sqlx::$F(&$SQL)
+      - pattern: |
+          let $SQL = format!(...);
+          ...
+          sqlx::$F($SQL.as_str())
+  - id: execution-de-commande
+    languages: [rust]
+    severity: ERROR
+    message: Exécution d'une commande du système. Vérifier qu'aucune entrée de l'appelant n'y arrive.
+    metadata: {cwe: "CWE-78", owasp: "A03:2021 Injection"}
+    pattern-either:
+      - pattern: std::process::Command::new(...)
+      - pattern: Command::new(...)
+  - id: bloc-unsafe
+    languages: [rust]
+    severity: WARNING
+    message: Bloc unsafe. La sûreté mémoire n'est plus garantie par le compilateur ; justifier au tri.
+    metadata: {cwe: "CWE-676", owasp: "A04:2021 Insecure Design"}
+    pattern-either:
+      - pattern: unsafe { ... }
+  - id: hachage-faible
+    languages: [rust]
+    severity: WARNING
+    message: MD5 ou SHA-1. Acceptable pour une empreinte sans enjeu de sécurité ; jamais pour un mot de passe ou un jeton.
+    metadata: {cwe: "CWE-328", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: md5::compute(...)
+      - pattern: md5::Md5::new(...)
+      - pattern: sha1::Sha1::new(...)
+      - pattern: Sha1::new(...)
+      - pattern: Md5::new(...)
+  - id: alea-non-cryptographique
+    languages: [rust]
+    severity: WARNING
+    message: Générateur prévisible (graine fixe ou générateur rapide). Un jeton, un code ou une clé se tire de OsRng.
+    metadata: {cwe: "CWE-330", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: $R::seed_from_u64(...)
+      - pattern: SmallRng::from_entropy(...)
+      - pattern: rand::rngs::SmallRng::from_entropy(...)
+      - pattern: fastrand::$F(...)
+  - id: verification-tls-desactivee
+    languages: [rust]
+    severity: ERROR
+    message: Vérification du certificat ou du nom d'hôte désactivée.
+    metadata: {cwe: "CWE-295", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: $X.danger_accept_invalid_certs(true)
+      - pattern: $X.danger_accept_invalid_hostnames(true)
+  - id: signature-de-jeton-non-verifiee
+    languages: [rust]
+    severity: ERROR
+    message: Jeton accepté sans vérifier sa signature.
+    metadata: {cwe: "CWE-347", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: $V.insecure_disable_signature_validation()
+      - pattern: jsonwebtoken::dangerous::insecure_decode(...)
+      - pattern: dangerous::insecure_decode(...)
+  - id: comparaison-de-secret-non-constante
+    languages: [rust]
+    severity: WARNING
+    message: Secret comparé par == . Comparer en temps constant (subtle, ou hmac::Mac::verify_slice).
+    metadata: {cwe: "CWE-208", owasp: "A02:2021 Cryptographic Failures"}
+    patterns:
+      - pattern-either:
+          - pattern: $A == $B
+          - pattern: $A != $B
+      - metavariable-regex:
+          metavariable: $A
+          regex: (?i)(secret|password|mot_de_passe|digest|signature|hmac|empreinte|token_hash|jeton)$
+  - id: panique-dans-la-couche-http
+    languages: [rust]
+    severity: WARNING
+    message: unwrap, expect ou panic! dans un gestionnaire HTTP. Une panique coupe la connexion au lieu d'un refus nommé.
+    metadata: {cwe: "CWE-248", owasp: "A04:2021 Insecure Design"}
+    paths:
+      include: ["/src/http/"]
+    patterns:
+      - pattern-either:
+          - pattern: $X.unwrap()
+          - pattern: $X.expect(...)
+          - pattern: panic!(...)
+      - pattern-not-inside: |
+          #[cfg(test)]
+          mod $M { ... }
