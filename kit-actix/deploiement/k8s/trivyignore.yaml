@@ -11,3 +11,12 @@ vulnerabilities:
       Debian a publié 3.0.22, distroless pas encore (épingle de versions.env = dernière publiée le
       2026-11-30). Retirer cette entrée et monter l'épingle dès que la base corrigée est publiée.
     expired_at: 2026-12-30
+  - id: CVE-2026-136270
+    statement: >-
+      libc6 2.36-9+deb12u14 de la base distroless cc-debian12 (correctif Debian : deb12u15).
+      Non atteignable : le défaut ne touche que les programmes AT_SECURE (setuid ou setgid) ;
+      l'image n'en contient aucun (vérifié le 2026-12-20 sur l'export de kit-actix:k8s), le
+      conteneur tourne en 65532 sans shell, allowPrivilegeEscalation à false. Distroless n'a pas
+      publié de base corrigée (épingle de versions.env = dernière publiée, vérifiée le 2026-12-20).
+      Retirer cette entrée et monter l'épingle dès que la base corrigée est publiée.
+    expired_at: 2027-01-19

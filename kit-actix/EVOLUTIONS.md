@@ -175,6 +175,15 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     `harness/run-conformite.sh`, `harness/fuzz/verdict.py`, `harness/dast/verdict.py`).
   - **Conduite** : reprendre si le projet a gardé ces harnais.
 
+- ➕ **k8s : exception datée pour CVE-2026-136270 (glibc de la base distroless)**. Le scan d'image du
+  gate `k8s` rougit sur libc6 2.36-9+deb12u14 (Haute, correctif Debian deb12u15) ; distroless
+  cc-debian12 n'a pas encore publié de base corrigée (même empreinte le 2026-12-20). Le défaut ne
+  touche que les programmes setuid ou setgid, dont l'image n'a aucun : exception dans
+  `deploiement/k8s/trivyignore.yaml`, expirant le 2027-01-19 (délai du plan pour une Haute).
+  - **Zone** : code du projet (`deploiement/k8s/trivyignore.yaml`).
+  - **Conduite** : monter l'épingle `RUNTIME_IMAGE` de `deploiement/k8s/versions.env` dès que la
+    base corrigée paraît, puis retirer l'entrée ; au-delà du 2027-01-19, arbitrage du PO.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
