@@ -186,6 +186,13 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Décision** : validée par le PO le 2026-12-20 ; à l'échéance, reconstruire si distroless
     publie deb12u15, sinon arbitrage.
 
+- ➕ **Noms de commandes alignés sur les deux autres kits : `harness/run-verify.sh` et
+  `harness/run-architecture.sh`**. Fins lanceurs de `harness/verify.sh` et `harness/architecture.sh`
+  (règles inchangées) ; `ci.sh` et `AGENTS.md` les appellent. Le journal du pilote nomme désormais
+  ces gates `run-verify` et `run-architecture`.
+  - **Zone** : code du projet (`harness/run-verify.sh`, `harness/run-architecture.sh`, `harness/ci.sh`).
+  - **Conduite** : copier les deux lanceurs ; les anciennes commandes restent valables.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
