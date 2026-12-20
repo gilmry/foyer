@@ -17,6 +17,11 @@ impl FakeRepo {
 }
 impl TodoRepository for FakeRepo {
     async fn find(&self, owner_id: &str, id: &str) -> Result<Option<Todo>, RepoError> {
+        // Comme PostgreSQL (erreur 22021 sur un octet NUL, colonne de 64) : un identifiant impossible
+        // qui atteindrait le port serait une panne, jamais un « introuvable » (SEC-K11).
+        if id.is_empty() || id.len() > 64 || id.chars().any(char::is_control) {
+            return Err(RepoError::Panne("identifiant impossible reçu par le port".into()));
+        }
         Ok(self.store.lock().unwrap().get(id).filter(|t| t.owner_id() == owner_id).cloned())
     }
     async fn find_all(&self, owner_id: &str) -> Result<Vec<Todo>, RepoError> {

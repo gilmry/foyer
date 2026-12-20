@@ -67,6 +67,25 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     sans conception est désormais joué sur les exigences du kit : une exigence que le projet a
     retirée du code sort du modèle par décision écrite, pas par effacement de la citation.
 
+- ⚠️ **Gate `mutants` (mutants déclarés), socle : `harness/mutants.py`,
+  `harness/mutants-autotest.sh`**. Port pour Rust du gate de kit-fastapi
+  (`skills/ADR-mutants-declares.md`) : chaque mutant de `tests/mutants/catalogue.toml` est tiré
+  d'une exigence `SEC-Kxx`, rattaché à sa CWE, joué sur une copie par `cargo test` dans l'image du
+  kit (compilation d'abord : un mutant qui ne compile pas est signalé à part) ; rouge si la réalité
+  diffère de la déclaration. `MUTANTS_BASE=<commit>` ne joue que les fichiers changés. Le gate
+  lui-même est testé par `mutants-autotest.sh` (huit cas, environ 30 s).
+  - **Mesuré** : 5 mutants (SEC-K05, K06, K07, K10, K11). Au premier passage, le mutant qui retire
+    le refus des caractères de contrôle dans un identifiant (SEC-K11, CWE-158) **survivait** : le
+    double de dépôt des tests répondait « introuvable » à l'identifiant à octet NUL, comme le
+    cas d'usage. Le double se comporte désormais comme PostgreSQL (panne sur un identifiant
+    impossible) et le test tue le mutant. Environ 5 min.
+  - **Zone** : **socle** pour `harness/mutants.py` et `harness/mutants-autotest.sh` (ajoutés à
+    `socle.txt`, `socle.sha256` régénéré) ; code du projet pour `run-mutants.sh`, le catalogue et
+    `tests/application.rs`.
+  - **Conduite** : remplacer les deux fichiers du socle ; reprendre `run-mutants.sh` et le
+    catalogue ; jouer le gate : un survivant est un trou de test, il se tue par un test (seul un
+    survivant devient une story, jamais une ligne retirée du catalogue).
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

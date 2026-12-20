@@ -1,0 +1,69 @@
+# Catalogue des mutants déclarés (gate `mutants`, harness/mutants.py ; skills/ADR-mutants-declares.md).
+# Écrit par les gardiens (AppSec pour SEC-xxx et SEC-Kxx, testing engineer pour les règles suivies),
+# relu en revue. Chaque mutant casse UNE règle, nommée dans `protege`, de la façon dont l'exigence le
+# dit ; 5 au plus par exigence. `avant` doit figurer exactement une fois dans `fichier`.
+# `tests` désigne des FICHIERS : `tests/<nom>.rs` (cible d'intégration sans base) ou un fichier de
+# `src/` (ses tests unitaires, `--lib`). Sélectionner le plus petit ensemble qui doit tuer le mutant :
+# chaque mutant recompile la caisse du kit.
+# Un trou de preuve connu se déclare `attendu = "survivant"` avec sa story ; le gate est rouge dès
+# que la réalité diffère de la déclaration. Une story ne fait que ré-ancrer (`fichier`, `avant`) ;
+# supprimer un mutant ou changer son `apres` passe par la revue du gardien.
+# Facultatif : `cwe = ["CWE-n"]` et `capec = ["CAPEC-n"]` relient le mutant aux catalogues MITRE ;
+# le gate les ignore, `python3 -I tools/cwe/veille.py statut <projet> --kit actix` (dépôt Foyer) en
+# tire la couverture par exigence et les faiblesses applicables orphelines (skills/ADR-veille-cwe.md).
+# Exigences du kit : docs/modele-de-menaces.md. Un projet ajoute les siennes (SEC-xxx) à la suite.
+
+[[mutant]]
+id = "M-SEC-K10-proprietaire-1"
+protege = "SEC-K10"
+cwe = ["CWE-639"]
+fichier = "src/domain/mod.rs"
+avant = "if owner_id.trim().is_empty() {"
+apres = "if false {"
+tests = ["src/domain/mod.rs"]
+note = "Un todo sans propriétaire serait accepté : le cloisonnement ne tiendrait plus."
+
+[[mutant]]
+id = "M-SEC-K06-verrou-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "src/domain/identity.rs"
+avant = "if let Some(until) = self.until.filter(|u| *u > now) {"
+apres = "if let Some(until) = self.until.filter(|u| *u < now) {"
+tests = ["src/domain/identity.rs", "tests/identity.rs"]
+note = "Le verrou posé ne refuse plus les essais pendant sa durée."
+
+[[mutant]]
+id = "M-SEC-K05-leurre-1"
+protege = "SEC-K05"
+cwe = ["CWE-204", "CWE-208"]
+fichier = "src/application/identity.rs"
+avant = """
+        let Some(record) = self.accounts.find_by_email(&email).await? else {
+            self.hasher.verify_dummy(password).await;
+"""
+apres = """
+        let Some(record) = self.accounts.find_by_email(&email).await? else {
+"""
+tests = ["tests/identity.rs"]
+note = "Un compte inconnu ne paierait plus la vérification factice : le temps dirait qui a un compte."
+
+[[mutant]]
+id = "M-SEC-K07-borne-1"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/domain/identity.rs"
+avant = "password.chars().count() <= PASSWORD_MAX && "
+apres = ""
+tests = ["tests/identity.rs"]
+note = "Un secret démesuré atteindrait le hachage (déni de service par Argon2id)."
+
+[[mutant]]
+id = "M-SEC-K11-identifiant-1"
+protege = "SEC-K11"
+cwe = ["CWE-158"]
+fichier = "src/application/mod.rs"
+avant = " && !id.chars().any(char::is_control)"
+apres = ""
+tests = ["tests/application.rs"]
+note = "Un identifiant avec octet NUL atteindrait la base, qui le refuse en erreur 500."
