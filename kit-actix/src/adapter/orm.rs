@@ -3,8 +3,11 @@
 //! de persistance `todo_entity::Model` ↔ la forme stockée du domaine `TodoStocke`.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use sea_orm::sea_query::{Alias, Expr, OnConflict};
-use sea_orm::{ActiveValue::Set, ColumnTrait, Database, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::sea_query::{Expr, OnConflict};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbBackend, EntityTrait,
+    QueryFilter, QueryOrder, Statement, TransactionTrait,
+};
 
 use crate::domain::{RepoError, TodoStocke, TodoStore};
 
@@ -58,80 +61,99 @@ pub struct OrmTodoRepository {
     db: DatabaseConnection,
 }
 
+fn panne(e: sea_orm::DbErr) -> RepoError {
+    RepoError::Panne(e.to_string())
+}
+
 impl OrmTodoRepository {
     pub fn new(db: DatabaseConnection) -> Self {
         Self { db }
     }
+
+    /// Unité de travail (ADR-008, seconde barrière) : une transaction qui déclare d'abord son
+    /// propriétaire, lu par la politique de ligne ; bornée à la transaction (`true`), la variable
+    /// disparaît au COMMIT et ne suit pas la connexion rendue au pool.
+    async fn unite_de_travail(&self, owner_id: &str) -> Result<DatabaseTransaction, RepoError> {
+        let txn = self.db.begin().await.map_err(panne)?;
+        txn.execute(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT set_config('todo.owner_id', $1, true)",
+            [owner_id.into()],
+        ))
+        .await
+        .map_err(panne)?;
+        Ok(txn)
+    }
 }
 
-// Chaque requête filtre le propriétaire (`Column::OwnerId.eq(…)`), comme l'adaptateur CQRS.
+// Première barrière : chaque requête filtre le propriétaire (`Column::OwnerId.eq(…)`), comme
+// l'adaptateur CQRS. Seconde barrière : chacune passe par l'unité de travail de ce propriétaire.
 impl TodoStore for OrmTodoRepository {
     async fn find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
-        let m = Entity::find_by_id(id.to_string())
-            .filter(Column::OwnerId.eq(owner_id))
-            .one(&self.db)
-            .await
-            .map_err(|e| RepoError::Panne(e.to_string()))?;
+        let txn = self.unite_de_travail(owner_id).await?;
+        let m = Entity::find_by_id(id.to_string()).filter(Column::OwnerId.eq(owner_id)).one(&txn).await.map_err(panne)?;
+        txn.commit().await.map_err(panne)?;
         Ok(m.map(to_domain))
     }
 
     async fn find_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError> {
+        let txn = self.unite_de_travail(owner_id).await?;
         let ms = Entity::find()
             .filter(Column::OwnerId.eq(owner_id))
             .order_by_asc(Column::CreatedAt)
             .order_by_asc(Column::Id)
-            .all(&self.db)
+            .all(&txn)
             .await
-            .map_err(|e| RepoError::Panne(e.to_string()))?;
+            .map_err(panne)?;
+        txn.commit().await.map_err(panne)?;
         Ok(ms.into_iter().map(to_domain).collect())
     }
 
     async fn save(&self, todo: &TodoStocke) -> Result<(), RepoError> {
-        let am = ActiveModel {
-            id: Set(todo.id.clone()),
-            owner_id: Set(Some(todo.owner_id.clone())),
-            title: Set(todo.title.clone()),
-            done: Set(todo.done),
-            created_at: Set(parse_ts(&todo.created_at)),
-            updated_at: Set(parse_ts(&todo.updated_at)),
-        };
-        // Mise à jour seulement si la ligne existante a le même propriétaire (jamais de
-        // réattribution) ; sinon rien n'est écrit, ce que sea-orm signale par `RecordNotInserted`.
-        let res = Entity::insert(am)
-            .on_conflict(
-                OnConflict::column(Column::Id)
-                    .update_columns([Column::Title, Column::Done, Column::UpdatedAt])
-                    .action_and_where(Expr::col((Entity, Column::OwnerId)).eq(Expr::col((Alias::new("excluded"), Column::OwnerId))))
-                    .to_owned(),
-            )
-            .exec_without_returning(&self.db)
-            .await;
-        match res {
-            Ok(_) | Err(sea_orm::DbErr::RecordNotInserted) => Ok(()),
-            Err(e) => Err(RepoError::Panne(e.to_string())),
+        let txn = self.unite_de_travail(&todo.owner_id).await?;
+        // La mise à jour ne vise que la ligne de ce propriétaire ; à défaut, l'insertion ne fait
+        // rien si l'identifiant existe déjà chez un autre compte (invisible sous la politique) :
+        // ni modifié, ni réattribué. Pas de `ON CONFLICT DO UPDATE`, qui lèverait une erreur sur la
+        // ligne d'autrui sous la politique de ligne.
+        let maj = Entity::update_many()
+            .col_expr(Column::Title, Expr::value(todo.title.clone()))
+            .col_expr(Column::Done, Expr::value(todo.done))
+            .col_expr(Column::UpdatedAt, Expr::value(parse_ts(&todo.updated_at)))
+            .filter(Column::OwnerId.eq(todo.owner_id.as_str()))
+            .filter(Column::Id.eq(todo.id.as_str()))
+            .exec(&txn)
+            .await
+            .map_err(panne)?;
+        if maj.rows_affected == 0 {
+            let am = ActiveModel {
+                id: Set(todo.id.clone()),
+                owner_id: Set(Some(todo.owner_id.clone())),
+                title: Set(todo.title.clone()),
+                done: Set(todo.done),
+                created_at: Set(parse_ts(&todo.created_at)),
+                updated_at: Set(parse_ts(&todo.updated_at)),
+            };
+            match Entity::insert(am)
+                .on_conflict(OnConflict::column(Column::Id).do_nothing().to_owned())
+                .exec_without_returning(&txn)
+                .await
+            {
+                Ok(_) | Err(sea_orm::DbErr::RecordNotInserted) => {}
+                Err(e) => return Err(panne(e)),
+            }
         }
+        txn.commit().await.map_err(panne)
     }
 
     async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
-        Entity::delete_by_id(id.to_string())
-            .filter(Column::OwnerId.eq(owner_id))
-            .exec(&self.db)
-            .await
-            .map_err(|e| RepoError::Panne(e.to_string()))?;
-        Ok(())
+        let txn = self.unite_de_travail(owner_id).await?;
+        Entity::delete_by_id(id.to_string()).filter(Column::OwnerId.eq(owner_id)).exec(&txn).await.map_err(panne)?;
+        txn.commit().await.map_err(panne)
     }
 
     async fn owners(&self) -> Result<Vec<String>, RepoError> {
-        use sea_orm::{QuerySelect, SelectColumns};
-        let ids: Vec<Option<String>> = Entity::find()
-            .select_only()
-            .select_column(Column::OwnerId)
-            .filter(Column::OwnerId.is_not_null())
-            .distinct()
-            .into_tuple()
-            .all(&self.db)
-            .await
-            .map_err(|e| RepoError::Panne(e.to_string()))?;
-        Ok(ids.into_iter().flatten().collect())
+        // Même lecture que l'adaptateur CQRS, sur le pool de sea-orm (ADR-008 : sans propriétaire
+        // déclaré, la table des todos ne rend rien ; on part des comptes).
+        super::proprietaires_des_todos(self.db.get_postgres_connection_pool()).await
     }
 }

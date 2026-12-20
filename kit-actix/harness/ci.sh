@@ -22,7 +22,7 @@ for reglage in KIT_K8S KIT_ATELIER; do
 done
 non_joues=()
 
-run bash "$ROOT/harness/run-verify.sh"      # structurel (G1/G2/G3/H1/C1/K1)
+run bash "$ROOT/harness/run-verify.sh"      # structurel (G1/G2/G3/H1/C1/R1/K1)
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
 run bash "$ROOT/harness/run-sast.sh"         # SAST Opengrep, règles Rust locales : rouge hors du tri (plancher)

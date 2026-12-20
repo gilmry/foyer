@@ -145,7 +145,8 @@ pub trait TodoStore {
     async fn find_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError>;
     async fn save(&self, todo: &TodoStocke) -> Result<(), RepoError>;
     async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError>;
-    /// Les propriétaires qui ont au moins un todo (protection en masse de l'existant).
+    /// Les propriétaires qui ont au moins un todo (protection en masse de l'existant). Sous la
+    /// politique de ligne (ADR-008), l'adaptateur les cherche compte par compte.
     async fn owners(&self) -> Result<Vec<String>, RepoError>;
 }
 

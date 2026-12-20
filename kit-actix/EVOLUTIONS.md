@@ -193,6 +193,25 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Zone** : code du projet (`harness/run-verify.sh`, `harness/run-architecture.sh`, `harness/ci.sh`).
   - **Conduite** : copier les deux lanceurs ; les anciennes commandes restent valables.
 
+- ⚠️ **Seconde barrière du cloisonnement : politique de ligne PostgreSQL forcée** (ADR-008, SEC-K23,
+  transposition de l'ADR-004 de kit-fastapi). Migration `0005_row_level_security` : `todos` sous
+  `ENABLE` et `FORCE ROW LEVEL SECURITY`, politique unique `owner_id = todo_proprietaire()` en lecture
+  et en écriture, `TRUNCATE` refusé par déclencheur. Les deux adaptateurs (sqlx et sea-orm) passent
+  chaque opération par une unité de travail qui pose `set_config('todo.owner_id', …, true)` ; `save`
+  devient `UPDATE` puis `INSERT … ON CONFLICT DO NOTHING` ; `owners()` part des comptes ; `accounts
+  adopt` lève `FORCE` dans sa seule transaction. Preuves : comparateur du catalogue et requêtes sans
+  filtre dans `integration` ; règle **R1** de `verify` (`harness/politique_de_ligne.py`, repris à
+  l'identique, python3 requis) ; quatre mutants déclarés, joués par le gate `mutants`, qui accepte
+  désormais des sélections `.py` (unittest).
+  - **Zone** : socle (`harness/mutants.py`, `harness/mutants-autotest.sh`) et code du projet (migration,
+    adaptateurs, `src/bin/integration.rs`, `harness/verify.sh`, `harness/e2e-effacement.sh`,
+    `harness/e2e-k8s.sh`, `harness/repeter-deploiement.sh`, `atelier/compose.yml`).
+  - **Conduite** : appliquer la migration (`migrate up`) ; toute requête sur une table à propriétaire
+    passe par l'unité de travail ; toute nouvelle table à `owner_id` reçoit la même barrière dans sa
+    migration (R1 rougit sinon). **Les sauvegardes de la base métier se font par un rôle au-dessus de
+    la politique** (superutilisateur ou `BYPASSRLS`) : sous le login applicatif, `pg_dump` ne lit plus
+    aucun todo. Une console sous ce login ne voit plus rien sans poser la variable.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

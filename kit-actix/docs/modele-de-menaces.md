@@ -37,6 +37,7 @@ ou un coffre de clés indisponible.
 |---|---|---|---|
 | SEC-K10 | Un objet a toujours un propriétaire ; chaque compte ne liste que les siens, et l'objet d'autrui est introuvable comme un identifiant inexistant | lecture ou modification des données d'autrui | `src/domain/mod.rs`, port `TodoRepository` |
 | SEC-K11 | Un identifiant impossible (octet NUL, démesuré) est introuvable sans atteindre la persistance | erreur de la base déclenchable par l'appelant | `src/application/mod.rs` |
+| SEC-K23 | Seconde barrière en base : toute table à propriétaire est sous politique de ligne **forcée**, unique et exacte (lecture et écriture au propriétaire déclaré pour la transaction par l'unité de travail des dépôts), `TRUNCATE` y est refusé, le login n'a pas `BYPASSRLS` ; une requête qui oublie le filtre ne voit et ne touche que les lignes de l'appelant (gate `integration` sur le schéma migré, règle R1 de `verify` sur les migrations). Même exigence que la K39 de kit-fastapi | fuite ou écrasement des objets de tous par une requête sans filtre (CWE-639) | ADR-008 |
 
 ## Socle : protection par personne (nouveaux standards, ADR-002)
 

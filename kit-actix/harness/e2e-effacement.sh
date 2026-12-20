@@ -130,7 +130,7 @@ verifier "sessions A et B" "200 200" "$(session a) $(session b)"
 verifier "A et B écrivent" "201 201 201" "$(creer a "secret-a1") $(creer a "secret-a2") $(creer b "secret-b1")"
 verifier "chacun relit les siens" "secret-a1,secret-a2 secret-b1" "$(titres a) $(titres b)"
 verifier "aucun titre en clair dans la base métier" "3 0" \
-  "$(kit_sql "SELECT count(*) FROM todos WHERE title LIKE 'pp1:%'") $(kit_sql "SELECT count(*) FROM todos WHERE title LIKE '%secret%'")"
+  "$(kit_sql_controle "SELECT count(*) FROM todos WHERE title LIKE 'pp1:%'") $(kit_sql_controle "SELECT count(*) FROM todos WHERE title LIKE '%secret%'")"
 verifier "aucun courriel en clair : chiffré sous la clé de sa personne, index aveugle" "2 0" \
   "$(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
 verifier "la clé d'index vient du dépôt (hmac, sans rotation)" 1 "$(grep -c 'kit-actix-index importée (hmac)' "$T/amorcage.log" || true)"
@@ -161,14 +161,16 @@ verifier "une enveloppe v1 volée ne s'ouvre plus, même avec l'accès de l'appl
 unset jeton ANCIENNE
 
 echo "[3. droit à l'effacement]"
-# Sauvegardes prises AVANT l'effacement : base métier entière, table des clés du coffre.
-docker exec todo-postgres pg_dump -U "$KIT_DB" -d "$KIT_DB" -Fc > "$T/metier.dump"
+# Sauvegardes prises AVANT l'effacement : base métier entière, table des clés du coffre. La base
+# métier est sauvegardée par le rôle de sauvegarde (ici le superutilisateur de l'image, CNPG :
+# postgres) : sous la politique de ligne forcée (ADR-008), le login applicatif n'en lirait aucun todo.
+docker exec todo-postgres pg_dump -U todo -d "$KIT_DB" -Fc > "$T/metier.dump"
 docker exec todo-postgres pg_dump -U "$CLES_DB" -d "$CLES_DB" --data-only -t cles_personnes > "$T/cles.sql"
 cp "$T/a.cookie" "$T/a-avant.cookie"; cp "$T/a.csrf" "$T/a-avant.csrf"   # la session de A, volée avec la base
 verifier "sans la phrase de confirmation : refus" 400 "$(auth a -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/me" "${JSON[@]}" -d '{"confirmation":"oui"}')"
 verifier "DELETE /api/auth/me depuis la session de A" 200 "$(auth a -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/me" "${JSON[@]}" -d '{"confirmation":"effacer mon compte"}')"
 verifier "compte et todos de A supprimés" "0 0" \
-  "$(kit_sql "SELECT count(*) FROM accounts WHERE id = '$ID_COMPTE_A'") $(kit_sql "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A'")"
+  "$(kit_sql "SELECT count(*) FROM accounts WHERE id = '$ID_COMPTE_A'") $(kit_sql_controle "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A'")"
 verifier "clé de A détruite, celle de B intacte" "0 1" \
   "$(sql_cles "SELECT count(*) FROM cles_personnes WHERE personne_id = '$ID_COMPTE_A'") $(sql_cles "SELECT count(*) FROM cles_personnes")"
 verifier "destruction journalisée (motif effacement)" 1 "$(sql_cles "SELECT count(*) FROM destructions WHERE motif = 'effacement'")"
@@ -180,7 +182,7 @@ echo "[4. la sauvegarde de la base métier, restaurée, ne rend rien]"
 arreter_app
 reset_schema
 docker exec -i todo-postgres pg_restore -U "$KIT_DB" -d "$KIT_DB" --no-owner < "$T/metier.dump"
-verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(kit_sql "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
+verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(kit_sql_controle "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
 demarrer_app
 verifier "A ne peut plus se connecter : son courriel restauré ne s'ouvre plus" 401 "$(session a)"
 verifier "sa session restaurée ne nomme plus personne" 401 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")"
@@ -198,7 +200,7 @@ sleep $((TTL + 1))
 verifier "A ne relit toujours rien, B tout" "200 0 secret-b1" "$(liste a-avant) $(titres b)"
 
 echo "[6. perte totale : tout se reconstruit depuis les sauvegardes et une seule clé age]"
-docker exec todo-postgres pg_dump -U "$KIT_DB" -d "$KIT_DB" -Fc > "$T/metier-final.dump"
+docker exec todo-postgres pg_dump -U todo -d "$KIT_DB" -Fc > "$T/metier-final.dump"   # rôle de sauvegarde (ADR-008)
 docker exec todo-postgres pg_dump -U "$CLES_DB" -d "$CLES_DB" -Fc > "$T/cles-final.dump"
 journaux_avant=$(docker logs "$cid" 2>&1)
 arreter_app

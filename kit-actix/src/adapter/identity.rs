@@ -47,12 +47,19 @@ impl SqlxAccountRepository {
 
     /// Commande d'opérateur `accounts adopt` : rattache au compte les todos sans propriétaire
     /// (antérieurs à la migration 0002). Rend leur nombre.
+    /// Un todo sans propriétaire est invisible à tous sous la politique de ligne (ADR-008 §4) :
+    /// FORCE est levé DANS cette transaction et rendu avant le COMMIT ; une erreur annule tout, et
+    /// aucune autre transaction ne voit la table sans FORCE (verrou exclusif le temps de la commande).
     pub async fn adopt_orphans(&self, account_id: &str) -> Result<u64, RepoError> {
+        let mut tx = self.pool.begin().await.map_err(repo)?;
+        sqlx::query("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY").execute(&mut *tx).await.map_err(repo)?;
         let r = sqlx::query("UPDATE todos SET owner_id = $1 WHERE owner_id IS NULL")
             .bind(account_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(repo)?;
+        sqlx::query("ALTER TABLE todos FORCE ROW LEVEL SECURITY").execute(&mut *tx).await.map_err(repo)?;
+        tx.commit().await.map_err(repo)?;
         Ok(r.rows_affected())
     }
 }

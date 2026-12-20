@@ -67,6 +67,10 @@ KIT_DB=kit_actix_app
 DB_ENV=(-e DB_HOST=127.0.0.1 -e DB_PORT="$KIT_PG_PORT" -e DB_NAME="$KIT_DB" -e DB_USER="$KIT_DB" -e DB_PASSWORD="$KIT_DB")
 # Lecture SQL par le login applicatif (gates : vérifier ce qui est en base, jamais l'écrire).
 kit_sql() { docker exec todo-postgres psql -U "$KIT_DB" -d "$KIT_DB" -tAc "$1"; }
+# Lecture de CONTRÔLE de la table des todos, au-dessus de la politique de ligne (ADR-008) : le login
+# applicatif n'y voit rien sans propriétaire déclaré, une sauvegarde non plus. Le superutilisateur
+# de l'image joue le rôle de sauvegarde (CNPG : postgres) ; jamais pour écrire.
+kit_sql_controle() { docker exec todo-postgres psql -U todo -d "$KIT_DB" -tAc "$1"; }
 _psql_admin() { docker exec -i todo-postgres psql -U todo -d todo -q -v ON_ERROR_STOP=1 "$@" >/dev/null; }
 
 # Le login et sa base, créés s'ils manquent (idempotent).

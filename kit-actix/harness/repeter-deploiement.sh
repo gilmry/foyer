@@ -150,6 +150,7 @@ verifier ".env créé sur la cible, droits 600" "[ \"\$(sur_cible 'stat -c %a $D
 verifier ".pgpass.gen supprimé une fois .env écrit" "sur_cible '[ ! -e $DOSSIER/.pgpass.gen ]'"
 verifier "aucun compilateur sur la cible (le serveur ne compile rien)" "! sur_cible 'command -v cargo rustc cc gcc' >/dev/null"
 verifier "le login de la base est sans privilège" "[ \"\$(sql \"SELECT rolsuper OR rolbypassrls OR rolcreaterole FROM pg_roles WHERE rolname = current_user\")\" = f ]"
+verifier "la table des todos est sous politique de ligne forcée (ADR-008)" "[ \"\$(sql \"SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass\")\" = t ]"
 verifier "aucun compte posé par le déploiement (ni migration, ni script)" "[ \"\$(sql 'SELECT COUNT(*) FROM accounts')\" = 0 ]"
 verifier "inscription fermée sur l'instance (.env)" "sur_cible 'grep -qx TODO_REGISTRATION=closed $DOSSIER/.env'"
 verifier "comptes du smoke créés par la commande d'opérateur" "creer_compte '$EMAIL_A' \"\$MDP_A\" >/dev/null && creer_compte '$EMAIL_B' \"\$MDP_B\" >/dev/null"

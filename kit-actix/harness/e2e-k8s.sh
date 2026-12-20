@@ -223,6 +223,8 @@ verifier "A et B écrivent" "201 201" "$(creer a secret-a1) $(creer b secret-b1)
 verifier "chacun relit les siens" "secret-a1 secret-b1" "$(titres a) $(titres b)"
 verifier "base métier : ni titre ni courriel en clair" "0 0" \
   "$(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM todos WHERE title LIKE '%secret%'") $(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
+verifier "CNPG : todos sous politique de ligne forcée, deux todos lus par le superutilisateur (ADR-008)" "t 2" \
+  "$(sql kit-production kit-pg kit_actix_app "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass") $(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM todos")"
 
 echo "[4. réseau fermé, Pod Security « restricted »]"
 # sonde <nom> <oui|non : étiquette d'accès aux données> <commande sh> : rend la sortie du pod.

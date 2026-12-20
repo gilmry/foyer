@@ -3,7 +3,8 @@
 # Sept cas sur une mini-caisse Rust jetable (sans dépendance, compilée en utilisateur du poste dans un
 # dossier jetable) : tué (0), survivant non déclaré (1), survivant déclaré (0), survivant déclaré
 # mais tué (1), orphelin (2), sélection vide (3), catalogue mal formé (4) ; et un mutant qui ne
-# compile pas (3).
+# compile pas (3). Sélection en Python (unittest) : tué (0), survivant non déclaré (1), sélection
+# vide (3), mélange de .rs et .py (4).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_rust_image
@@ -56,6 +57,23 @@ fn libelle_existe() {
 }
 RS
 : > "$T/tests/vide.rs"
+cat > "$T/regle.txt" <<'TXT'
+seuil = 18
+TXT
+cat > "$T/tests/test_regle.py" <<'PY'
+import unittest
+from pathlib import Path
+
+
+class Regle(unittest.TestCase):
+    def test_seuil(self):
+        self.assertIn("seuil = 18", (Path(__file__).resolve().parents[1] / "regle.txt").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
+PY
+printf 'import unittest\nunittest.main()\n' > "$T/tests/test_vide.py"
 echate=0
 [ -z "${AUTOTEST_GARDER:-}" ] || { trap - EXIT; echo "dossier : $T"; }
 cas() { # nom, code attendu, contenu du catalogue
@@ -101,6 +119,26 @@ cas "mutant qui ne compile pas" 3 "$M
 avant = \"if age < 18 {\"
 apres = \"if age < \\\"18\\\" {\"
 tests = [\"tests/regle.rs\"]"
+P='[[mutant]]
+id = "M-R-seuil-1"
+protege = "R-seuil"
+fichier = "regle.txt"'
+cas "python : tué" 0 "$P
+avant = \"seuil = 18\"
+apres = \"seuil = 17\"
+tests = [\"tests/test_regle.py\"]"
+cas "python : survivant non déclaré" 1 "$P
+avant = \"seuil = 18\"
+apres = \"seuil = 18  # commentaire\"
+tests = [\"tests/test_regle.py\"]"
+cas "python : sélection vide" 3 "$P
+avant = \"seuil = 18\"
+apres = \"seuil = 17\"
+tests = [\"tests/test_vide.py\"]"
+cas "python : mélange de .rs et .py" 4 "$P
+avant = \"seuil = 18\"
+apres = \"seuil = 17\"
+tests = [\"tests/test_regle.py\", \"tests/regle.rs\"]"
 cas "catalogue mal formé" 4 "$M
 avant = \"if age < 18 {\"
 apres = \"if age < 17 {\""

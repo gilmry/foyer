@@ -13,7 +13,9 @@ l'arbre de travail, et rejoue les tests qu'il désigne. Il compare le verdict à
 
 `tests` désigne des FICHIERS : `tests/<nom>.rs` devient `--test <nom>`, un fichier de `src/`
 devient `--lib` (ses tests unitaires). `filtre` (facultatif) restreint aux tests dont le nom le
-contient.
+contient. Une sélection de fichiers `.py` (unittest, bibliothèque standard ; ex. la lecture des
+migrations de la seconde barrière, ADR-008) est jouée par `python3 -I -B <fichier>` sur la copie,
+sans Docker ; on ne mélange pas `.rs` et `.py` dans un même mutant.
 
 Le gate est rouge quand la réalité diffère de la déclaration, dans un sens ou dans l'autre (cliquet,
 comme `architecture-ecarts.txt`) : un survivant non déclaré, ou un survivant déclaré qui est
@@ -87,8 +89,12 @@ def lire_catalogue(chemin: Path, racine: Path) -> tuple[list[dict], list[str]]:
             erreurs.append(f"{ou} : `avant` et `apres` identiques")
         if not isinstance(m["tests"], list) or not m["tests"] or not all(isinstance(t, str) and t for t in m["tests"]):
             erreurs.append(f"{ou} : `tests` doit être une liste non vide de fichiers de test")
-        elif not all((racine / t).is_file() and t.endswith(".rs") for t in m["tests"]):
-            erreurs.append(f"{ou} : `tests` nomme un fichier .rs absent du dépôt")
+        elif not all((racine / t).is_file() and t.endswith((".rs", ".py")) for t in m["tests"]):
+            erreurs.append(f"{ou} : `tests` nomme un fichier .rs ou .py absent du dépôt")
+        elif len({Path(t).suffix for t in m["tests"]}) != 1:
+            erreurs.append(f"{ou} : `tests` mélange .rs et .py")
+        elif m["tests"][0].endswith(".py") and "filtre" in m:
+            erreurs.append(f"{ou} : `filtre` ne vaut que pour cargo test")
         if "filtre" in m and not isinstance(m["filtre"], str):
             erreurs.append(f"{ou} : `filtre` est un texte")
         attendu = m.get("attendu", "tué")
@@ -155,6 +161,26 @@ class Cargo:
         return code, time.monotonic() - debut
 
 
+def jouer_python(copie: Path, tests: list[str], delai: int) -> tuple[int, float]:
+    """Tests unittest d'une sélection `.py` : 0 vert, 1 un test rougit, 124 délai dépassé, 4 aucun
+    test joué, autre : erreur. `-I` : ni l'environnement ni le dossier courant ; `-B` : aucun cache."""
+    debut = time.monotonic()
+    pire = 0
+    for t in tests:
+        try:
+            essai = subprocess.run([sys.executable, "-I", "-B", str(copie / t)], cwd=copie,
+                                   capture_output=True, text=True, timeout=delai)
+        except subprocess.TimeoutExpired:
+            return 124, time.monotonic() - debut
+        if essai.returncode == 0 and not re.search(r"^Ran [1-9]", essai.stderr, re.M):
+            return 4, time.monotonic() - debut
+        code = {0: 0, 1: 1}.get(essai.returncode, essai.returncode)
+        if code not in (0, 1):
+            return code, time.monotonic() - debut
+        pire = max(pire, code)
+    return pire, time.monotonic() - debut
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--racine", default=str(Path(__file__).resolve().parent.parent))
@@ -184,6 +210,11 @@ def main() -> int:
         return 5
 
     cargo = Cargo(a.image, a.cible, a.registre or None, a.utilisateur, a.delai)
+
+    def jouer(m: dict) -> tuple[int, float]:
+        if m["tests"][0].endswith(".py"):
+            return jouer_python(copie, m["tests"], a.delai)
+        return cargo.jouer(copie, selection(m), m.get("filtre", ""))
     resultats: list[dict] = []
     pire = 0
     debut = time.monotonic()
@@ -199,7 +230,7 @@ def main() -> int:
         for m in mutants:
             cle = (tuple(m["tests"]), m.get("filtre", ""))
             if cle not in base_ok:
-                base_ok[cle], _ = cargo.jouer(copie, selection(m), m.get("filtre", ""))
+                base_ok[cle], _ = jouer(m)
         # 2. chaque mutant, appliqué puis rétabli
         for m in mutants:
             r = {"id": m["id"], "protege": m["protege"], "fichier": m["fichier"], "cwe": m.get("cwe", []),
@@ -217,7 +248,7 @@ def main() -> int:
             else:
                 cible.write_text(texte.replace(m["avant"], m["apres"], 1), encoding="utf-8")
                 try:
-                    code, duree = cargo.jouer(copie, selection(m), m.get("filtre", ""))
+                    code, duree = jouer(m)
                 finally:
                     cible.write_text(texte, encoding="utf-8")
                 r["duree_s"] = round(duree, 1)

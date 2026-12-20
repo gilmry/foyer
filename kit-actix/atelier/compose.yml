@@ -153,6 +153,7 @@ services:
     command: ["bash", "/workspace/atelier/garde.sh"]
     environment:
       ATELIER_MODE: ${ATELIER_MODE:-complet}
+      FOYER_ATELIER: "1"     # verify saute R1 (python3 absent de l'image), en le disant
     volumes:
       - ..:/workspace:ro     # il lit le code, il n'y écrit jamais
       - ./etat:/etat         # seul endroit où il écrit : le verdict
