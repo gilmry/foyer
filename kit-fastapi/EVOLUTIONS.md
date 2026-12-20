@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Gitleaks n'analyse plus le bytecode Python** (`harness/gitleaks.toml` : `__pycache__/` rejoint
+  `node_modules/` parmi les sorties exclues). Un `.pyc` resté sur le poste recopiait une chaîne
+  annotée `gitleaks:allow` dans sa source, sans l'annotation, et rougissait `plancher`.
+  - **Zone** : code du projet. **Conduite** : reprendre la ligne.
+
 - ➕ **ESLint des îlots, au jalon (foyer#85)**, repris de kit-actix à l'identique.
   `harness/run-lint.sh` joue aussi ESLint 10 sur `frontend-todos/` (eslint-plugin-svelte,
   typescript-eslint sans typage, règles recommandées ; le client généré n'est pas relu), par
