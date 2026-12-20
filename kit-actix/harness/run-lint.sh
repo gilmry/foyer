@@ -4,6 +4,7 @@
 # (tools/gates/ADR-outillage.md), dans l'image du kit (+ clippy, docker/lint.Dockerfile), avec les
 # volumes de compilation des gates. clippy ne produit pas de SARIF (format imposé) : son rapport
 # est le JSON de cargo, écart nommé. Rapport : harness/rapports/lint/clippy.json.
+# Îlots Svelte : ESLint, par harness/lint-front.sh (foyer#85), SARIF dans le même dossier.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SORTIE="$ROOT/harness/rapports/lint"
@@ -19,4 +20,5 @@ if [ -s "$SORTIE/clippy.json" ]; then
 else
   echo "lint (jalon) : ⚠ rapport non produit (compilation impossible ?) ; rien n'est bloqué"
 fi
+bash "$ROOT/harness/lint-front.sh" "$SORTIE"
 exit 0

@@ -119,6 +119,23 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     chaque règle avec sa raison. Une règle acceptée l'est pour toute la cible : le contrôle fin
     (cookie de session `HttpOnly`) reste au gate `e2e`.
 
+- ➕ **ESLint des îlots, au jalon (foyer#85)**. `harness/run-lint.sh` joue aussi ESLint 10 sur
+  `frontend-todos/` (eslint-plugin-svelte, typescript-eslint sans typage, règles recommandées ; le
+  client généré n'est pas relu), par `harness/lint-front.sh` : image node épinglée, sources copiées
+  dans le conteneur, `npm ci` du verrou, JSON d'ESLint converti en SARIF sans dépendance
+  (`frontend-todos/scripts/eslint-sarif.mjs` ; le formateur SARIF publié tire une seconde copie
+  d'ESLint 8). Rapport `harness/rapports/lint/eslint.sarif`, jamais bloquant ; environ 20 s
+  (réseau requis pour `npm ci`).
+  - **Mesuré** : 0 constat sur l'îlot du kit ; témoin (variable inutilisée, `any`, `debugger`) :
+    3 constats au rapport, sortie 0. Le gate `plancher` reste vert (SBOM du front : 195
+    composants, aucune vulnérabilité).
+  - **Zone** : code du projet (`frontend-todos/package.json` et son verrou : six dépendances de
+    développement, `frontend-todos/eslint.config.mjs`, `frontend-todos/scripts/eslint-sarif.mjs`,
+    `harness/lint-front.sh`, une ligne de `harness/run-lint.sh`). Ces trois fichiers sont les mêmes
+    dans les trois kits.
+  - **Conduite** : reprendre les fichiers et les dépendances (`npm install`) ; trier les constats
+    en gate review ; les règles propres au projet s'ajoutent dans sa configuration.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

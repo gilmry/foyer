@@ -35,7 +35,7 @@ Volumes de cache cargo → compilations rapides après la première.
 |---|---|---|
 | `verify` (G1/G2/G3/H1/C1/K1) | `bash harness/verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
-| `lint` (clippy (JSON de cargo), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
+| `lint` (clippy (JSON de cargo) et, pour les îlots, ESLint avec eslint-plugin-svelte et typescript-eslint (SARIF, `harness/lint-front.sh`, configuration `frontend-todos/eslint.config.mjs`, foyer#85), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `sast` (Opengrep sans réseau, règles Rust locales `harness/sast/*.yml` (SARIF) ; **plancher** : rouge sur tout constat absent de `harness/sast/acceptes.txt`, ou sans rapport lisible ; verdict `harness/sast/verdict.py` ; `harness/rapports/sast/` ; raisons : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` | — |
 | `contrat` (api.ts à jour) | `bash harness/run-contract.sh` | — |
 | `unit`+`bdd` (domaine+application, protection par personne ; **le code tient le contrat** : `tests/contrat.rs`) | `bash harness/run-tests.sh` | — |
