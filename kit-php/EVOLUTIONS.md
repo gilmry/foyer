@@ -13,6 +13,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **ESLint des îlots, au jalon (foyer#85)**, repris de kit-actix. `harness/run-lint.sh` joue
+  aussi ESLint 10 sur `frontend-todos/` (eslint-plugin-svelte, typescript-eslint sans typage,
+  règles recommandées ; le client généré n'est pas relu), par `harness/lint-front.sh` : image node
+  épinglée, sources copiées dans le conteneur, `npm ci` du verrou, JSON converti en SARIF sans
+  dépendance (`frontend-todos/scripts/eslint-sarif.mjs`). Rapport
+  `harness/rapports/lint/eslint.sarif`, jamais bloquant (réseau requis pour `npm ci`).
+  - **Mesuré** : 0 constat sur l'îlot du kit ; témoin (variable inutilisée, `any`, `debugger`) :
+    3 constats au rapport, sortie 0. Le gate `plancher` reste vert (SBOM du front : 195
+    composants, aucune vulnérabilité).
+  - **Zone** : code du projet (`frontend-todos/package.json` et son verrou : six dépendances de
+    développement ; `frontend-todos/eslint.config.mjs`, `frontend-todos/scripts/eslint-sarif.mjs`
+    et `harness/lint-front.sh`, identiques dans les trois kits ; une ligne de `harness/run-lint.sh`).
+  - **Conduite** : reprendre les fichiers et les dépendances (`npm install`) ; trier les constats
+    en gate review ; les règles propres au projet s'ajoutent dans sa configuration.
 - ⚠️ **`doc-vivante` devient bloquant** (`harness/run-demo.sh`, dans `ci.sh`), comme dans les deux
   autres kits : le parcours de référence filmé et la vitrine doivent passer. Mesuré vert le
   2026-12-20 (10 étapes narrées).
