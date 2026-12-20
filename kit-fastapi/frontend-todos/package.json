@@ -8,8 +8,14 @@
     "build": "vite build"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-svelte": "^3.24.1",
+    "globals": "^17.15.0",
     "svelte": "^5.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
     "vite": "^6.0.0"
   }
 }
