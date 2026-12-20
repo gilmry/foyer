@@ -1,4 +1,4 @@
-"""Règles C1 (par opération servie) du gate `verify` de kit-php, jouées sur le poste par
+"""Règles C1 (par opération servie) et P1 du gate `verify` de kit-php, jouées sur le poste par
 harness/run-verify.sh après harness/verify.php. Bibliothèque standard seule.
 
 - C1, contrat : il décrit les schémas de sécurité `sessionCookie` (cookie) et `bearerToken`
@@ -10,6 +10,7 @@ harness/run-verify.sh après harness/verify.php. Bibliothèque standard seule.
   opérations du contrat que vanilla ne sert pas sont écrites dans
   `harness/rapports/contrat/a-servir.txt` (connexion, inscription, émission de jeton : par décision,
   ADR-001 §6 ; il n'y a donc pas de `CONTRAT_COMPLET` ici, apiplatform sert tout le contrat).
+- P1 : un projet dérivé ne garde aucune variable du kit d'exemple (harness/residus_kit.py).
 
     python3 -I harness/verify_c1_p1.py <servi-vanilla.json>
 """
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from harness.contrat_servi import VERBES, _securite, ecarts, reduire  # noqa: E402
+from harness.residus_kit import regle_p1  # noqa: E402
 
 
 def regles_du_contrat(contrat: dict) -> list[str]:
@@ -62,9 +64,10 @@ def main(argv: list[str]) -> int:
         sortie.mkdir(parents=True, exist_ok=True)
         (sortie / "a-servir.txt").write_text("".join(o + "\n" for o in a_servir), encoding="utf-8")
         print(f"  vanilla sert {gardees} opération(s) sur {total} ; les autres : harness/rapports/contrat/a-servir.txt")
+    echecs += regle_p1(ROOT)
     for e in echecs:
         print("  ✗ " + e)
-    print("verify (C1 par opération servie) : " + ("🔴" if echecs else "🟢"))
+    print("verify (C1 par opération servie, P1) : " + ("🔴" if echecs else "🟢"))
     return 1 if echecs else 0
 
 

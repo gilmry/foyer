@@ -13,6 +13,14 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Règle P1 « résidus du kit » dans `verify`** (aligné sur kit-fastapi :
+  `harness/residus_kit.py` et son test, identiques à `PORTEE` près, qui ajoute `src`, `bin` et
+  `composer.json`). Inopérante dans le kit ; armée dans un projet dérivé dès que son registre
+  (`PROJET.md`, `RETROFIT.md` ou `RELEASE.md`) porte l'origine du kit : rouge sur toute variable
+  `TODO_*` restante (`TODO_HTTP`, `TODO_PERSISTENCE`, `TODO_PHP_IMAGE`…), hors fichiers du socle.
+  Témoin : une copie du kit avec un `PROJET.md` portant `kit-origine:` rougit (19 restes).
+  - **Conduite** : renommer les variables `TODO_*` au préfixe du projet (code, harnais,
+    composition, déploiement), puis rejouer `verify`. Les variables `KIT_*` ne sont pas visées.
 - ⚠️ **C1 par opération servie, contrat servi pour le fuzz et le DAST** (aligné sur kit-fastapi).
   L'adaptateur vanilla déclare les opérations qu'il sert (`Application::OPERATIONS`, avec leur
   schéma de sécurité) et son routeur refuse toute autre en 404 avant de chercher le code. Le gate

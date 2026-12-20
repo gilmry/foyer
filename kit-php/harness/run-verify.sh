@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gate `verify` / `plancher` — via Docker (pas de PHP local requis) : harness/verify.php (G1, G2, H1,
 # C1 présence, D1, K1), puis harness/verify_c1_p1.py sur le poste (C1 par opération servie de
-# l'adaptateur vanilla et règles de sécurité du contrat).
+# l'adaptateur vanilla et règles de sécurité du contrat ; P1, armée dans un projet dérivé).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_php_image
