@@ -18,6 +18,7 @@ run bash "$ROOT/harness/run-architecture.sh"   # sens des dépendances entre cou
 
 # 2. Contrat : client TYPÉ api.ts à jour vs OpenAPI (anti-drift, image node).
 run bash "$ROOT/harness/run-contract.sh"
+run bash "$ROOT/harness/front-autotest.sh"  # témoins : un octet d'écart, une opération non générée rougissent le gate contrat
 
 # 3. Tests domaine + application (sans DB).
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-Kxx (kit) et SEC-xxx (projet) citée par un test

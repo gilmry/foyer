@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Gate `contrat` durci** (aligné sur kit-fastapi) : arbre monté en lecture seule, client
+  régénéré hors de l'arbre et comparé octet pour octet, nombre d'opérations et schémas de sécurité
+  du contrat vérifiés dans le client. `harness/front-autotest.sh` (identique à kit-fastapi) le
+  prouve : copie intacte verte, `api.ts` altéré d'un octet rouge, opération ajoutée au contrat sans
+  régénérer rouge ; dans `ci.sh`. Zone : code du projet, à reprendre tel quel.
 - ⚠️ **SAST en échec fermé, front analysé** (aligné sur kit-fastapi). Le verdict passe dans
   `harness/sast_verdict.py` (bibliothèque standard, le même que kit-fastapi à `.php` près) : rouge
   aussi sur un tri périmé ou sans raison au `TRIAGE.md`, une exception à une règle
