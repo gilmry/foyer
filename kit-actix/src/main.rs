@@ -25,7 +25,7 @@ use todo::adapter::{connect_pool, connect_pool_lazy, migrations, Persistance};
 use todo::domain::identity::IdentityMode;
 use todo::http::auth::IdentityConfig;
 use todo::http::mesure::{self, Mesure};
-use todo::http::{configure, en_tetes_securite, AppState};
+use todo::http::{configure, en_tetes_securite, journal_5xx, AppState};
 
 /// Refus de démarrer : un message d'une ligne qui nomme la cause, jamais la valeur d'un secret,
 /// et le code de sortie « erreur de configuration » (78).
@@ -84,6 +84,7 @@ async fn main() -> std::io::Result<()> {
         let avec_mesure = state.mesure.is_some();
         App::new()
             .wrap(en_tetes_securite())
+            .wrap(actix_web::middleware::from_fn(journal_5xx))
             .app_data(web::Data::new(state.clone()))
             .configure(configure)
             .configure(|cfg| {

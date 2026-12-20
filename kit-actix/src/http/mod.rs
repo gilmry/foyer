@@ -155,6 +155,22 @@ fn repo<'a>(state: &'a AppState, s: &'a RepoChoisi) -> TodoProtege<'a, RepoChois
 /// En-têtes de sécurité posés sur **toutes** les réponses (pages, fichiers, API, erreurs). Ils
 /// sont émis par l'application : sur un hébergement infogéré, rien ne garantit qu'un frontal les
 /// ajoute.
+/// Journal des réponses 5xx : une ligne `réponse 5xx <code> <méthode> <motif de route>` sur la
+/// sortie d'erreur, jamais le chemin réel ni la requête (identifiants, paramètres : CWE-532). Les
+/// contrôles dynamiques (`fuzz`, `dast`) comptent ces lignes : sans elles, une erreur du serveur
+/// sous attaque ne laisserait aucune trace.
+pub async fn journal_5xx(
+    req: actix_web::dev::ServiceRequest,
+    next: actix_web::middleware::Next<impl actix_web::body::MessageBody>,
+) -> Result<actix_web::dev::ServiceResponse<impl actix_web::body::MessageBody>, actix_web::Error> {
+    let res = next.call(req).await?;
+    if res.status().is_server_error() {
+        let motif = res.request().match_pattern().unwrap_or_else(|| "(hors route)".into());
+        eprintln!("réponse 5xx {} {} {}", res.status().as_u16(), res.request().method(), motif);
+    }
+    Ok(res)
+}
+
 pub fn en_tetes_securite() -> actix_web::middleware::DefaultHeaders {
     actix_web::middleware::DefaultHeaders::new()
         .add(("Strict-Transport-Security", "max-age=31536000"))

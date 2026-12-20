@@ -32,6 +32,26 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     `TRIAGE.md`) ; ajouter les règles du projet à côté. Un projet dont la revue humaine est réelle
     peut garder ce contrôle au jalon : c'est une décision tracée en ADR.
 
+- ⚠️ **Fuzz du contrat au plancher : `harness/run-fuzz.sh`**. Schemathesis (image épinglée par
+  empreinte) engendre des requêtes depuis `openapi/todos.openapi.json` contre une **cible jetable**
+  (`harness/cible-jetable.sh` : réseau interne, PostgreSQL à elle, rôle sans privilège, serveur du
+  kit compilé dans son volume) ; les deux persistances, sqlx CQRS **et** sea-orm. Verdict séparé,
+  `harness/fuzz/verdict.py`, qui échoue fermé : rouge sur un cas en échec, une persistance sans
+  passage, un rapport absent, ou une ligne `réponse 5xx` ou `panicked at` au journal du serveur.
+  Pour cela, `src/http/mod.rs` reçoit le middleware `journal_5xx` (une ligne sur la sortie
+  d'erreur par réponse 5xx : code, méthode, gabarit de route, jamais le contenu).
+  - **Mesuré** : 1 317 cas par persistance, aucune 5xx, environ 4 min avec la compilation.
+    Témoin : un corps JSON invalide qui fait paniquer le serveur (`expect` au lieu du 400) rougit
+    le gate (code 1, 44 paniques par persistance). Deux témoins n'ont **pas** rougi le fuzz : une
+    injection SQL dans l'`INSERT` (aucun libellé engendré ne contenait d'apostrophe) et le contrôle
+    de l'octet NUL retiré des identifiants ; ils sont vus par le SAST, le DAST et les mutants
+    déclarés. Le fuzz cherche la panne, pas la faille.
+  - **Zone** : code du projet (`harness/run-fuzz.sh`, `harness/fuzz/`, `harness/cible-jetable.sh`,
+    `journal_5xx` dans `src/http/mod.rs` et `src/main.rs`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre le middleware, la cible jetable, le script et le verdict ; adapter
+    l'amorçage du jeton de la cible si le projet a changé l'authentification ; une 5xx trouvée se
+    corrige (jamais de cas exclu sans raison écrite).
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
