@@ -28,3 +28,91 @@ avant = "elif len(title) > TITLE_MAX:"
 apres = "elif len(title) > TITLE_MAX + 1:"
 tests = ["tests/unit/test_rules.py"]
 note = "La borne du libellé décalée d'un caractère."
+
+# Second facteur (ADR-003, foyer#47) : exigences SEC-K06, SEC-K36 à SEC-K38 de docs/modele-de-menaces.md.
+
+[[mutant]]
+id = "M-SEC-K36-rejeu-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "if egal and retenu is None and (dernier_pas is None or pas > dernier_pas):"
+apres = "if egal and retenu is None:"
+tests = ["tests/unit/test_second_factor.py", "tests/application/test_second_factor_cas.py"]
+note = "Un code TOTP déjà accepté servirait une seconde fois dans sa fenêtre : rejeu d'un code observé."
+
+[[mutant]]
+id = "M-SEC-K36-fenetre-1"
+protege = "SEC-K36"
+cwe = ["CWE-287"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "for pas in range(courant - TOLERANCE, courant + TOLERANCE + 1):"
+apres = "for pas in range(courant - TOLERANCE - 1, courant + TOLERANCE + 2):"
+tests = ["tests/unit/test_second_factor.py"]
+note = "La fenêtre d'acceptation élargie d'un pas de chaque côté : un code périmé ou anticipé passerait."
+
+[[mutant]]
+id = "M-SEC-K36-partielle-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "app/application/identity/second_factor.py"
+avant = "if not self._tokens.consume(fingerprint(self._key, partial)):"
+apres = "if False:"
+tests = ["tests/application/test_second_factor_cas.py"]
+note = "La session partielle survivrait à la vérification : rejouée, elle ouvrirait d'autres sessions complètes."
+
+[[mutant]]
+id = "M-SEC-K37-exige-1"
+protege = "SEC-K37"
+cwe = ["CWE-308"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "if reglage != FACULTATIF or exige_pour_le_compte:"
+apres = "if exige_pour_le_compte:"
+tests = ["tests/unit/test_second_factor.py", "tests/application/test_second_factor_cas.py"]
+note = "Sous `exige`, un compte sans facteur aurait sa session complète sur le seul mot de passe."
+
+[[mutant]]
+id = "M-SEC-K37-origine-1"
+protege = "SEC-K37"
+cwe = ["CWE-352"]
+fichier = "app/http/common.py"
+avant = """        raise Unauthenticated()
+    if _origin_matches(request) is not True:
+        raise OriginRefused()
+    resolve = ResolveIdentity(p.tokens, RealClock(), config.secret_key())
+    if partial:"""
+apres = """        raise Unauthenticated()
+    resolve = ResolveIdentity(p.tokens, RealClock(), config.secret_key())
+    if partial:"""
+tests = ["tests/http/test_second_factor_http.py"]
+note = "Les routes du second facteur accepteraient une requête à cookie d'une autre origine."
+
+[[mutant]]
+id = "M-SEC-K06-seuil-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "app/application/identity/attempt_guard.py"
+avant = "if previous >= rules.LOCK_THRESHOLD:"
+apres = "if previous > rules.LOCK_THRESHOLD:"
+tests = ["tests/application/test_identity.py", "tests/application/test_second_factor_cas.py"]
+note = "Un essai de plus avant le verrouillage."
+
+[[mutant]]
+id = "M-SEC-K06-croissance-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "app/domain/identity/rules.py"
+avant = "return min(LOCK_BASE * (2 ** doublings), LOCK_MAX)"
+apres = "return LOCK_BASE"
+tests = ["tests/application/test_identity.py"]
+note = "L'attente ne croîtrait plus : une minute entre deux rafales, sans fin."
+
+[[mutant]]
+id = "M-SEC-K38-c1-1"
+protege = "SEC-K38"
+cwe = ["CWE-287"]
+fichier = "harness/verify.py"
+avant = 'if attendu is None and "preauthCookie" in requis:'
+apres = "if False:"
+tests = ["tests/harness/test_verify_c1.py"]
+note = "C1 laisserait passer une opération ouverte à la session partielle du second facteur."

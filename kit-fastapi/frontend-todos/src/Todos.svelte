@@ -9,6 +9,13 @@
 
   let ready = $state(false); // l'état de connexion est-il connu ?
   let account = $state(null); // { id, email } une fois connecté
+  // Second facteur (ADR-003) : '' | 'mfa' (code attendu) | 'enrolement' (à enrôler) | 'codes'
+  // (codes de récupération à noter). La session partielle est un cookie HttpOnly : invisible ici.
+  let step = $state('');
+  let code = $state('');
+  let enrolment = $state(null); // { secret, otpauthUri }, montré une seule fois
+  let recoveryCodes = $state([]);
+  let pendingAccount = null;
   let mode = $state('login'); // 'login' | 'register'
   let email = $state('');
   let password = $state('');
@@ -52,14 +59,71 @@
     ev.preventDefault();
     try {
       if (mode === 'register') await client.register({ email, password });
-      account = await client.login({ email, password });
+      const signedIn = await client.login({ email, password });
       password = '';
       error = '';
-      await load();
+      pendingAccount = { id: signedIn.id, email: signedIn.email };
+      if (signedIn.step === 'mfa') {
+        step = 'mfa';
+      } else if (signedIn.step === 'enrolement') {
+        enrolment = await client.startSecondFactorEnrolment();
+        step = 'enrolement';
+      } else {
+        await enter();
+      }
     } catch (e) {
       password = '';
       error = e?.message ?? 'Erreur';
     }
+  }
+
+  async function enter() {
+    account = pendingAccount;
+    pendingAccount = null;
+    step = '';
+    code = '';
+    enrolment = null;
+    recoveryCodes = [];
+    await load();
+  }
+
+  // Toute 401 sur le second facteur : session partielle échue (dix minutes) ou code refusé.
+  function onSecondFactorFailure(e) {
+    code = '';
+    error = e?.message ?? 'Erreur';
+  }
+
+  async function onVerify(ev) {
+    ev.preventDefault();
+    try {
+      await client.verifySecondFactor({ code });
+      error = '';
+      await enter();
+    } catch (e) {
+      onSecondFactorFailure(e);
+    }
+  }
+
+  async function onConfirmEnrolment(ev) {
+    ev.preventDefault();
+    try {
+      const result = await client.confirmSecondFactorEnrolment({ code });
+      recoveryCodes = Array.isArray(result?.recoveryCodes) ? result.recoveryCodes : [];
+      enrolment = null;
+      code = '';
+      error = '';
+      step = 'codes';
+    } catch (e) {
+      onSecondFactorFailure(e);
+    }
+  }
+
+  function backToLogin() {
+    step = '';
+    code = '';
+    enrolment = null;
+    pendingAccount = null;
+    error = '';
   }
 
   async function onLogout() {
@@ -71,6 +135,7 @@
     account = null;
     todos = [];
     error = '';
+    step = '';
   }
 
   function switchMode() {
@@ -114,6 +179,52 @@
 <section class="todos">
   {#if !ready}
     <p class="empty">Chargement…</p>
+  {:else if step === 'mfa'}
+    <h1>Code de vérification</h1>
+    <form class="auth" onsubmit={onVerify}>
+      <label>
+        Code à 6 chiffres de votre application, ou un code de récupération
+        <input type="text" bind:value={code} autocomplete="one-time-code" inputmode="text"
+               maxlength="20" required />
+      </label>
+      <button type="submit">Vérifier</button>
+    </form>
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+    <button type="button" class="switch" onclick={backToLogin}>Revenir à la connexion</button>
+  {:else if step === 'enrolement' && enrolment}
+    <h1>Activer le second facteur</h1>
+    <p class="hint">
+      Ajoutez ce compte à votre application d'authentification (clé à saisir, ou lien sur un
+      téléphone), puis entrez le code qu'elle affiche. Cette clé ne sera plus montrée.
+    </p>
+    <p class="secret"><code>{enrolment.secret}</code></p>
+    <p><a href={enrolment.otpauthUri}>Ouvrir dans l'application d'authentification</a></p>
+    <form class="auth" onsubmit={onConfirmEnrolment}>
+      <label>
+        Code à 6 chiffres
+        <input type="text" bind:value={code} autocomplete="one-time-code" inputmode="numeric"
+               maxlength="6" required />
+      </label>
+      <button type="submit">Activer</button>
+    </form>
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+    <button type="button" class="switch" onclick={backToLogin}>Revenir à la connexion</button>
+  {:else if step === 'codes'}
+    <h1>Codes de récupération</h1>
+    <p class="hint">
+      Chacun remplace une fois le code de l'application, si vous la perdez. Notez-les en lieu sûr :
+      ils ne seront plus montrés.
+    </p>
+    <ul class="codes">
+      {#each recoveryCodes as recovery (recovery)}
+        <li><code>{recovery}</code></li>
+      {/each}
+    </ul>
+    <button type="button" onclick={enter}>J'ai noté mes codes</button>
   {:else if !account}
     <h1>{mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
 
@@ -204,6 +315,8 @@
   li { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #eee; }
   li.done span { text-decoration: line-through; color: #999; }
   .delete { background: none; border: none; cursor: pointer; color: #c00; }
+  .secret code, .codes code { font-size: 1.1em; letter-spacing: 0.05em; word-break: break-all; }
+  .codes { columns: 2; padding-left: 1.2em; }
   .logout, .switch { background: none; border: none; padding: 0; cursor: pointer; color: #06c; text-decoration: underline; font: inherit; }
   .error { color: #c00; }
   .empty, .hint { color: #777; }

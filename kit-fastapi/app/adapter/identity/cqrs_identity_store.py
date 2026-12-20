@@ -1,4 +1,5 @@
 """Persistance de l'identité — option CQRS (SQL pur, psycopg) : comptes, jetons, essais.
+(Second facteur : `cqrs_second_factor_store.py`.)
 Implémente les ports AccountRepository, TokenRepository et LoginAttempts."""
 from __future__ import annotations
 
@@ -70,6 +71,14 @@ class CqrsTokenRepository:
             cur.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (token_hash,))
         self._conn.commit()
 
+    def consume(self, token_hash: str) -> bool:
+        # Un seul DELETE : deux transactions simultanées ne suppriment la ligne qu'une fois.
+        with self._conn.cursor() as cur:
+            cur.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (token_hash,))
+            consumed = cur.rowcount == 1
+        self._conn.commit()
+        return consumed
+
     def purge_expired(self, now: datetime) -> None:
         with self._conn.cursor() as cur:
             cur.execute("DELETE FROM auth_tokens WHERE expires_at <= %s", (now,))
@@ -96,6 +105,14 @@ class CqrsLoginAttempts:
             count = int(cur.fetchone()[0])
         self._conn.commit()
         return count
+
+    def latest(self, subject: str, excluding: str) -> datetime | None:
+        with self._conn.cursor() as cur:
+            cur.execute("SELECT MAX(attempted_at) FROM login_attempts WHERE subject = %s AND id <> %s",
+                        (subject, excluding))
+            row = cur.fetchone()
+        self._conn.commit()
+        return row[0] if row else None
 
     def remove(self, attempt_id: str) -> None:
         with self._conn.cursor() as cur:

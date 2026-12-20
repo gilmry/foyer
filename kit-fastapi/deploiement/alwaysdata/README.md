@@ -196,7 +196,10 @@ lisible par d'autres. Il contient la connexion à la base (`DB_HOST`, `DB_PORT`,
 `DB_USER`, `DB_PASSWORD`), la clé de l'instance `TODO_SECRET_KEY` (**tirée sur le serveur** par
 `openssl rand -hex 32`), `TODO_PUBLIC_URL` (l'adresse publique, qui sert au contrôle d'origine
 des requêtes à cookie ; **exigée** : sans elle l'application refuse de démarrer),
-`TODO_REGISTRATION='closed'`, et les deux adaptateurs :
+`TODO_REGISTRATION='closed'`, la clé du second facteur `TODO_MFA_KEY` (tirée sur le serveur de la
+même façon ; une instance d'avant le second facteur la reçoit au déploiement suivant, ajoutée en
+fin de fichier, seule écriture dans un `.env` existant), `TODO_SECOND_FACTEUR='exige'`, et les deux
+adaptateurs :
 
 ```sh
 TODO_HTTP='fastapi'        # ou 'starlette'
@@ -224,8 +227,12 @@ Créez deux comptes pour le smoke (commande ci-dessus), puis, depuis le poste :
 ```sh
 E2E_PROFIL=public E2E_BASE_URL=https://<adresse> \
 E2E_EMAIL_A=<courriel A> E2E_PASSWORD_A=<…> E2E_EMAIL_B=<courriel B> E2E_PASSWORD_B=<…> \
-  bash harness/e2e-smoke.sh
+E2E_ETAT_2FA=<dossier privé> bash harness/e2e-smoke.sh
 ```
+
+Au premier passage, le smoke enrôle le second facteur des deux comptes et garde leur clé TOTP
+dans `<dossier privé>/a.json.2fa` et `b.json.2fa` (droits 600) : les passages suivants la relisent.
+Un compte déjà enrôlé ailleurs donne sa clé par `E2E_TOTP_A` / `E2E_TOTP_B`.
 
 Le smoke ne remet rien à zéro : il supprime les todos qu'il crée et révoque ses jetons. Il joue le
 parcours de référence, l'identité et le cloisonnement, la session par cookie, vérifie que quatre
@@ -368,6 +375,11 @@ ln -sfn "$(readlink precedent)" courant.nouveau && mv -Tf courant.nouveau couran
   à 0 et faites appeler `/api/health` chaque minute par une tâche planifiée.
 - **La clé de l'instance** (`TODO_SECRET_KEY`) vit dans `.env`, sur le serveur seulement. La
   perdre ou la changer révoque toutes les sessions et tous les jetons ; les comptes restent.
+- **La clé du second facteur** (`TODO_MFA_KEY`, ADR-003) vit aussi dans `.env`, et seulement là.
+  La perdre ferme tous les seconds facteurs : chaque compte doit être remis à zéro
+  (`./lancer.sh outil app.accounts reset-second-factor <courriel>`) puis réenrôler. Pour la
+  changer, l'ancienne passe dans `TODO_MFA_KEY_ANCIENNES`. Un compte qui perd son téléphone utilise
+  un code de récupération, ou se fait remettre à zéro par la même commande.
 - **Les limites du kit en matière d'identité** (ADR-001) : limite d'essais par courriel et non
   par adresse, pas de confirmation de courriel ni de mot de passe oublié.
 - **La conformité** : lire les conditions de l'hébergeur avant toute donnée réelle

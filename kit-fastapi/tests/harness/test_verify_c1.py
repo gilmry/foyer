@@ -78,3 +78,19 @@ def test_un_jeton_porteur_sur_le_seul_mot_de_passe_rougit() -> None:  # @securit
     for contrat in (sur_identifiants, par_jeton):
         constats = verify.c1_regles_du_contrat(contrat)
         assert len(constats) == 1 and "issueToken" in constats[0]
+
+
+def test_la_session_partielle_hors_du_second_facteur_rougit() -> None:  # @security SEC-K38
+    assert verify.c1_regles_du_contrat(CONTRAT) == []
+    sur_les_todos = copy.deepcopy(CONTRAT)
+    sur_les_todos["paths"]["/api/todos"]["get"]["security"].append({"preauthCookie": []})
+    verification_sur_session = copy.deepcopy(CONTRAT)
+    verification_sur_session["paths"]["/api/auth/second-factor/verify"]["post"]["security"] = [
+        {"preauthCookie": []}, {"sessionCookie": []}]
+    enrolement_par_jeton = copy.deepcopy(CONTRAT)
+    enrolement_par_jeton["paths"]["/api/auth/second-factor/enrolment"]["post"]["security"].append(
+        {"bearerAuth": []})
+    for contrat, attendu in ((sur_les_todos, "preauthCookie"), (verification_sur_session, "verifySecondFactor"),
+                             (enrolement_par_jeton, "startSecondFactorEnrolment")):
+        constats = verify.c1_regles_du_contrat(contrat)
+        assert any(attendu in c for c in constats), constats

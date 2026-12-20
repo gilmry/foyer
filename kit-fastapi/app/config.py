@@ -9,7 +9,13 @@ Identité (ADR-001) :
   TODO_REGISTRATION   closed (défaut) | open : la route d'inscription est-elle ouverte ?
   TODO_PUBLIC_URL     adresse publique (https://…) : origine attendue des requêtes à cookie.
                       Exigée hors développement.
-  TODO_SESSION_TTL, TODO_BEARER_TTL  durées de vie en secondes (défauts : 12 h, 30 jours)."""
+  TODO_SESSION_TTL, TODO_BEARER_TTL  durées de vie en secondes (défauts : 12 h, 30 jours).
+Second facteur (ADR-003) :
+  TODO_SECOND_FACTEUR exige (défaut) | facultatif | suspendu. Toute autre valeur : refus de démarrer.
+  TODO_MFA_KEY        clé d'instance du chiffrement des secrets TOTP, 64 caractères hexadécimaux
+                      (32 octets) ; exigée sauf sous `suspendu` ; tirée sur le serveur par
+                      deployer.sh. `TODO_MFA_KEY_ANCIENNES` : anciennes clés, séparées par des
+                      virgules, encore lues (rotation)."""
 from __future__ import annotations
 
 import os
@@ -83,3 +89,36 @@ def session_ttl() -> timedelta:
 
 def bearer_ttl() -> timedelta:
     return _seconds("TODO_BEARER_TTL", 30 * 24 * 3600)
+
+
+def second_factor_setting() -> str:
+    from app.domain.identity.second_factor import EXIGE, REGLAGES
+    value = os.environ.get("TODO_SECOND_FACTEUR", EXIGE).strip().lower() or EXIGE
+    if value not in REGLAGES:
+        raise ConfigError("TODO_SECOND_FACTEUR doit valoir exige, facultatif ou suspendu.")
+    return value
+
+
+def _hex_key(name: str, value: str) -> bytes:
+    value = value.strip()
+    if len(value) != 64:
+        raise ConfigError(f"{name} doit compter 64 caractères hexadécimaux (32 octets).")
+    try:
+        return bytes.fromhex(value)
+    except ValueError as exc:
+        raise ConfigError(f"{name} doit compter 64 caractères hexadécimaux (32 octets).") from exc
+
+
+def mfa_keys() -> tuple[bytes, ...]:
+    """Clés du second facteur, la courante d'abord ; vide sous `suspendu` sans clé."""
+    from app.domain.identity.second_factor import SUSPENDU
+    current = os.environ.get("TODO_MFA_KEY", "")
+    if not current.strip():
+        if second_factor_setting() == SUSPENDU:
+            return ()
+        raise ConfigError("TODO_MFA_KEY est absente : elle est exigée sauf sous TODO_SECOND_FACTEUR=suspendu.")
+    keys = [_hex_key("TODO_MFA_KEY", current)]
+    for old in os.environ.get("TODO_MFA_KEY_ANCIENNES", "").split(","):
+        if old.strip():
+            keys.append(_hex_key("TODO_MFA_KEY_ANCIENNES", old))
+    return tuple(keys)

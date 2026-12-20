@@ -31,12 +31,12 @@ SQL
   docker run --rm --network "$CIBLE_ID" -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 \
     "${db[@]}" todo-kit-fastapi:local python -m app.migrate up >/dev/null 2>"$d/migration.txt" || return 1
   docker run -d --name "$CIBLE_ID-cible" --network "$CIBLE_ID" --network-alias cible -v "$ROOT":/app:ro -w /app \
-    -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 "${db[@]}" -e TODO_SECRET_KEY="$(kit_alea 32)" \
+    -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 "${db[@]}" -e TODO_SECRET_KEY="$(kit_alea 32)" -e TODO_MFA_KEY="$(kit_alea 32)" \
     -e TODO_REGISTRATION=open -e TODO_PUBLIC_URL=http://cible:8080 -e TODO_HTTP="$http" \
     -e TODO_PERSISTENCE="${TODO_PERSISTENCE:-cqrs}" todo-kit-fastapi:local \
     uvicorn app.http.app:app --host 0.0.0.0 --port 8080 --log-level "${CIBLE_JOURNAL:-warning}" >/dev/null || return 1
   # Un compte et son jeton porteur, créés par les routes publiques, depuis la cible elle-même :
-  # inscription, session, puis jeton depuis la session (harness/connexion.py).
+  # inscription, enrôlement du second facteur, session, puis jeton depuis la session (harness/connexion.py).
   CIBLE_JETON="$(docker exec -i -e MDP="$(kit_alea 16)" -e PYTHONPATH=/app -e CONNEXION_ORIGINE=http://cible:8080 "$CIBLE_ID-cible" python - <<'PY'
 import os, time, urllib.request
 from harness import connexion

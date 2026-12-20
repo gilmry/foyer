@@ -34,6 +34,7 @@ export interface HTTPValidationError {
 
 export interface Health {
   status: string;
+  secondFactor: string;
 }
 
 export interface LogoutResult {
@@ -54,6 +55,25 @@ export interface TodoView {
   done: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LoginView {
+  id: string;
+  email: string;
+  step: string;
+}
+
+export interface CodeInput {
+  code: string;
+}
+
+export interface EnrolmentView {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodesView {
+  recoveryCodes: string[];
 }
 
 export interface TokenView {
@@ -82,6 +102,12 @@ export const securitySchemes = {
     "description": "Session du front, posée par POST /api/auth/login (HttpOnly, SameSite=Strict, Secure).",
     "in": "cookie",
     "name": "__Host-todo_session"
+  },
+  "preauthCookie": {
+    "type": "apiKey",
+    "description": "Session partielle du second facteur, posée par POST /api/auth/login quand un code ou un enrôlement est attendu (dix minutes) ; n'ouvre que les routes du second facteur.",
+    "in": "cookie",
+    "name": "__Host-todo_preauth"
   }
 } as const;
 
@@ -90,6 +116,17 @@ export const operationSecurity = {
   "health": [],
   "register": [],
   "login": [],
+  "verifySecondFactor": [
+    "preauthCookie"
+  ],
+  "startSecondFactorEnrolment": [
+    "preauthCookie",
+    "sessionCookie"
+  ],
+  "confirmSecondFactorEnrolment": [
+    "preauthCookie",
+    "sessionCookie"
+  ],
   "issueToken": [
     "sessionCookie"
   ],
@@ -136,8 +173,14 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/health`, { method: 'GET' }) as Promise<Health>,
     register: (input: CredentialsInput): Promise<AccountView> =>
       transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
-    login: (input: CredentialsInput): Promise<AccountView> =>
-      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    login: (input: CredentialsInput): Promise<LoginView> =>
+      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<LoginView>,
+    verifySecondFactor: (input: CodeInput): Promise<AccountView> =>
+      transport(`api/auth/second-factor/verify`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    startSecondFactorEnrolment: (): Promise<EnrolmentView> =>
+      transport(`api/auth/second-factor/enrolment`, { method: 'POST' }) as Promise<EnrolmentView>,
+    confirmSecondFactorEnrolment: (input: CodeInput): Promise<RecoveryCodesView> =>
+      transport(`api/auth/second-factor/enrolment/confirm`, { method: 'POST', body: JSON.stringify(input) }) as Promise<RecoveryCodesView>,
     issueToken: (): Promise<TokenView> =>
       transport(`api/auth/token`, { method: 'POST' }) as Promise<TokenView>,
     logout: (): Promise<LogoutResult> =>

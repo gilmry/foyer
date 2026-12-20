@@ -49,8 +49,8 @@ def health(_: Request) -> JSONResponse:
     try:
         factory.ping()
     except Exception:  # noqa: BLE001 — la sonde ne dit jamais pourquoi
-        return JSONResponse({"status": "indisponible"}, status_code=503)
-    return JSONResponse({"status": "ok"})
+        return JSONResponse(common.health_view("indisponible"), status_code=503)
+    return JSONResponse(common.health_view("ok"))
 
 
 # --- Identité ---
@@ -73,7 +73,54 @@ async def login(request: Request) -> JSONResponse:
         with factory.persistence() as p:
             return common.log_in(p, body["email"], body["password"])
     issued = await run_in_threadpool(work)
-    response = JSONResponse({"id": issued.account_id, "email": body["email"].strip().lower()})
+    response = JSONResponse(common.login_view(issued, body["email"]))
+    common.set_session_cookie(response, issued)
+    return response
+
+
+# --- Second facteur (ADR-003) ---
+
+async def _code_body(request: Request) -> dict | None:
+    try:
+        return await _strict_body(request, {"code"})
+    except common.InvalidBody:
+        return None
+
+
+async def verify_second_factor(request: Request) -> JSONResponse:
+    body = await _code_body(request)
+
+    def work():
+        with factory.persistence() as p:
+            who = common.identify_second_factor(request, p, common.VERIFY_KINDS, session_allowed=False)
+            if body is None:
+                raise common.InvalidBody()
+            issued = common.verify_second_factor(p, who, body["code"])
+            return issued, common.account_view(p, who.identity)
+    issued, view = await run_in_threadpool(work)
+    response = JSONResponse(view)
+    common.set_session_cookie(response, issued)
+    return response
+
+
+def start_enrolment(request: Request) -> JSONResponse:
+    with factory.persistence() as p:
+        who = common.identify_second_factor(request, p, common.ENROLMENT_KINDS, session_allowed=True)
+        common.require_json(request)
+        return JSONResponse(common.start_enrolment(p, who))
+
+
+async def confirm_enrolment(request: Request) -> JSONResponse:
+    body = await _code_body(request)
+
+    def work():
+        with factory.persistence() as p:
+            who = common.identify_second_factor(request, p, common.ENROLMENT_KINDS, session_allowed=True)
+            if body is None:
+                raise common.InvalidBody()
+            return common.confirm_enrolment(p, who, body["code"])
+    view, issued = await run_in_threadpool(work)
+    response = JSONResponse(view)
     common.set_session_cookie(response, issued)
     return response
 
@@ -143,6 +190,9 @@ _routes = [
     Route("/api/health", health, methods=["GET"]),
     Route("/api/auth/register", register, methods=["POST"]),
     Route("/api/auth/login", login, methods=["POST"]),
+    Route("/api/auth/second-factor/verify", verify_second_factor, methods=["POST"]),
+    Route("/api/auth/second-factor/enrolment", start_enrolment, methods=["POST"]),
+    Route("/api/auth/second-factor/enrolment/confirm", confirm_enrolment, methods=["POST"]),
     Route("/api/auth/token", issue_token, methods=["POST"]),
     Route("/api/auth/logout", logout, methods=["POST"]),
     Route("/api/auth/me", me, methods=["GET"]),

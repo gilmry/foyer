@@ -26,8 +26,8 @@ from app.application.todo.toggle_todo import ToggleTodo
 from app.http import common
 from app.http.common import Caller
 from app.http.schemas import (
-    AccountView, CredentialsInput, DeleteResult, Error, ErrorList, Health, LogoutResult,
-    TodoCreateInput, TodoList, TodoView, TokenView,
+    AccountView, CodeInput, CredentialsInput, DeleteResult, EnrolmentView, Error, ErrorList, Health,
+    LoginView, LogoutResult, RecoveryCodesView, TodoCreateInput, TodoList, TodoView, TokenView,
 )
 
 # Ni /docs ni /openapi.json en service : le contrat est un fichier versionné (openapi/), et les
@@ -37,6 +37,12 @@ app = FastAPI(title="Todo — API", version="2.0.0", docs_url=None, redoc_url=No
 for _exc, _handler in common.EXCEPTION_HANDLERS.items():
     app.add_exception_handler(_exc, _handler)
 _OPEN_PATHS = frozenset({"/api/health", "/api/auth/register", "/api/auth/login"})
+# Routes du second facteur : leur identité est la session partielle (ADR-003).
+_SECOND_FACTOR_PATHS = {
+    "/api/auth/second-factor/verify": (common.VERIFY_KINDS, False),
+    "/api/auth/second-factor/enrolment": (common.ENROLMENT_KINDS, True),
+    "/api/auth/second-factor/enrolment/confirm": (common.ENROLMENT_KINDS, True),
+}
 
 
 def _on_invalid_request(request: Request, exc: Exception):
@@ -47,7 +53,10 @@ def _on_invalid_request(request: Request, exc: Exception):
     if request.url.path not in _OPEN_PATHS:
         try:
             with factory.persistence() as p:
-                common.identify(request, p)
+                if request.url.path in _SECOND_FACTOR_PATHS:
+                    common.identify_second_factor(request, p, *_SECOND_FACTOR_PATHS[request.url.path])
+                else:
+                    common.identify(request, p)
         except (common.Unauthenticated, common.OriginRefused) as refusal:
             return common.EXCEPTION_HANDLERS[type(refusal)](request, refusal)
     return common.EXCEPTION_HANDLERS[common.InvalidBody](request, exc)
@@ -62,6 +71,10 @@ _bearer = HTTPBearer(auto_error=False, scheme_name="bearerAuth",
 _cookie = APIKeyCookie(name=common.SESSION_COOKIE, auto_error=False, scheme_name="sessionCookie",
                        description="Session du front, posée par POST /api/auth/login "
                                    "(HttpOnly, SameSite=Strict, Secure).")
+_preauth = APIKeyCookie(name=common.PREAUTH_COOKIE, auto_error=False, scheme_name="preauthCookie",
+                        description="Session partielle du second facteur, posée par POST /api/auth/login "
+                                    "quand un code ou un enrôlement est attendu (dix minutes) ; "
+                                    "n'ouvre que les routes du second facteur.")
 
 _AUTH = {401: {"model": Error}, 403: {"model": Error}}
 _BODY = {422: {"model": Error}}
@@ -88,6 +101,20 @@ def session_caller(request: Request, p: Persistence = Depends(get_persistence),
     return who
 
 
+def verify_caller(request: Request, p: Persistence = Depends(get_persistence),
+                  _p=Security(_preauth)) -> Caller:
+    who = common.identify_second_factor(request, p, common.VERIFY_KINDS, session_allowed=False)
+    common.require_json(request)
+    return who
+
+
+def enrolment_caller(request: Request, p: Persistence = Depends(get_persistence),
+                     _p=Security(_preauth), _c=Security(_cookie)) -> Caller:
+    who = common.identify_second_factor(request, p, common.ENROLMENT_KINDS, session_allowed=True)
+    common.require_json(request)
+    return who
+
+
 def same_origin(request: Request) -> None:
     common.refuse_foreign_origin(request)
     common.require_json(request)
@@ -102,8 +129,8 @@ def health(response: Response) -> dict:
         factory.ping()
     except Exception:  # noqa: BLE001 — la sonde ne dit jamais pourquoi
         response.status_code = 503
-        return {"status": "indisponible"}
-    return {"status": "ok"}
+        return common.health_view("indisponible")
+    return common.health_view("ok")
 
 
 # --- Identité ---
@@ -115,13 +142,40 @@ def register(body: CredentialsInput, p: Persistence = Depends(get_persistence)) 
     return common.register(p, body.email, body.password).to_view()
 
 
-@app.post("/api/auth/login", response_model=AccountView, operation_id="login",
+@app.post("/api/auth/login", response_model=LoginView, operation_id="login",
           responses={401: {"model": Error}, 403: {"model": Error}, 429: {"model": Error}, **_BODY},
           dependencies=[Depends(same_origin)])
 def login(body: CredentialsInput, response: Response, p: Persistence = Depends(get_persistence)) -> dict:
     issued = common.log_in(p, body.email, body.password)
     common.set_session_cookie(response, issued)
-    return {"id": issued.account_id, "email": body.email.strip().lower()}
+    return common.login_view(issued, body.email)
+
+
+# --- Second facteur (ADR-003) ---
+
+@app.post("/api/auth/second-factor/verify", response_model=AccountView, operation_id="verifySecondFactor",
+          responses={**_AUTH, 429: {"model": Error}, **_BODY})
+def verify_second_factor(body: CodeInput, response: Response, who: Caller = Depends(verify_caller),
+                         p: Persistence = Depends(get_persistence)) -> dict:
+    issued = common.verify_second_factor(p, who, body.code)
+    common.set_session_cookie(response, issued)
+    return common.account_view(p, who.identity)
+
+
+@app.post("/api/auth/second-factor/enrolment", response_model=EnrolmentView,
+          operation_id="startSecondFactorEnrolment", responses={**_AUTH, 409: {"model": Error}})
+def start_enrolment(who: Caller = Depends(enrolment_caller), p: Persistence = Depends(get_persistence)) -> dict:
+    return common.start_enrolment(p, who)
+
+
+@app.post("/api/auth/second-factor/enrolment/confirm", response_model=RecoveryCodesView,
+          operation_id="confirmSecondFactorEnrolment",
+          responses={**_AUTH, 409: {"model": Error}, 429: {"model": Error}, **_BODY})
+def confirm_enrolment(body: CodeInput, response: Response, who: Caller = Depends(enrolment_caller),
+                      p: Persistence = Depends(get_persistence)) -> dict:
+    view, issued = common.confirm_enrolment(p, who, body.code)
+    common.set_session_cookie(response, issued)
+    return view
 
 
 @app.post("/api/auth/token", response_model=TokenView, operation_id="issueToken", responses=_AUTH)

@@ -1,5 +1,7 @@
 """Jeton d'accès — opaque. Seule son EMPREINTE est conservée : la valeur claire n'existe que dans
-la réponse qui la remet à l'appelant. `kind` distingue la session (cookie) du jeton porteur."""
+la réponse qui la remet à l'appelant. `kind` distingue la session (cookie) du jeton porteur, et
+les deux sessions PARTIELLES du second facteur (ADR-003) : `mfa` (code attendu) et `enrolement`
+(facteur à enrôler). Une session partielle n'ouvre que les routes du second facteur."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,7 +9,10 @@ from datetime import datetime
 
 SESSION = "session"
 BEARER = "bearer"
-KINDS = (SESSION, BEARER)
+MFA = "mfa"
+ENROLEMENT = "enrolement"
+PARTIAL = (MFA, ENROLEMENT)
+KINDS = (SESSION, BEARER, MFA, ENROLEMENT)
 
 
 @dataclass(frozen=True)

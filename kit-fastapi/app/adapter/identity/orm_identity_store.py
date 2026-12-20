@@ -70,6 +70,11 @@ class OrmTokenRepository:
         self._s.execute(delete(AuthTokenModel).where(AuthTokenModel.token_hash == token_hash))
         self._s.commit()
 
+    def consume(self, token_hash: str) -> bool:
+        consumed = self._s.execute(delete(AuthTokenModel).where(AuthTokenModel.token_hash == token_hash)).rowcount == 1
+        self._s.commit()
+        return consumed
+
     def purge_expired(self, now: datetime) -> None:
         self._s.execute(delete(AuthTokenModel).where(AuthTokenModel.expires_at <= now))
         self._s.commit()
@@ -90,6 +95,12 @@ class OrmLoginAttempts:
         )
         self._s.commit()
         return int(count or 0)
+
+    def latest(self, subject: str, excluding: str) -> datetime | None:
+        found = self._s.scalar(select(func.max(LoginAttemptModel.attempted_at))
+                               .where(LoginAttemptModel.subject == subject, LoginAttemptModel.id != excluding))
+        self._s.commit()
+        return found
 
     def remove(self, attempt_id: str) -> None:
         self._s.execute(delete(LoginAttemptModel).where(LoginAttemptModel.id == attempt_id))

@@ -13,13 +13,18 @@ from starlette.testclient import TestClient
 
 os.environ.setdefault("TODO_SECRET_KEY", "k" * 40)
 os.environ["TODO_SERVE_STATIC"] = "1"
+# Ces tests portent sur le premier temps : sans facteur enrôlé, `facultatif` ouvre la session.
+# Le second facteur sur HTTP : tests/http/test_second_factor_http.py.
+os.environ.setdefault("TODO_SECOND_FACTEUR", "facultatif")
+os.environ.setdefault("TODO_MFA_KEY", "ab" * 32)
 
 from app.adapter import factory  # noqa: E402
 from app.adapter.factory import Persistence  # noqa: E402
 from app.http import common  # noqa: E402
 from app.http.hardening import Hardening  # noqa: E402
 from tests.fakes.fake_identity import (  # noqa: E402
-    FakeAccountRepository, FakeLoginAttempts, FakeTokenRepository)
+    FakeAccountRepository, FakeLoginAttempts, FakeRecoveryCodeRepository, FakeSecondFactorRepository,
+    FakeTokenRepository)
 from tests.fakes.fake_repository import FakeTodoRepository  # noqa: E402
 
 REQUIRED = ("strict-transport-security", "x-content-type-options", "x-frame-options",
@@ -44,7 +49,8 @@ class _Calls:
 @pytest.fixture(params=["fastapi", "starlette"])
 def world(request, monkeypatch):
     module = importlib.import_module("app.http.api" if request.param == "fastapi" else "app.http.starlette_app")
-    state = Persistence(_Calls(), FakeAccountRepository(), FakeTokenRepository(), FakeLoginAttempts())
+    state = Persistence(_Calls(), FakeAccountRepository(), FakeTokenRepository(), FakeLoginAttempts(),
+                        FakeSecondFactorRepository(), FakeRecoveryCodeRepository())
 
     from contextlib import contextmanager
 
@@ -146,7 +152,7 @@ def test_database_failure_gives_generic_500(world) -> None:  # @security SEC-K13
             assert fuite not in response.text
         assert "x-content-type-options" in response.headers
     health = client.get("/api/health")
-    assert health.status_code == 503 and health.json() == {"status": "indisponible"}
+    assert health.status_code == 503 and health.json() == {"status": "indisponible", "secondFactor": "facultatif"}
 
 
 def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security SEC-K10

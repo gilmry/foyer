@@ -4,7 +4,9 @@ contre un PostgreSQL réel, via les cas d'usage. Prouve :
   - l'outil de migration (up, rejeu sans effet, somme de contrôle, down puis up) ;
   - le parcours de référence et le CLOISONNEMENT par propriétaire, sur chaque adaptateur ;
   - que la limite d'essais de connexion tient sous des requêtes SIMULTANÉES ;
-  - qu'aucun mot de passe ni jeton n'est en clair en base."""
+  - qu'aucun mot de passe ni jeton n'est en clair en base ;
+  - le second facteur (ADR-003) sur chaque adaptateur : secret chiffré, activation, rejeu d'un pas,
+    code de récupération et session partielle à usage unique, y compris sous requêtes SIMULTANÉES."""
 from __future__ import annotations
 
 import shutil
@@ -21,6 +23,8 @@ import psycopg  # noqa: E402
 
 from app import migrate  # noqa: E402
 from app.adapter.factory import persistence  # noqa: E402
+from app.adapter.identity.aes_gcm_secret_box import AesGcmSecretBox  # noqa: E402
+from app.adapter.identity.alea_du_second_facteur import AleaDuSecondFacteur  # noqa: E402
 from app.adapter.identity.argon2_password_hasher import Argon2PasswordHasher  # noqa: E402
 from app.adapter.identity.random_token_generator import RandomTokenGenerator  # noqa: E402
 from app.adapter.todo.real_clock import RealClock  # noqa: E402
@@ -31,22 +35,26 @@ from app.application.identity.log_in import LogIn  # noqa: E402
 from app.application.identity.log_out import LogOut  # noqa: E402
 from app.application.identity.register_account import RegisterAccount  # noqa: E402
 from app.application.identity.resolve_identity import ResolveIdentity  # noqa: E402
+from app.application.identity.second_factor import (  # noqa: E402
+    ConfirmSecondFactorEnrolment, StartSecondFactorEnrolment, VerifySecondFactor)
 from app.application.todo.create_todo import CreateTodo  # noqa: E402
 from app.application.todo.delete_todo import DeleteTodo  # noqa: E402
 from app.application.todo.get_todo import GetTodo  # noqa: E402
 from app.application.todo.list_todos import ListTodos  # noqa: E402
 from app.application.todo.toggle_todo import ToggleTodo  # noqa: E402
 from app.config import dsn  # noqa: E402
+from app.domain.identity import second_factor as sf  # noqa: E402
 from app.domain.identity.exceptions import (  # noqa: E402
-    EmailAlreadyUsedError, InvalidCredentialsError, TooManyAttemptsError)
+    EmailAlreadyUsedError, InvalidCredentialsError, SecondFactorRejectedError, TooManyAttemptsError)
 from app.domain.identity.current_user import CurrentUser  # noqa: E402
-from app.domain.identity.token import BEARER, SESSION  # noqa: E402
+from app.domain.identity.token import BEARER, MFA, SESSION, AccessToken  # noqa: E402
 from app.domain.todo.exceptions import TodoNotFoundError  # noqa: E402
 from app.domain.todo.todo import Todo  # noqa: E402
 
 assertions = 0
 failures = 0
 KEY = RandomTokenGenerator().new_token()  # clé d'instance du test, tirée à chaque exécution
+BOX = AesGcmSecretBox(__import__("os").urandom(32))  # clé du second facteur, tirée de même
 
 
 def check(label: str, cond: bool) -> None:
@@ -119,10 +127,13 @@ def outil_de_migration() -> None:
 
         # Réversibilité : down de la dernière, puis de toutes, puis up à nouveau.
         check("down annule la dernière migration", migrate.down(conn) == versions[-1])
+        check("après down : les tables du second facteur ont disparu",
+              scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL"))
+        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-2])
         check("après down : la colonne propriétaire a disparu", scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'owner_id'") == 0)
         check("après down : la table des comptes a disparu", scalar("SELECT to_regclass('accounts') IS NULL"))
-        for expected in reversed(versions[:-1]):
+        for expected in reversed(versions[:-2]):
             check(f"down annule {expected}", migrate.down(conn) == expected)
         check("down sans migration passée : rien à annuler", migrate.down(conn) is None)
         check("up après down complet : tout est rejoué", migrate.up(conn) == versions)
@@ -132,6 +143,8 @@ def vider() -> None:
     with psycopg.connect(dsn()) as conn:
         conn.execute("DELETE FROM todos")
         conn.execute("DELETE FROM login_attempts")
+        conn.execute("DELETE FROM second_factors")
+        conn.execute("DELETE FROM recovery_codes")
         conn.execute("DELETE FROM accounts")  # emporte les jetons (ON DELETE CASCADE)
 
 
@@ -155,7 +168,8 @@ def run(kind: str) -> None:
                      (f"%{mdp_a}%", f"%{mdp_b}%")) == 0)
 
         def log_in(email: str, password: str):
-            return LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY) \
+            return LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY,
+                         factors=p.factors, setting=sf.FACULTATIF) \
                 .execute(email, password, timedelta(hours=1))
 
         resolve = ResolveIdentity(p.tokens, clock, KEY)
@@ -242,7 +256,8 @@ def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
 
     def essai() -> None:
         with persistence(kind) as p:
-            use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY)
+            use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY,
+                         factors=p.factors, setting=sf.FACULTATIF)
             depart.wait()
             try:
                 use_case.execute(email, "mauvais mot de passe", timedelta(hours=1))
@@ -267,11 +282,100 @@ def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
           scalar("SELECT COUNT(*) FROM login_attempts WHERE subject = %s",
                  (fingerprint(KEY, "essai:" + email),)) == verifies)
     with persistence(kind) as p:
-        use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY)
+        use_case = LogIn(p.accounts, hasher, p.tokens, p.attempts, generator, clock, ids, KEY,
+                         factors=p.factors, setting=sf.FACULTATIF)
         for _ in range(5 - verifies):  # compléter jusqu'au seuil, en série
             raises(InvalidCredentialsError, lambda: use_case.execute(email, "mauvais mot de passe", timedelta(hours=1)))
         check(f"{kind}: seuil atteint → le bon mot de passe est refusé lui aussi",
               raises(TooManyAttemptsError, lambda: use_case.execute(email, bon_mdp, timedelta(hours=1))))
+
+
+def second_facteur(kind: str) -> None:
+    """ADR-003 sur la vraie base : chiffré au repos, activation, rejeu, usage unique, concurrence."""
+    print(f"\n[{kind} : second facteur]")
+    vider()
+    clock, ids, generator, alea = RealClock(), UuidGenerator(), RandomTokenGenerator(), AleaDuSecondFacteur()
+    ttl = timedelta(hours=1)
+    with persistence(kind) as p:
+        compte = RegisterAccount(p.accounts, Argon2PasswordHasher(), clock, ids) \
+            .execute("f@exemple.test", generator.new_token())
+        qui = CurrentUser(compte.id)
+
+        def partielle(type_: str) -> str:
+            valeur = generator.new_token()
+            p.tokens.add(AccessToken(token_hash=fingerprint(KEY, valeur), account_id=compte.id, kind=type_,
+                                     created_at=clock.now(), expires_at=clock.now() + sf.SESSION_PARTIELLE))
+            return valeur
+
+        enrolement = StartSecondFactorEnrolment(p.accounts, p.factors, BOX, alea, clock).execute(qui)
+        secret = sf.secret_lu(enrolement["secret"])
+        check(f"{kind}: le secret n'est pas en clair en base",
+              scalar("SELECT COUNT(*) FROM second_factors WHERE position(%s in secret_encrypted) > 0", (secret,)) == 0
+              and scalar("SELECT octet_length(secret_encrypted) FROM second_factors WHERE account_id = %s",
+                         (compte.id,)) == 12 + 20 + 16)
+        valeur = partielle("enrolement")
+        pas = sf.pas_de(clock.now())
+        codes, session = ConfirmSecondFactorEnrolment(
+            p.accounts, p.factors, p.recovery, BOX, alea, p.tokens, p.attempts, generator, clock, ids, KEY,
+        ).execute(qui, valeur, sf.code_totp(secret, pas), ttl)
+        check(f"{kind}: enrôlement confirmé → facteur actif, pas consommé, dix codes",
+              p.factors.active(compte.id) is not None and p.factors.active(compte.id).dernier_pas == pas
+              and len(codes) == 10)
+        check(f"{kind}: codes de récupération sous empreinte seulement",
+              scalar("SELECT COUNT(*) FROM recovery_codes WHERE account_id = %s AND length(code_hash) = 64",
+                     (compte.id,)) == 10
+              and scalar("SELECT COUNT(*) FROM recovery_codes WHERE code_hash = ANY(%s)",
+                         ([sf.normaliser_code(c) for c in codes],)) == 0)
+        check(f"{kind}: un pas déjà accepté est refusé", p.factors.accept_step(compte.id, pas) is False)
+        check(f"{kind}: le pas suivant est accepté une fois",
+              p.factors.accept_step(compte.id, pas + 1) is True and p.factors.accept_step(compte.id, pas + 1) is False)
+        verifier = VerifySecondFactor(p.accounts, p.factors, p.recovery, BOX, p.tokens, p.attempts, generator,
+                                      clock, ids, KEY)
+        check(f"{kind}: code de récupération → session",
+              verifier.execute(qui, partielle(MFA), codes[0], ttl).kind == SESSION)
+        check(f"{kind}: code de récupération rejoué → refus",
+              raises(SecondFactorRejectedError, lambda: verifier.execute(qui, partielle(MFA), codes[0], ttl)))
+        check(f"{kind}: un type de jeton inconnu est refusé par la base",
+              raises(psycopg.errors.CheckViolation, lambda: _jeton_de_type(compte.id, "admin")))
+
+    # Concurrence : quatre vérifications simultanées de la MÊME session partielle, chacune avec un
+    # code de récupération différent et juste : une seule ouvre une session. (Quatre : avec l'échec
+    # déjà compté, une cinquième atteindrait le seuil du verrouillage, éprouvé ailleurs.)
+    valeur = None
+    with persistence(kind) as p:
+        valeur = generator.new_token()
+        p.tokens.add(AccessToken(token_hash=fingerprint(KEY, valeur), account_id=compte.id, kind=MFA,
+                                 created_at=clock.now(), expires_at=clock.now() + sf.SESSION_PARTIELLE))
+    n = 4
+    depart = threading.Barrier(n)
+    verdicts: list[str] = []
+
+    def essai(code: str) -> None:
+        with persistence(kind) as p:
+            cas = VerifySecondFactor(p.accounts, p.factors, p.recovery, BOX, p.tokens, p.attempts, generator,
+                                     clock, ids, KEY)
+            depart.wait()
+            try:
+                cas.execute(CurrentUser(compte.id), valeur, code, ttl)
+                verdicts.append("ouvert")
+            except SecondFactorRejectedError:
+                verdicts.append("refusé")
+            except Exception as exc:  # noqa: BLE001
+                verdicts.append(f"erreur {type(exc).__name__}")
+
+    fils = [threading.Thread(target=essai, args=(c,)) for c in codes[1:1 + n]]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+    check(f"{kind}: {n} vérifications simultanées d'une session partielle → une seule ouvre ({verdicts})",
+          verdicts.count("ouvert") == 1 and verdicts.count("refusé") == n - 1)
+
+
+def _jeton_de_type(account_id: str, type_: str) -> None:
+    with psycopg.connect(dsn()) as conn:
+        conn.execute("INSERT INTO auth_tokens (token_hash, account_id, kind, created_at, expires_at) "
+                     "VALUES (%s, %s, %s, now(), now())", ("0" * 64, account_id, type_))
 
 
 def interchangeabilite() -> None:
@@ -297,6 +401,8 @@ login_sans_privilege()
 outil_de_migration()
 run("cqrs")
 run("orm")
+second_facteur("cqrs")
+second_facteur("orm")
 interchangeabilite()
 
 print(f"\nintegration: {'🟢' if failures == 0 else '🔴'} ({assertions} assertions, {failures} échecs)")

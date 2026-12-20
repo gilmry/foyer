@@ -180,7 +180,9 @@ def c1_complet(contrat: dict, genere: dict, complet: bool) -> list[str]:
 def c1_regles_du_contrat(contrat: dict) -> list[str]:
     """Le contrat lui-même : il décrit les deux schémas de sécurité, toute opération sur les todos
     les exige et documente le refus 401 (servie ou non), et le jeton porteur ne s'obtient que depuis
-    une session (aucun identifiant dans le corps)."""
+    une session (aucun identifiant dans le corps). La session partielle du second facteur
+    (`preauthCookie`, ADR-003) n'ouvre que les trois opérations du second facteur, et la
+    vérification du code n'accepte qu'elle."""
     sortie: list[str] = []
     schemes = contrat.get("components", {}).get("securitySchemes", {})
     if schemes.get("bearerAuth", {}).get("scheme") != "bearer" or schemes.get("sessionCookie", {}).get("in") != "cookie":
@@ -200,7 +202,25 @@ def c1_regles_du_contrat(contrat: dict) -> list[str]:
         if requis != {"sessionCookie"} or "requestBody" in op:
             sortie.append(f"C1: {verbe} {chemin} (issueToken) doit exiger la seule session, sans identifiants "
                           "dans le corps : aucun jeton sur le seul mot de passe (foyer#46)")
+    for (verbe, chemin), op in sorted(operations(contrat).items()):
+        requis = {nom for req in op.get("security", []) for nom in req}
+        attendu = SECOND_FACTEUR.get(op.get("operationId"))
+        if attendu is None and "preauthCookie" in requis:
+            sortie.append(f"C1: {verbe} {chemin} accepte la session partielle du second facteur (preauthCookie), "
+                          "qui n'ouvre que les opérations du second facteur (ADR-003)")
+        if attendu is not None and requis != attendu:
+            sortie.append(f"C1: {verbe} {chemin} ({op.get('operationId')}) doit exiger {sorted(attendu)}, "
+                          f"pas {sorted(requis)} (ADR-003)")
     return sortie
+
+
+# Opérations du second facteur et identités qu'elles acceptent : le code se vérifie sur la seule
+# session partielle ; l'enrôlement aussi depuis une session complète (réglage `facultatif`).
+SECOND_FACTEUR = {
+    "verifySecondFactor": {"preauthCookie"},
+    "startSecondFactorEnrolment": {"preauthCookie", "sessionCookie"},
+    "confirmSecondFactorEnrolment": {"preauthCookie", "sessionCookie"},
+}
 
 
 def _c1() -> None:

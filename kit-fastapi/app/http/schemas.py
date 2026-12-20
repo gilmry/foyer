@@ -47,6 +47,31 @@ class AccountView(BaseModel):
     email: str
 
 
+class LoginView(BaseModel):
+    """`step` : `complete` (session ouverte), `mfa` (code du second facteur attendu) ou
+    `enrolement` (second facteur à enrôler) — ADR-003."""
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    email: str
+    step: str
+
+
+class CodeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str
+
+
+class EnrolmentView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    secret: str
+    otpauthUri: str
+
+
+class RecoveryCodesView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recoveryCodes: list[str]
+
+
 class TokenView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str
@@ -60,3 +85,4 @@ class LogoutResult(BaseModel):
 
 class Health(BaseModel):
     status: str
+    secondFactor: str

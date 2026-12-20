@@ -13,6 +13,35 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **Second facteur TOTP, connexion en deux temps, verrouillage croissant** (foyer#47, ADR-003,
+  SEC-K36 à SEC-K38, SEC-K06 réécrite). Le mot de passe juste n'ouvre plus qu'une session
+  partielle de dix minutes (cookie `__Host-todo_preauth`, réponse de `/api/auth/login` augmentée de
+  `step` : `complete`, `mfa` ou `enrolement`) ; elle ne sert qu'aux trois nouvelles opérations
+  `/api/auth/second-factor/verify`, `/enrolment` et `/enrolment/confirm` (schéma `preauthCookie`,
+  cantonné par la règle C1). Secret TOTP chiffré AES-256-GCM sous `TODO_MFA_KEY` (dépendance
+  `cryptography`), pas TOTP à usage unique, dix codes de récupération sous empreinte. Le
+  verrouillage par courriel devient croissant (5 échecs : 1 min, doublée, plafond 1 h, mémoire
+  24 h, `Retry-After`), partagé entre mot de passe et code. Migration `0003_second_factor`,
+  commande `app.accounts reset-second-factor`, écrans de l'îlot (code, enrôlement, codes de
+  récupération).
+  - **Zone** : code du projet (domaine et application d'identité, adaptateurs, migration, `app/http/`,
+    `app/config.py`, contrat, client généré, îlot, harnais `connexion.py`, `e2e-smoke.sh`,
+    `run-visual.sh`, `visual.mjs`, `demo/record-todo.mjs`, `repeter-deploiement.sh`,
+    `cible-jetable.sh`, `serve.sh`, `integration.py`, `verify.py`, `deployer.sh`) ; socle :
+    `harness/mutants.py` (accepte `protege = "SEC-Kxx"`).
+  - **Conduite** : reprendre les fichiers, puis `bash docker/verrouiller.sh` et `bash docker/build.sh`.
+    **Avant de déployer** : `TODO_MFA_KEY` est exigée (64 caractères hexadécimaux, `openssl rand
+    -hex 32`), sinon l'application refuse de démarrer ; `deployer.sh` l'ajoute d'elle-même à un
+    `.env` existant qui ne l'a pas. Avec le réglage par défaut `exige`, **chaque compte enrôle son
+    facteur à sa connexion suivante** : prévenir les utilisateurs, ou déployer d'abord sous
+    `TODO_SECOND_FACTEUR=facultatif` le temps de la transition. Pour l'exiger d'un rôle seulement :
+    `facultatif` et le crochet `second_factor_required_for(account)` de `app/http/common.py`. Un
+    client qui lisait la réponse de `/api/auth/login` doit regarder `step`. Le smoke contre une
+    adresse en service enrôle ses comptes au premier passage (`E2E_ETAT_2FA`, ou `E2E_TOTP_A` /
+    `E2E_TOTP_B` pour des comptes déjà enrôlés). Rejouer tous les gates, `VISUAL_MODE=capture`
+    pour les écrans nouveaux. Reste ouvert dans foyer#47 : liens à usage unique (invitation,
+    réinitialisation), envoi de courriel, inscription à réponse identique.
+
 - ⚠️ **Le jeton porteur naît d'une session récente, jamais du seul mot de passe** (foyer#46,
   SEC-K35). `POST /api/auth/token` n'accepte plus de corps d'identifiants : il exige la session du
   navigateur (`sessionCookie`, en-tête `Origin` compris) ouverte il y a moins de cinq minutes, et

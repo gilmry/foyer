@@ -5,7 +5,8 @@ exposent le MÊME contrat et délèguent aux mêmes cas d'usage. L'application c
 par `Hardening` (en-têtes de sécurité, erreur 500 générique), identique pour les deux.
 
 La configuration est validée ICI, au démarrage : sans clé d'instance hors développement,
-l'application refuse de démarrer plutôt que de servir avec des empreintes sans clé."""
+l'application refuse de démarrer plutôt que de servir avec des empreintes sans clé ; sans clé du
+second facteur, ou sur un réglage inconnu, aussi (ADR-003)."""
 from __future__ import annotations
 
 import logging
@@ -19,6 +20,11 @@ config.secret_key()
 config.public_origin()
 config.session_ttl()
 config.bearer_ttl()
+config.mfa_keys()
+if config.second_factor_setting() == "suspendu":
+    # Visible aussi sur /api/health (`secondFactor`) : la suspension ne passe pas inaperçue.
+    logging.getLogger("todo").warning("Second facteur SUSPENDU sur cette instance (TODO_SECOND_FACTEUR) : "
+                                      "le mot de passe suffit.")
 
 if os.environ.get("TODO_HTTP", "fastapi").lower() == "starlette":
     from app.http.starlette_app import app as _inner

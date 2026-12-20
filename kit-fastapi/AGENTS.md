@@ -19,12 +19,14 @@ Domain (pur)  →  Application (use-cases + ports)  →  Adapter (HTTP / persist
   `owner_id`**), `rules`, **ports** (`TodoRepository`, `Clock`, `IdGenerator`), exceptions.
 - `app/domain/identity/` — `CurrentUser` (**le port d'identité**, même nom que dans les autres kits : objet-valeur résolu par la couche
   HTTP puis passé aux cas d'usage), `Account`, `AccessToken`, règles, exceptions, **ports**
-  (`AccountRepository`, `PasswordHasher`, `TokenGenerator`, `TokenRepository`, `LoginAttempts`).
+  (`AccountRepository`, `PasswordHasher`, `TokenGenerator`, `TokenRepository`, `LoginAttempts`,
+  `SecondFactorRepository`, `RecoveryCodeRepository`, `SecretBox`, `SecondFactorSecrets`).
 - **Python pur** dans le domaine et l'application : aucun FastAPI, Pydantic, psycopg, SQLAlchemy,
   argon2 ni accès à l'environnement (vérifié par le gate H1).
 - `app/application/todo/` — `CreateTodo`, `ListTodos`, `GetTodo`, `ToggleTodo`, `DeleteTodo` :
   `execute(current_user, …)`. `app/application/identity/` — `RegisterAccount`, `LogIn`,
-  `ResolveIdentity`, `LogOut`, `GetAccount`, `IssueBearerToken`. Ne dépendent **que** du domaine.
+  `ResolveIdentity`, `LogOut`, `GetAccount`, `IssueBearerToken`, `StartSecondFactorEnrolment`,
+  `ConfirmSecondFactorEnrolment`, `VerifySecondFactor`. Ne dépendent **que** du domaine.
 - `app/adapter/` — implémentations concrètes (voir « adaptateurs enfichables » ci-dessous) ;
   `app/adapter/factory.py` choisit la persistance.
 - `app/http/` — `api.py` (**adaptateur FastAPI**, SEUL fichier qui connaît FastAPI, source du
@@ -48,8 +50,17 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   (HMAC-SHA-256 avec la clé de l'instance), avec échéance, révoqués par `POST /api/auth/logout`.
 - **Mots de passe** : Argon2id (`argon2-cffi`). Jamais en clair en base, dans un journal ou dans
   une réponse. Compte inconnu et mauvais mot de passe : même réponse. 5 échecs en 15 minutes
-  pour un courriel → 429, y compris sous des requêtes simultanées (essai réservé avant
+  pour un courriel → 429 (`Retry-After`), durée doublée à chaque échec, y compris sous des requêtes simultanées (essai réservé avant
   vérification, atomique par sujet).
+- **Second facteur TOTP** (ADR-003, `docs/adr/ADR-003-second-facteur.md`) : le mot de passe seul
+  n'ouvre qu'une **session partielle** de 10 minutes (cookie à part `__Host-todo_preauth`, réponse
+  de login `step` = `mfa` ou `enrolement`), qui ne sert qu'à `POST /api/auth/second-factor/verify`
+  (code TOTP ou code de récupération) ou à l'enrôlement (`/enrolment`, `/enrolment/confirm` : dix
+  codes de récupération, montrés une fois). Secret chiffré AES-256-GCM (`TODO_MFA_KEY`), un pas
+  TOTP ne sert qu'une fois. **Exigé de tous par défaut** ; un projet l'exige pour un rôle seulement
+  en réglant `facultatif` et en redéfinissant `second_factor_required_for(account)` dans
+  `app/http/common.py`. Verrouillage croissant partagé avec le mot de passe (5 échecs : 1 min,
+  doublée, plafond 1 h, `Retry-After`).
 - **Entrées bornées** : corps de 16 Kio au plus (413), longueur annoncée exigée (411) — le corps
   refusé est lu avant la réponse (1 Mio et 5 s au plus), sinon un frontal perd la réponse —,
   `application/json` exigé (422), texte non stockable (octet NUL, demi-codet isolé) refusé à la
@@ -63,7 +74,9 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   `Depends`/`Security` dans l'application.
 - **Aucun compte posé par migration.** `python -m app.accounts create <courriel>` (mot de passe
   sur l'entrée standard, ou tiré et affiché une fois) ; `revoke <courriel>` révoque les sessions
-  et jetons d'un compte ; `adopt <courriel>` rattache les todos antérieurs à la migration `0002`.
+  et jetons d'un compte ; `reset-second-factor <courriel>` efface le second facteur et les codes
+  de récupération d'un compte qui a perdu son téléphone (il réenrôle à la connexion suivante) ;
+  `adopt <courriel>` rattache les todos antérieurs à la migration `0002`.
 
 ### Variables d'environnement
 
@@ -75,6 +88,9 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 | `TODO_ENV` | `production` \| `development` (cookie sans `Secure`, clé facultative) | `production` |
 | `TODO_SECRET_KEY` | clé de l'instance, 32 caractères au moins ; **exigée hors développement** | — |
 | `TODO_REGISTRATION` | `open` \| `closed` : route d'inscription | `closed` |
+| `TODO_MFA_KEY` | clé du second facteur, 64 caractères hexadécimaux (`openssl rand -hex 32`), distincte de `TODO_SECRET_KEY` ; **exigée** sauf sous `suspendu` ; la perdre ferme tous les seconds facteurs | — |
+| `TODO_MFA_KEY_ANCIENNES` | anciennes clés du second facteur, séparées par des virgules, lues seulement (rotation) | — |
+| `TODO_SECOND_FACTEUR` | `exige` \| `facultatif` \| `suspendu` (incident : le mot de passe suffit, journalisé au démarrage) | `exige` |
 | `TODO_PUBLIC_URL` | adresse publique (`https://hôte[:port]`) ; origine attendue des requêtes à cookie ; **exigée hors développement** | — |
 | `TODO_SESSION_TTL`, `TODO_BEARER_TTL` | durées de vie, en secondes | 12 h, 30 jours |
 | `TODO_SERVE_STATIC` | `0` : ne pas servir `public/` | `1` |
@@ -142,6 +158,11 @@ Tester l'e2e sur l'ORM : `TODO_PERSISTENCE=orm bash harness/e2e-smoke.sh`.
 ```sh
 E2E_BASE_URL=https://… E2E_EMAIL_A=… E2E_PASSWORD_A=… E2E_EMAIL_B=… E2E_PASSWORD_B=… bash harness/e2e-smoke.sh
 ```
+
+Second facteur : un compte sans facteur l'enrôle au premier passage du smoke ; un compte déjà
+enrôlé donne sa clé TOTP (base 32) par `E2E_TOTP_A` / `E2E_TOTP_B` ; `E2E_ETAT_2FA=<dossier>` garde
+la clé et le dernier pas accepté d'un passage à l'autre. Les harnais passent par
+`harness/connexion.py` (mot de passe, puis code ; état à côté des identifiants, `<fichier>.2fa`).
 
 Contre un hébergeur réel, ajouter `E2E_PROFIL=public` (parcours allégé, une seconde entre deux
 requêtes) et ne faire **qu'un passage** : une rafale de refus fait bloquer l'adresse du poste par

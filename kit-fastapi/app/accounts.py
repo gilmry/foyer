@@ -5,6 +5,11 @@
                               create a@exemple.test`) ; sinon il est TIRÉ et affiché une seule fois.
   revoke <courriel>           révoque toutes les sessions et tous les jetons de ce compte (appareil
                               perdu, jeton divulgué) ; le compte et ses todos restent.
+  reset-second-factor <courriel>
+                              supprime le second facteur (actif ou en attente) et les codes de
+                              récupération du compte, et révoque ses sessions et jetons : la
+                              prochaine connexion repart de l'enrôlement (ADR-003 §8). Pour un
+                              facteur perdu, APRÈS avoir vérifié l'identité de la personne.
   adopt <courriel>            rattache à ce compte les todos sans propriétaire (créés avant la
                               migration 0002).
 
@@ -74,6 +79,24 @@ def revoke(email: str) -> int:
     return 0
 
 
+def reset_second_factor(email: str) -> int:
+    import psycopg
+
+    from app.config import dsn
+    with psycopg.connect(dsn()) as conn:  # une transaction : tout ou rien
+        row = conn.execute("SELECT id FROM accounts WHERE email = %s", (rules.normalize_email(email),)).fetchone()
+        if row is None:
+            sys.stderr.write("accounts reset-second-factor : compte inconnu\n")
+            return 1
+        factors = conn.execute("DELETE FROM second_factors WHERE account_id = %s", (row[0],)).rowcount
+        conn.execute("DELETE FROM recovery_codes WHERE account_id = %s", (row[0],))
+        tokens = conn.execute("DELETE FROM auth_tokens WHERE account_id = %s", (row[0],)).rowcount
+        conn.commit()
+    print(f"second facteur remis à zéro pour {rules.normalize_email(email)} "
+          f"({factors} facteur(s), {tokens} session(s) ou jeton(s) révoqué(s))")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[1] == "create":
         return create(argv[2])
@@ -81,7 +104,10 @@ def main(argv: list[str]) -> int:
         return revoke(argv[2])
     if len(argv) == 3 and argv[1] == "adopt":
         return adopt(argv[2])
-    sys.stderr.write("usage : python -m app.accounts create <courriel> | revoke <courriel> | adopt <courriel>\n")
+    if len(argv) == 3 and argv[1] == "reset-second-factor":
+        return reset_second_factor(argv[2])
+    sys.stderr.write("usage : python -m app.accounts create <courriel> | revoke <courriel> | adopt <courriel>"
+                     " | reset-second-factor <courriel>\n")
     return 2
 
 

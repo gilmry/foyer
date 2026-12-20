@@ -19,6 +19,8 @@ from app.domain.identity.exceptions import (
     RegistrationClosedError,
     TooManyAttemptsError,
 )
+from app.domain.identity import rules
+from app.domain.identity import second_factor as sf
 from app.domain.identity.token import BEARER, SESSION
 from tests.fakes.fake_clock import FakeClock
 from tests.fakes.fake_id_generator import FakeIdGenerator
@@ -26,6 +28,7 @@ from tests.fakes.fake_identity import (
     FakeAccountRepository,
     FakeLoginAttempts,
     FakePasswordHasher,
+    FakeSecondFactorRepository,
     FakeTokenGenerator,
     FakeTokenRepository,
 )
@@ -43,16 +46,23 @@ class World:
         self.attempts = FakeLoginAttempts()
         self.clock = FakeClock()
         self.ids = FakeIdGenerator()
+        self.factors = FakeSecondFactorRepository()
+        # Sans facteur enrôlé, `facultatif` ouvre la session sur le mot de passe : les tests de ce
+        # fichier portent sur le premier temps ; le second est dans test_second_factor.py.
+        self.setting = sf.FACULTATIF
+        self.required_for = lambda account: False
+        self.generator = FakeTokenGenerator()  # un seul : deux jetons du monde ne se confondent jamais
 
     def register(self, email: str = "a@exemple.test", password: str = SECRET, open_: bool = True):
         return RegisterAccount(self.accounts, self.hasher, self.clock, self.ids, open_).execute(email, password)
 
     def log_in(self, email: str = "a@exemple.test", password: str = SECRET):
-        return LogIn(self.accounts, self.hasher, self.tokens, self.attempts, FakeTokenGenerator(),
-                     self.clock, self.ids, KEY).execute(email, password, TTL)
+        return LogIn(self.accounts, self.hasher, self.tokens, self.attempts, self.generator,
+                     self.clock, self.ids, KEY, factors=self.factors, setting=self.setting,
+                     required_for=self.required_for).execute(email, password, TTL)
 
     def bearer(self, session_value: str):
-        return IssueBearerToken(self.tokens, FakeTokenGenerator(), self.clock, KEY).execute(session_value, TTL)
+        return IssueBearerToken(self.tokens, self.generator, self.clock, KEY).execute(session_value, TTL)
 
     def resolve(self, value: str, kind: str = SESSION):
         return ResolveIdentity(self.tokens, self.clock, KEY).execute(value, kind)
@@ -119,10 +129,42 @@ def test_too_many_attempts_locks_even_the_right_password() -> None:  # @security
     for _ in range(5):
         with pytest.raises(InvalidCredentialsError):
             w.log_in(password="mauvais mot de passe")
-    with pytest.raises(TooManyAttemptsError):
+    with pytest.raises(TooManyAttemptsError) as refus:
         w.log_in()
-    w.clock.advance(15 * 60 + 1)  # la fenêtre glisse
+    assert refus.value.retry_after == 60
+    w.clock.advance(61)  # l'attente est passée
     assert w.log_in().value
+
+
+def test_le_verrouillage_double_a_chaque_echec_et_plafonne_a_une_heure() -> None:  # @security SEC-K06
+    w = World()
+    w.register()
+    for _ in range(5):
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")
+    attentes = []
+    for _ in range(9):
+        with pytest.raises(TooManyAttemptsError) as refus:
+            w.log_in(password="mauvais mot de passe")
+        attentes.append(refus.value.retry_after)
+        w.clock.advance(refus.value.retry_after)
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")  # l'attente passée, l'essai compte à nouveau
+    assert attentes == [60, 120, 240, 480, 960, 1920, 3600, 3600, 3600]
+    assert [rules.lock_duration(n).total_seconds() for n in (0, 4, 5, 6, 11, 50, 10**9)] == \
+        [0, 0, 60, 120, 3600, 3600, 3600]
+
+
+def test_les_echecs_s_oublient_vingt_quatre_heures_apres_le_dernier() -> None:  # @edge SEC-K06
+    w = World()
+    w.register()
+    for _ in range(5):
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")
+    w.clock.advance(24 * 3600 + 1)
+    with pytest.raises(InvalidCredentialsError):
+        w.log_in(password="mauvais mot de passe")  # compté seul : pas de verrouillage
+    assert len(w.attempts.rows) == 1
 
 
 def test_successful_log_in_clears_attempts() -> None:  # @edge

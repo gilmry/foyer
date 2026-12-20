@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Protocol
 
 from .account import Account
+from .second_factor import SecondFactor
 from .token import AccessToken
 
 
@@ -44,6 +45,11 @@ class TokenRepository(Protocol):
 
     def revoke(self, token_hash: str) -> None: ...
 
+    def consume(self, token_hash: str) -> bool:
+        """Supprime le jeton et rend True s'il existait : ATOMIQUE, deux appels simultanés sur le
+        même jeton ne rendent True qu'une fois (session partielle à usage unique)."""
+        ...
+
     def purge_expired(self, now: datetime) -> None: ...
 
 
@@ -55,8 +61,60 @@ class LoginAttempts(Protocol):
         ATOMIQUE par sujet : deux appels simultanés ne peuvent pas rendre le même rang."""
         ...
 
+    def latest(self, subject: str, excluding: str) -> datetime | None:
+        """L'instant du dernier essai du sujet, hors l'essai `excluding`."""
+        ...
+
     def remove(self, attempt_id: str) -> None: ...
 
     def clear(self, subject: str) -> None: ...
 
     def purge_before(self, before: datetime) -> None: ...
+
+
+class SecondFactorRepository(Protocol):
+    """Au plus un facteur actif et un enrôlement en attente par compte."""
+
+    def active(self, account_id: str) -> SecondFactor | None: ...
+
+    def pending(self, account_id: str) -> SecondFactor | None: ...
+
+    def open_enrolment(self, factor: SecondFactor) -> None:
+        """Pose l'enrôlement en attente, à la place de celui qui attendait."""
+        ...
+
+    def activate(self, account_id: str, step: int, not_before: datetime, at: datetime) -> bool:
+        """Active l'enrôlement en attente ouvert après `not_before`, son pas consommé. ATOMIQUE :
+        rend False s'il n'y en a pas, ou si une activation simultanée l'a déjà fait."""
+        ...
+
+    def accept_step(self, account_id: str, step: int) -> bool:
+        """Retient `step` comme dernier pas accepté s'il dépasse le précédent. ATOMIQUE : un même
+        pas n'est accepté qu'une fois (rejeu refusé, même sous concurrence)."""
+        ...
+
+
+class RecoveryCodeRepository(Protocol):
+    def replace(self, account_id: str, fingerprints: list[str]) -> None:
+        """Les codes du compte deviennent ceux-ci (empreintes), les anciens disparaissent."""
+        ...
+
+    def use(self, account_id: str, fingerprint: str, at: datetime) -> bool:
+        """Marque le code utilisé s'il ne l'était pas. ATOMIQUE : un code ne sert qu'une fois."""
+        ...
+
+
+class SecretBox(Protocol):
+    def chiffrer(self, clair: bytes, donnee_associee: bytes) -> tuple[bytes, str]:
+        """Rend (chiffré, identifiant de la clé)."""
+        ...
+
+    def dechiffrer(self, chiffre: bytes, cle_id: str, donnee_associee: bytes) -> bytes:
+        """Lève SecretIllisible si le chiffré ne se déchiffre pas sous cette donnée associée."""
+        ...
+
+
+class SecondFactorSecrets(Protocol):
+    def secret_totp(self) -> bytes: ...
+
+    def code_de_recuperation(self) -> str: ...
