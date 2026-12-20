@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Le voyant de l'atelier ne rougit plus sur le rapport de C1** (`harness/verify.py`,
+  `atelier/garde.sh`). C1 écrit les opérations à servir dans `a-servir.txt` ; sous l'atelier,
+  l'arbre est monté en lecture seule et l'écriture échouait, d'où un voyant rouge sur un kit sain.
+  `C1_RAPPORTS` désigne un autre dossier ; le garde y met le rapport, à côté du verdict.
+  - **Zone** : code du projet. **Conduite** : reprendre les deux changements.
 - ➕ **Gitleaks n'analyse plus le bytecode Python** (`harness/gitleaks.toml` : `__pycache__/` rejoint
   `node_modules/` parmi les sorties exclues). Un `.pyc` resté sur le poste recopiait une chaîne
   annotée `gitleaks:allow` dans sa source, sans l'annotation, et rougissait `plancher`.

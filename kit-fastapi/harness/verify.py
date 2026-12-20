@@ -240,12 +240,13 @@ def _c1() -> None:
         failures.append(f"C1: le code s'écarte du contrat openapi/todos.openapi.json ({len(diff)} écart(s)) : "
                         + " ; ".join(diff[:5])
                         + ". Corriger le code ; un changement de contrat se décide et s'écrit à la main dans le fichier.")
-    rapport = ROOT / "harness" / "rapports" / "contrat" / "a-servir.txt"
+    # C1_RAPPORTS : un autre dossier quand l'arbre est en lecture seule (le voyant de l'atelier).
+    rapport = Path(os.environ.get("C1_RAPPORTS") or ROOT / "harness" / "rapports" / "contrat") / "a-servir.txt"
     try:
         rapport.parent.mkdir(parents=True, exist_ok=True)
         rapport.write_text("".join(f"{o} {v} {p}\n" for o, v, p in a_servir(contrat, genere)), encoding="utf-8")
     except OSError as exc:
-        failures.append(f"C1: {rapport.relative_to(ROOT)} non écrit ({type(exc).__name__}) : le dossier doit être inscriptible")
+        failures.append(f"C1: {rapport} non écrit ({type(exc).__name__}) : le dossier doit être inscriptible (C1_RAPPORTS)")
     failures.extend(c1_complet(contrat, genere, os.environ.get("CONTRAT_COMPLET", "0") == "1"))
     failures.extend(c1_regles_du_contrat(contrat))
 

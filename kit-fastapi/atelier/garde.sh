@@ -11,6 +11,8 @@ cd /workspace
 SORTIE="${GARDE_SORTIE:-/etat}"
 INTERVALLE="${GARDE_INTERVALLE:-2}"
 export PYTHONDONTWRITEBYTECODE=1
+# Le code est monté en lecture seule : le rapport de C1 (opérations à servir) va avec le verdict.
+export C1_RAPPORTS="$SORTIE/contrat"
 
 # Le bytecode n'est pas du code : il ne déclenche pas de passage.
 empreinte() {
