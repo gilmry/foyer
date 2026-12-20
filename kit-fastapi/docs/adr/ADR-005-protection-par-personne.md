@@ -1,0 +1,103 @@
+# ADR-005 — Protection des données par personne : effacement cryptographique, compromission, restauration
+
+- **Statut** : proposé le 2026-12-20, à accepter par le superviseur
+- **Date** : 2026-12-20
+- **Issues** : foyer#59 (protection par personne dans les trois kits) ; reprend la décision de
+  `kit-actix/docs/adr/ADR-002-protection-par-personne.md`, mêmes noms, mêmes gates
+- **Couches touchées** : Domaine (`app/domain/protection/`), Application
+  (`app/application/protection/`), Adapter (chiffreurs, coffre de clés, fabrique), HTTP (route
+  d'effacement, 503), migrations (`0005`, `database/cles/`), outils `app.migrate`, `app.accounts`,
+  harnais (`chiffrement`, `effacement`)
+
+## Contexte
+
+Un compte supprimé laisse ses données dans chaque sauvegarde de la base. Une base ou un backend
+volés livrent tout. Le kit ne savait ni effacer une personne jusque dans ses sauvegardes, ni limiter
+ce qu'un vol emporte, ni réagir à une clé compromise autrement qu'en coupant le service. Les
+autres kits portent la même exigence (foyer#59) : le contrat, les gates et les noms sont communs.
+
+## Décision
+
+**1. Deux niveaux, choisis par `TODO_PROTECTION`.** `clair` (le défaut, **anciens standards**) :
+les champs restent en clair, l'effacement est la suppression des lignes, les sauvegardes gardent la
+donnée (risque assumé, à dire au registre). `par-personne` (**nouveaux standards**) : chiffrement
+par personne, effacement cryptographique, révocation. Le titre du todo est le champ personnel du
+domaine de démonstration ; un projet protège ses propres champs par le même décorateur
+(`TodosProteges` : un dépôt du port, au-dessus de l'adaptateur de persistance inchangé).
+
+**2. Trois étages de clés.** La **clé maîtresse** vit dans le service de clés (OpenBao, moteur
+`transit`) et n'en sort jamais. Chaque personne a sa **clé de données** (256 bits, tirée par
+`datakey`), rangée seulement **enveloppée** dans le **coffre de clés**, une base PostgreSQL séparée
+de la base métier (`CLES_DATABASE_URL`, schéma `database/cles/`, `python -m app.migrate --cles up`).
+Un champ est chiffré AES-256-GCM sous la clé de sa personne, son contexte (`todo:<id>:title`) en
+donnée associée, rangé `pp1:<identifiant de clé>:<base64>`. Recopié sur une autre ligne, il ne
+s'ouvre pas ; la clé d'autrui est introuvable (chaque opération du coffre reçoit la personne).
+
+**3. Port `Chiffreur`, quatre variantes (`CHIFFREMENT`).** `clair` ; `local` (clé maîtresse dans le
+processus, `CHIFFREMENT_CLE_LOCALE`, **refusé hors développement**) ; `openbao` ; `openbao-cache`
+(défaut sous `par-personne`) : une clé désenveloppée est gardée au plus `CHIFFREMENT_CACHE_TTL_S`
+secondes (30 par défaut, plafond 300, 10 000 clés), **vidée** dès qu'OpenBao répond 401, 403 ou 503,
+oubliée avant sa destruction. Service de clés ou coffre injoignable : **503**, jamais de clair, et
+jamais une donnée chiffrée prise pour effacée. L'application se connecte par **AppRole**
+(`OPENBAO_ROLE_ID`, `OPENBAO_SECRET_ID`), jeton renouvelé avant échéance ; `OPENBAO_JETON` (jeton
+fixe) est réservé au mode dev d'OpenBao et refusé avec l'AppRole.
+
+**4. Rétrofit sans arrêt.** Une valeur sans l'en-tête `pp1:` est une valeur claire héritée : lue
+telle quelle, chiffrée à sa prochaine écriture, ou en masse par `python -m app.accounts
+protect-existing` (rejouable). Le titre passe en `TEXT` (migration `0005`), sa longueur reste bornée
+par le domaine.
+
+**5. Effacement.** `DELETE /api/auth/me` (`eraseAccount` au contrat : session de navigateur
+seulement, jamais un jeton porteur, phrase « effacer mon compte ») ou `python -m app.accounts erase
+<courriel>` : les clés de la personne d'abord, puis le compte et ce qui en dépend (clés étrangères
+en cascade). Le journal des destructions garde l'identifiant technique de la clé, la date, la fin de
+rétention (365 jours) et le motif, **ni personne ni courriel** ; `purge-journal` retire les entrées
+échues.
+
+**6. Plan de compromission**, du moins au plus grave :
+1. **couper l'accès de l'application** à OpenBao (révoquer son AppRole) : tout répond 503, le cache
+   se vide au premier refus ;
+2. **clé maîtresse exposée** : tourner la clé `transit`, `python -m app.accounts rewrap`
+   (réenveloppe chaque clé de personne sous la version courante, par OpenBao, sans qu'elle existe en
+   clair hors du service ; rejouable, une clé détruite n'est pas ressuscitée), puis relever
+   `min_decryption_version` à la version que la commande annonce ;
+3. **clé de personne exposée** : `python -m app.accounts renew-keys <courriel>` : nouvelle clé,
+   données réécrites dessous, **puis** anciennes clés détruites (motif `compromission`).
+
+**7. Restauration.** Une sauvegarde de la base métier restaurée ne rend rien de lisible d'une
+personne effacée : sa clé n'existe plus. Une sauvegarde du coffre restaurée ramènerait sa clé :
+`python -m app.accounts replay-journal` la détruit de nouveau. On restaure donc le coffre **sans**
+son journal, ou l'on rejoue le journal le plus récent.
+
+**8. Gates.** `tests/application/test_protection.py` et `tests/http/` (doubles, sans base) ;
+`harness/e2e-chiffrement.sh` (les quatre variantes, rien en clair en base, 503 sans OpenBao, cache
+pendant le TTL puis 503) ; `harness/e2e-effacement.sh` (deux bases, chiffré seul, rotation et
+`rewrap`, enveloppe v1 refusée, effacement journalisé, sauvegarde métier illisible, sauvegarde du
+coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K43` du modèle de menaces.
+
+## Alternatives écartées
+
+- **Chiffrer la base entière (TDE, disque)** : protège du vol du disque, pas d'une sauvegarde
+  logique ni du backend ; n'efface personne.
+- **Réécrire les sauvegardes à l'effacement** : impraticable, et faux dès qu'une copie échappe.
+- **Une clé par ligne** : effacer une personne obligerait à retrouver toutes ses lignes partout.
+
+## Conséquences
+
+- Un projet aux nouveaux standards dépend d'OpenBao en production (disponibilité : 503 sans lui).
+- La base de clés se sauvegarde **à part** de la base métier, et son journal avec soin.
+- Le titre n'est plus cherchable ni triable en SQL sous `par-personne`.
+
+## Points ouverts (non livrés dans ce kit à cette date)
+
+- **OpenBao en mode serveur** (scellé, stockage persistant) et **AppRole prouvé** de bout en bout :
+  le code le porte, les gates jouent le mode dev et un jeton fixe ; gate `e2e-coffre-serveur.sh`
+  à reprendre de `kit-actix`.
+- **Restauration de la clé maîtresse** par SOPS et age (clés temporaires dans les gates) : gate
+  `e2e-restauration-cle.sh` à reprendre de `kit-actix`.
+- **Index aveugle du courriel** : le courriel reste en clair ; restaurer une sauvegarde de la base
+  métier ramène le **compte** d'une personne effacée (courriel compris, sans aucune donnée
+  lisible), et le journal, qui ne nomme personne, ne permet pas de le retrouver. Limite à dire au
+  registre du projet tant que l'index aveugle n'est pas repris.
+- **Secrets TOTP** : chiffrés sous `TODO_MFA_KEY` (ADR-003), pas sous la clé de la personne ; les
+  passer par le `Chiffreur` les effacerait avec elle (proposition).

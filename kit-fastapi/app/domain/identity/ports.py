@@ -18,6 +18,11 @@ class AccountRepository(Protocol):
         """False si le courriel est déjà pris (rien n'est écrit)."""
         ...
 
+    def delete(self, account_id: str) -> bool:
+        """Supprime le compte et tout ce qui en dépend (sessions, jetons, second facteur, todos) ;
+        False s'il n'existait pas. Effacement d'une personne (ADR-005)."""
+        ...
+
 
 class PasswordHasher(Protocol):
     def hash(self, password: str) -> str: ...

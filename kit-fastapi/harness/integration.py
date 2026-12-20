@@ -140,19 +140,23 @@ def outil_de_migration() -> None:
             shutil.rmtree(altered)
 
         # Réversibilité : down de la dernière, puis de toutes, puis up à nouveau.
-        check("down annule la dernière migration", migrate.down(conn) == versions[-1])
+        check("down annule la dernière migration (titre protégé)", migrate.down(conn) == versions[-1])
+        check("après down : le titre redevient VARCHAR(255)", scalar(
+            "SELECT character_maximum_length FROM information_schema.columns "
+            "WHERE table_name = 'todos' AND column_name = 'title'") == 255)
+        check("down suivant : annule la seconde barrière", migrate.down(conn) == versions[-2])
         check("après down : la table des todos n'est plus sous politique de ligne",
               scalar("SELECT NOT relrowsecurity AND NOT relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass")
               and scalar("SELECT COUNT(*) FROM pg_policies WHERE tablename = 'todos'") == 0
               and scalar("SELECT to_regproc('todo_proprietaire') IS NULL AND to_regproc('todo_refuser_truncate') IS NULL"))
-        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-2])
+        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-3])
         check("après down : les tables du second facteur ont disparu",
               scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL"))
-        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-3])
+        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-4])
         check("après down : la colonne propriétaire a disparu", scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'owner_id'") == 0)
         check("après down : la table des comptes a disparu", scalar("SELECT to_regclass('accounts') IS NULL"))
-        for expected in reversed(versions[:-3]):
+        for expected in reversed(versions[:-4]):
             check(f"down annule {expected}", migrate.down(conn) == expected)
         check("down sans migration passée : rien à annuler", migrate.down(conn) is None)
         check("up après down complet : tout est rejoué", migrate.up(conn) == versions)

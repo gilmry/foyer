@@ -16,6 +16,9 @@ set -Eeuo pipefail
 piege() { trap 'echo "✗ arrêt inattendu ligne $LINENO : $BASH_COMMAND" >&2' ERR; }
 piege
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Les migrations attendues se lisent dans le dépôt : une migration nouvelle ne casse pas la répétition.
+NB_MIGRATIONS=$(ls "$ROOT"/database/migrations/pending/*.up.sql | wc -l | tr -d ' ')
+DERNIERE_MIGRATION=$(basename "$(ls "$ROOT"/database/migrations/pending/*.up.sql | sort | tail -n1)" .up.sql)
 source "$ROOT/harness/ensure-images.sh"; ensure_postgres
 # Aucun réglage de déploiement réel ne doit fuir dans la répétition.
 unset ALWAYSDATA_SITE ALWAYSDATA_TOKEN KIT_DOSSIER KIT_PYTHON E2E_BASE_URL E2E_PROFIL E2E_PAUSE
@@ -201,7 +204,7 @@ verifier ".env : second facteur exigé" "sur_cible \"grep -q '^TODO_SECOND_FACTE
 verifier "le login de la base est sans privilège" \
   "[ \"\$(sql \"SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user\")\" = f ]"
 verifier "les migrations ont été jouées par le lanceur, le témoin .migrer est consommé" \
-  "[ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = 4 ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
+  "[ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = $NB_MIGRATIONS ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
 verifier "la table des todos est sous politique de ligne forcée, sans propriétaire elle ne rend rien (ADR-004)" \
   "[ \"\$(sql \"SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass\")\" = t ]"
 
@@ -365,9 +368,9 @@ verifier "outil : reset-second-factor efface le facteur et les codes de A (facte
 echo ""; echo "▶ retour arrière et migrations par l'outil, sur la cible"
 arreter_site
 verifier "outil : status dit toutes les migrations passées" \
-  "[ \"\$(\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate status' | grep -c 'passée\$')\" = 4 ]"
+  "[ \"\$(\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate status' | grep -c 'passée\$')\" = $NB_MIGRATIONS ]"
 verifier "outil : down annule la dernière migration" \
-  "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate down' | grep -q '0004_row_level_security annulée'"
+  "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate down' | grep -q '$DERNIERE_MIGRATION annulée'"
 verifier "retour arrière du code : le lien courant revient à la version précédente d'un seul geste" \
   "sur_cible 'cd $DOSSIER && ln -sfn \"\$(readlink precedent)\" courant.nouveau && mv -Tf courant.nouveau courant && [ \"\$(readlink courant)\" = \"\$(readlink precedent)\" ]'"
 # Montage B sur une base à migrer : wsgi.py joue la migration manquante, une fois, avec deux processus.
@@ -388,11 +391,11 @@ lignes_avant="$(sur_cible "wc -l < $JOURNAL")"
 journal_depuis() { sur_cible "tail -n +$((lignes_avant + 1)) $JOURNAL"; }
 UWSGI_PLUS=--lazy-apps demarrer_site
 verifier "montage B, lazy-apps : deux processus importent wsgi.py, la migration manquante est jouée une seule fois" \
-  "attendre_sante && [ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = 4 ] && sans_temoin"
+  "attendre_sante && [ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = $NB_MIGRATIONS ] && sans_temoin"
 verifier "montage B, lazy-apps : chaque processus a bien chargé l'application lui-même" \
   "[ \"\$(journal_depuis | grep -c 'WSGI app 0 .* ready')\" -ge 2 ]"
 verifier "montage B, lazy-apps : la migration manquante est jouée une seule fois, aucun échec au journal" \
-  "[ \"\$(journal_depuis | grep -c 'migrate up : 0004_row_level_security')\" = 1 ] && ! journal_depuis | grep -qi 'REFUS\|Traceback'"
+  "[ \"\$(journal_depuis | grep -c 'migrate up : $DERNIERE_MIGRATION')\" = 1 ] && ! journal_depuis | grep -qi 'REFUS\|Traceback'"
 arreter_site
 
 echo ""; echo "▶ le lanceur refuse de démarrer sans configuration sûre"

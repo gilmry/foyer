@@ -37,7 +37,8 @@ FABRICANTS = {
 }
 # Un corps valide par opération qui en exige un.
 CORPS = {"createTodo": {"title": "tâche"}, "verifySecondFactor": {"code": "123456"},
-         "confirmSecondFactorEnrolment": {"code": "123456"}}
+         "confirmSecondFactorEnrolment": {"code": "123456"},
+         "eraseAccount": {"confirmation": "effacer mon compte"}}
 
 
 def _compte(client, courriel: str) -> dict:

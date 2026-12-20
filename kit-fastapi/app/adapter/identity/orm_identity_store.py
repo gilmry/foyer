@@ -45,6 +45,13 @@ class OrmAccountRepository:
             return False
         return True
 
+    def delete(self, account_id: str) -> bool:
+        # Instruction SQL directe : la base supprime en cascade (clés étrangères), sans que l'ORM
+        # charge les lignes dépendantes.
+        deleted = self._s.execute(delete(AccountModel).where(AccountModel.id == account_id)).rowcount == 1
+        self._s.commit()
+        return deleted
+
 
 class OrmTokenRepository:
     def __init__(self, session: Session) -> None:

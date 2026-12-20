@@ -46,11 +46,20 @@ class _Calls:
         return call
 
 
+def _protecteur_clair():
+    """Anciens standards (ADR-005) : titres en clair, effacement par suppression des lignes."""
+    from app.adapter.protection.chiffreurs import SansEffet
+    from app.domain.protection.protection import Protecteur, Protection, SansCoffre
+    from tests.fakes.fake_clock import FakeClock
+    from tests.fakes.fake_id_generator import FakeIdGenerator
+    return Protecteur(Protection.CLAIR, SansEffet(), SansCoffre(), FakeIdGenerator(), FakeClock())
+
+
 @pytest.fixture(params=["fastapi", "starlette"])
 def world(request, monkeypatch):
     module = importlib.import_module("app.http.api" if request.param == "fastapi" else "app.http.starlette_app")
     state = Persistence(_Calls(), FakeAccountRepository(), FakeTokenRepository(), FakeLoginAttempts(),
-                        FakeSecondFactorRepository(), FakeRecoveryCodeRepository())
+                        FakeSecondFactorRepository(), FakeRecoveryCodeRepository(), _protecteur_clair())
 
     from contextlib import contextmanager
 
@@ -330,3 +339,34 @@ def test_public_url_is_required_outside_development(monkeypatch) -> None:  # @se
     monkeypatch.setenv("TODO_ENV", "development")
     monkeypatch.delenv("TODO_PUBLIC_URL", raising=False)
     assert config.public_origin() is None
+
+
+def test_effacer_son_compte_depuis_une_session_seulement(world) -> None:  # @security SEC-K42
+    client, state, _ = world
+    client.post("/api/auth/register", json={"email": "e@exemple.test", "password": SECRET})
+    jeton = porteur(client, "e@exemple.test")
+    corps = {"confirmation": "effacer mon compte"}
+    # Un jeton porteur n'efface pas : la session de navigateur est exigée.
+    refus = client.request("DELETE", "/api/auth/me", json=corps, headers={"Authorization": f"Bearer {jeton}"})
+    assert refus.status_code == 401
+    assert client.post("/api/auth/login", json={"email": "e@exemple.test", "password": SECRET}).status_code == 200
+    mauvaise = client.request("DELETE", "/api/auth/me", json={"confirmation": "oui"}, headers=ORIGINE)
+    assert mauvaise.status_code == 400
+    assert state.accounts.find_by_email("e@exemple.test") is not None
+    reponse = client.request("DELETE", "/api/auth/me", json=corps, headers=ORIGINE)
+    assert reponse.status_code == 200 and reponse.json() == {"erased": True}
+    assert state.accounts.find_by_email("e@exemple.test") is None
+    assert client.post("/api/auth/login", json={"email": "e@exemple.test", "password": SECRET}).status_code == 401
+
+
+def test_service_de_cles_injoignable_donne_503_sans_donnee(world) -> None:  # @security SEC-K41
+    from app.domain.protection.protection import ProtectionIndisponible
+    client, state, _ = world
+    entete = _bearer(client)
+
+    class Coupe:
+        def find_all(self, owner_id):
+            raise ProtectionIndisponible("injoignable")
+    state.todos.todos = Coupe()
+    reponse = client.get("/api/todos", headers=entete)
+    assert reponse.status_code == 503 and reponse.json() == {"error": "Service de clés indisponible."}

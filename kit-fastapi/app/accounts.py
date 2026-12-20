@@ -13,6 +13,19 @@
   adopt <courriel>            rattache à ce compte les todos sans propriétaire (créés avant la
                               migration 0002).
 
+Protection par personne (ADR-005, `TODO_PROTECTION=par-personne`) :
+
+  erase <courriel>            droit à l'effacement : détruit les clés de la personne (journalisé,
+                              sans donnée personnelle), puis le compte et ce qui en dépend.
+  protect-existing            chiffre sous la clé de leur propriétaire les titres clairs hérités
+                              (passage aux nouveaux standards, sans arrêt ; rejouable).
+  renew-keys <courriel>       compromission : nouvelle clé, titres réécrits, anciennes détruites.
+  rewrap                      après rotation de la clé maîtresse : réenveloppe toutes les clés
+                              sous la version courante ; donne la plus ancienne version en usage.
+  replay-journal              après restauration d'une sauvegarde du coffre de clés : détruit de
+                              nouveau les clés que le journal dit détruites.
+  purge-journal               retire du journal les destructions dont la rétention est échue.
+
 Sert quand l'inscription est fermée (`TODO_REGISTRATION=closed`, le réglage d'un déploiement) :
 la commande passe par le même cas d'usage que la route d'inscription. Le mot de passe ne passe
 jamais en argument : il se lirait dans la liste des processus et dans l'historique du shell."""
@@ -101,6 +114,77 @@ def reset_second_factor(email: str) -> int:
     return 0
 
 
+def _personne(email: str) -> str | None:
+    with persistence() as p:
+        account = p.accounts.find_by_email(rules.normalize_email(email))
+        return account.id if account else None
+
+
+def erase(email: str) -> int:
+    from app.application.protection.effacer_personne import EffacerPersonne
+    personne = _personne(email)
+    if personne is None:
+        sys.stderr.write("accounts erase : compte inconnu\n")
+        return 1
+    with persistence() as p:
+        bilan = EffacerPersonne(p.accounts, p.protecteur).execute(personne)
+    print(f"compte effacé ({bilan['keysDestroyed']} clé(s) détruite(s))")
+    return 0
+
+
+def protect_existing() -> int:
+    import psycopg
+
+    from app.application.protection.proteger_existant import ProtegerExistant
+    from app.config import dsn
+    with psycopg.connect(dsn()) as conn:
+        personnes = [r[0] for r in conn.execute("SELECT id FROM accounts ORDER BY id").fetchall()]
+    with persistence() as p:
+        traitees, reecrits = ProtegerExistant(p.todos).execute(personnes)
+    print(f"{traitees} personne(s), {reecrits} titre(s) protégé(s)")
+    return 0
+
+
+def renew_keys(email: str) -> int:
+    from app.application.protection.renouveler_cles import RenouvelerCles
+    personne = _personne(email)
+    if personne is None:
+        sys.stderr.write("accounts renew-keys : compte inconnu\n")
+        return 1
+    with persistence() as p:
+        n = RenouvelerCles(p.todos).execute(personne)
+    print(f"clé renouvelée, {n} titre(s) réécrit(s), anciennes clés détruites")
+    return 0
+
+
+def rewrap() -> int:
+    from app.adapter.factory import chiffreur, protection
+    from app.application.protection.reenvelopper_cles import ReenvelopperCles
+    with protection() as protecteur:
+        bilan = ReenvelopperCles(chiffreur(), protecteur.coffre).execute()
+    print(f"{bilan.cles} clé(s), {bilan.reenveloppees} réenveloppée(s), "
+          f"versions en usage : {bilan.version_min}..{bilan.version_max}")
+    return 0
+
+
+def replay_journal() -> int:
+    from app.adapter.factory import protection
+    from app.application.protection.rejouer_journal import RejouerJournal
+    with protection() as protecteur:
+        n = RejouerJournal(protecteur.coffre).execute()
+    print(f"{n} destruction(s) du journal rejouée(s)")
+    return 0
+
+
+def purge_journal() -> int:
+    from app.adapter.factory import protection
+    with protection() as protecteur:
+        purger = getattr(protecteur.coffre, "purger_journal", None)
+        n = purger() if purger else 0
+    print(f"{n} entrée(s) échue(s) retirée(s) du journal")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[1] == "create":
         return create(argv[2])
@@ -110,8 +194,17 @@ def main(argv: list[str]) -> int:
         return adopt(argv[2])
     if len(argv) == 3 and argv[1] == "reset-second-factor":
         return reset_second_factor(argv[2])
+    if len(argv) == 3 and argv[1] == "erase":
+        return erase(argv[2])
+    if len(argv) == 3 and argv[1] == "renew-keys":
+        return renew_keys(argv[2])
+    sans_argument = {"protect-existing": protect_existing, "rewrap": rewrap,
+                     "replay-journal": replay_journal, "purge-journal": purge_journal}
+    if len(argv) == 2 and argv[1] in sans_argument:
+        return sans_argument[argv[1]]()
     sys.stderr.write("usage : python -m app.accounts create <courriel> | revoke <courriel> | adopt <courriel>"
-                     " | reset-second-factor <courriel>\n")
+                     " | reset-second-factor <courriel> | erase <courriel> | renew-keys <courriel>"
+                     " | protect-existing | rewrap | replay-journal | purge-journal\n")
     return 2
 
 

@@ -520,6 +520,88 @@
             "sessionCookie": []
           }
         ]
+      },
+      "delete": {
+        "summary": "Effacer son compte",
+        "description": "Droit à l'effacement (ADR-005) : depuis une session de navigateur seulement, avec la phrase de confirmation « effacer mon compte ». Les clés de la personne sont détruites d'abord (aux nouveaux standards, ses données deviennent illisibles partout, sauvegardes comprises), puis le compte, ses sessions, son second facteur et ses todos. Le cookie de session est effacé.",
+        "operationId": "eraseAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Compte effacé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EraseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Phrase de confirmation absente ou différente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise, ou jeton porteur (une session est exigée).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origine refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corps invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
     "/api/todos": {
@@ -549,6 +631,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
             "content": {
               "application/json": {
                 "schema": {
@@ -623,6 +715,16 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
             "content": {
               "application/json": {
                 "schema": {
@@ -715,6 +817,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -790,6 +902,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -862,6 +984,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1284,6 +1416,39 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "EraseInput": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "EraseInput",
+        "example": {
+          "confirmation": "effacer mon compte"
+        }
+      },
+      "EraseResult": {
+        "properties": {
+          "erased": {
+            "type": "boolean",
+            "title": "Erased"
+          }
+        },
+        "type": "object",
+        "required": [
+          "erased"
+        ],
+        "title": "EraseResult",
+        "example": {
+          "erased": true
+        }
       }
     },
     "securitySchemes": {

@@ -34,6 +34,7 @@ from app.application.identity.second_factor import (
     StartSecondFactorEnrolment,
     VerifySecondFactor,
 )
+from app.application.protection.effacer_personne import EffacerPersonne
 from app.domain.identity import second_factor as sf
 from app.domain.identity.account import Account
 from app.domain.identity.exceptions import (
@@ -51,6 +52,7 @@ from app.domain.identity.exceptions import (
 )
 from app.domain.identity.current_user import CurrentUser
 from app.domain.identity.token import BEARER, ENROLEMENT, MFA, SESSION
+from app.domain.protection.protection import ProtectionIndisponible
 from app.domain.todo.exceptions import TodoNotFoundError, TodoValidationError
 
 log = logging.getLogger("todo")
@@ -224,6 +226,18 @@ def issue_token(p: Persistence, caller: Caller) -> IssuedToken:
                             config.secret_key()).execute(caller.token, config.bearer_ttl())
 
 
+def erase_account(p: Persistence, caller: Caller, confirmation: str) -> dict:
+    """Droit à l'effacement (ADR-005 §5) : depuis une session de navigateur seulement, jamais par un
+    jeton porteur, et avec la phrase de confirmation. D'abord les clés de la personne, puis le
+    compte et ce qui en dépend."""
+    if caller.kind != SESSION:
+        raise ReauthenticationRequiredError("Reconnexion requise.")
+    if p.protecteur is None:
+        raise ProtectionIndisponible("protection non composée")
+    EffacerPersonne(p.accounts, p.protecteur).execute(caller.identity.id(), confirmation)
+    return {"erased": True}
+
+
 def log_out(p: Persistence, caller: Caller) -> dict:
     return LogOut(p.tokens, config.secret_key()).execute(caller.token)
 
@@ -292,6 +306,7 @@ EXCEPTION_HANDLERS = {
     EnrolmentNotOpenError: lambda _, e: _json(409, {"error": "Aucun enrôlement en attente."}),
     SecondFactorUnavailableError: lambda _, e: _json(409, {"error": "Second facteur indisponible."}),
     EnrolmentCodeRejectedError: lambda _, e: _json(422, {"error": "Code invalide."}),
+    ProtectionIndisponible: lambda _, e: _json(503, {"error": "Service de clés indisponible."}),
     TooManyAttemptsError: lambda _, e: _json(429, {"error": "Trop d'essais. Réessayez plus tard."},
                                              {"Retry-After": str(e.retry_after)}),
     Exception: _internal,

@@ -83,6 +83,15 @@ class LogoutResult(BaseModel):
     loggedOut: bool
 
 
+class EraseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: str
+
+
+class EraseResult(BaseModel):
+    erased: bool
+
+
 class Health(BaseModel):
     status: str
     secondFactor: str

@@ -27,6 +27,10 @@ Domain (pur)  →  Application (use-cases + ports)  →  Adapter (HTTP / persist
   `execute(current_user, …)`. `app/application/identity/` — `RegisterAccount`, `LogIn`,
   `ResolveIdentity`, `LogOut`, `GetAccount`, `IssueBearerToken`, `StartSecondFactorEnrolment`,
   `ConfirmSecondFactorEnrolment`, `VerifySecondFactor`. Ne dépendent **que** du domaine.
+- `app/domain/protection/` — protection par personne (ADR-005) : ports `Chiffreur` et
+  `CoffreDeCles`, service `Protecteur`, décorateur `TodosProteges` (le titre chiffré sous la clé de
+  son propriétaire). `app/application/protection/` — `EffacerPersonne`, `RenouvelerCles`,
+  `ProtegerExistant`, `ReenvelopperCles`, `RejouerJournal`.
 - `app/adapter/` — implémentations concrètes (voir « adaptateurs enfichables » ci-dessous) ;
   `app/adapter/factory.py` choisit la persistance.
 - `app/http/` — `api.py` (**adaptateur FastAPI**, SEUL fichier qui connaît FastAPI, source du
@@ -77,13 +81,21 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   la base ne rend rien. Toute nouvelle table à `owner_id` reçoit, dans sa migration, `ENABLE` +
   `FORCE ROW LEVEL SECURITY`, la même politique et le déclencheur `BEFORE TRUNCATE` (règle R1 de
   `verify`, `harness/politique_de_ligne.py`), et ses dépôts déclarent le propriétaire.
+- **Protection par personne** (ADR-005, `docs/adr/ADR-005-protection-par-personne.md`) : sous
+  `TODO_PROTECTION=par-personne`, chaque champ personnel est chiffré sous la clé de sa personne,
+  rangée enveloppée par OpenBao (`transit`) dans un **coffre de clés**, base séparée ; service de
+  clés injoignable → 503. **Effacement** : `DELETE /api/auth/me` (session, phrase « effacer mon
+  compte ») détruit d'abord les clés, puis le compte. Sous `clair` (défaut), anciens standards.
+  Un champ personnel nouveau passe par le `Protecteur`, avec son contexte (`<objet>:<id>:<champ>`).
 - **L'identité est résolue dans `app/http/common.py`**, puis passée aux cas d'usage : pas de
   `Depends`/`Security` dans l'application.
 - **Aucun compte posé par migration.** `python -m app.accounts create <courriel>` (mot de passe
   sur l'entrée standard, ou tiré et affiché une fois) ; `revoke <courriel>` révoque les sessions
   et jetons d'un compte ; `reset-second-factor <courriel>` efface le second facteur et les codes
   de récupération d'un compte qui a perdu son téléphone (il réenrôle à la connexion suivante) ;
-  `adopt <courriel>` rattache les todos antérieurs à la migration `0002`.
+  `adopt <courriel>` rattache les todos antérieurs à la migration `0002`. Protection par
+  personne : `erase <courriel>`, `protect-existing`, `renew-keys <courriel>`, `rewrap`,
+  `replay-journal`, `purge-journal` (ADR-005 §4 à §7).
 
 ### Variables d'environnement
 
@@ -101,6 +113,11 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 | `TODO_PUBLIC_URL` | adresse publique (`https://hôte[:port]`) ; origine attendue des requêtes à cookie ; **exigée hors développement** | — |
 | `TODO_SESSION_TTL`, `TODO_BEARER_TTL` | durées de vie, en secondes | 12 h, 30 jours |
 | `TODO_SERVE_STATIC` | `0` : ne pas servir `public/` | `1` |
+| `TODO_PROTECTION` | `clair` (anciens standards) \| `par-personne` (ADR-005) | `clair` |
+| `CHIFFREMENT` | `clair` \| `local` (développement seulement, `CHIFFREMENT_CLE_LOCALE`, 64 hexadécimaux) \| `openbao` \| `openbao-cache` (`CHIFFREMENT_CACHE_TTL_S`, 1 à 300) | `openbao-cache` sous `par-personne` |
+| `OPENBAO_ADDR`, `OPENBAO_CLE` | adresse d'OpenBao, clé `transit` | —, `kit-fastapi` |
+| `OPENBAO_ROLE_ID` + `OPENBAO_SECRET_ID` | accès AppRole de l'application (`OPENBAO_JETON` : mode dev seulement, jamais avec l'AppRole) | — |
+| `CLES_DATABASE_URL` | le coffre de clés, base **séparée** de la base métier | — |
 
 ## Adaptateurs enfichables (le cœur ne change jamais)
 
@@ -151,6 +168,8 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `e2e` (uvicorn réel ; parcours, identité, cloisonnement) | `bash harness/e2e-smoke.sh` | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
+| `chiffrement` (protection par personne, ADR-005 : clair, local, openbao, openbao-cache ; rien en clair en base hors du témoin clair ; OpenBao arrêté → 503 sans donnée ; cache pendant son TTL puis 503) | `bash harness/e2e-chiffrement.sh` | PostgreSQL, OpenBao dev (auto) |
+| `effacement` (deux bases ; chiffré seul ; rotation, `rewrap`, enveloppe ancienne refusée ; effacement journalisé sans donnée personnelle ; sauvegarde métier illisible ; sauvegarde du coffre corrigée par `replay-journal`) | `bash harness/e2e-effacement.sh` | PostgreSQL, OpenBao dev (auto) |
 | `doc-vivante` (preuve de valeur ; **bloquant**, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette en deux temps (mot de passe, puis code), voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | Docker (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
@@ -186,6 +205,8 @@ est partagé avec les autres kits : chaque kit y a son rôle et sa base, à son 
 somme de contrôle, date), **refuse si le fichier d'une migration déjà passée a changé** ; `down`
 annule la dernière. Les harnais passent par cet outil, jamais par un `psql` à la main.
 **On ne modifie pas une migration jouée : on en écrit une nouvelle.**
+`python -m app.migrate --cles up|down|status` fait de même pour le coffre de clés
+(`database/cles/`, sur `CLES_DATABASE_URL`).
 
 ## Dépendances
 

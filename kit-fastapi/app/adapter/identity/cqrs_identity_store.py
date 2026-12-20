@@ -39,6 +39,14 @@ class CqrsAccountRepository:
         self._conn.commit()
         return added
 
+    def delete(self, account_id: str) -> bool:
+        # Les clés étrangères suppriment en cascade sessions, jetons, second facteur et todos.
+        with self._conn.cursor() as cur:
+            cur.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
+            deleted = cur.rowcount == 1
+        self._conn.commit()
+        return deleted
+
 
 class CqrsTokenRepository:
     def __init__(self, conn: psycopg.Connection) -> None:

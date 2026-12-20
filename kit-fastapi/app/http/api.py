@@ -26,7 +26,8 @@ from app.application.todo.toggle_todo import ToggleTodo
 from app.http import common
 from app.http.common import Caller
 from app.http.schemas import (
-    AccountView, CodeInput, CredentialsInput, DeleteResult, EnrolmentView, Error, ErrorList, Health,
+    AccountView, CodeInput, CredentialsInput, DeleteResult, EnrolmentView, EraseInput, EraseResult, Error,
+    ErrorList, Health,
     LoginView, LogoutResult, RecoveryCodesView, TodoCreateInput, TodoList, TodoView, TokenView,
 )
 
@@ -77,6 +78,8 @@ _preauth = APIKeyCookie(name=common.PREAUTH_COOKIE, auto_error=False, scheme_nam
                                     "n'ouvre que les routes du second facteur.")
 
 _AUTH = {401: {"model": Error}, 403: {"model": Error}}
+# Données protégées par personne (ADR-005) : service de clés injoignable ou accès révoqué.
+_CLES = {503: {"model": Error}}
 _BODY = {422: {"model": Error}}
 
 
@@ -196,15 +199,24 @@ def me(who: Caller = Depends(caller), p: Persistence = Depends(get_persistence))
     return common.account_view(p, who.identity)
 
 
+@app.delete("/api/auth/me", response_model=EraseResult, operation_id="eraseAccount",
+            responses={400: {"model": ErrorList}, **_AUTH, **_BODY, **_CLES})
+def erase_account(body: EraseInput, response: Response, who: Caller = Depends(session_caller),
+                  p: Persistence = Depends(get_persistence)) -> dict:
+    result = common.erase_account(p, who, body.confirmation)
+    common.clear_session_cookie(response)
+    return result
+
+
 # --- Todos (toutes protégées ; le propriétaire est l'identité de l'appelant) ---
 
-@app.get("/api/todos", response_model=TodoList, operation_id="listTodos", responses=_AUTH)
+@app.get("/api/todos", response_model=TodoList, operation_id="listTodos", responses={**_AUTH, **_CLES})
 def list_todos(who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
     return {"items": ListTodos(p.todos).execute(who.identity)}
 
 
 @app.post("/api/todos", response_model=TodoView, status_code=201, operation_id="createTodo",
-          responses={400: {"model": ErrorList}, **_AUTH, **_BODY})
+          responses={400: {"model": ErrorList}, **_AUTH, **_BODY, **_CLES})
 def create_todo(body: TodoCreateInput, who: Caller = Depends(caller),
                 p: Persistence = Depends(get_persistence)) -> dict:
     todo = CreateTodo(p.todos, RealClock(), UuidGenerator()).execute(who.identity, body.model_dump())
@@ -212,19 +224,19 @@ def create_todo(body: TodoCreateInput, who: Caller = Depends(caller),
 
 
 @app.get("/api/todos/{id}", response_model=TodoView, operation_id="getTodo",
-         responses={404: {"model": Error}, **_AUTH})
+         responses={404: {"model": Error}, **_AUTH, **_CLES})
 def get_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
     return GetTodo(p.todos).execute(who.identity, id).to_view()
 
 
 @app.patch("/api/todos/{id}", response_model=TodoView, operation_id="toggleTodo",
-           responses={404: {"model": Error}, **_AUTH})
+           responses={404: {"model": Error}, **_AUTH, **_CLES})
 def toggle_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
     return ToggleTodo(p.todos, RealClock()).execute(who.identity, id).to_view()
 
 
 @app.delete("/api/todos/{id}", response_model=DeleteResult, operation_id="deleteTodo",
-            responses={404: {"model": Error}, **_AUTH})
+            responses={404: {"model": Error}, **_AUTH, **_CLES})
 def delete_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
     return DeleteTodo(p.todos).execute(who.identity, id)
 

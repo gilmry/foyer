@@ -26,6 +26,9 @@ class FakeAccountRepository:
         self.by_id[account.id] = account
         return True
 
+    def delete(self, account_id: str) -> bool:
+        return self.by_id.pop(account_id, None) is not None
+
 
 class FakePasswordHasher:
     """Hachage reconnaissable et NON réversible à l'œil : suffit à prouver qu'on ne stocke pas le clair."""

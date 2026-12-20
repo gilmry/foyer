@@ -139,6 +139,23 @@ def logout(request: Request) -> JSONResponse:
     return response
 
 
+async def erase_account(request: Request) -> JSONResponse:
+    try:
+        body = await _strict_body(request, {"confirmation"})
+    except common.InvalidBody:
+        body = None
+
+    def work() -> dict:
+        with factory.persistence() as p:
+            who = common.identify(request, p)  # l'identité d'abord : 401 quel que soit le corps
+            if body is None:
+                raise common.InvalidBody()
+            return common.erase_account(p, who, body["confirmation"])
+    response = JSONResponse(await run_in_threadpool(work))
+    common.clear_session_cookie(response)
+    return response
+
+
 def me(request: Request) -> JSONResponse:
     with factory.persistence() as p:
         return JSONResponse(common.account_view(p, common.identify(request, p).identity))
@@ -196,6 +213,7 @@ _routes = [
     Route("/api/auth/token", issue_token, methods=["POST"]),
     Route("/api/auth/logout", logout, methods=["POST"]),
     Route("/api/auth/me", me, methods=["GET"]),
+    Route("/api/auth/me", erase_account, methods=["DELETE"]),
     Route("/api/todos", list_todos, methods=["GET"]),
     Route("/api/todos", create_todo, methods=["POST"]),
     Route("/api/todos/{id}", get_todo, methods=["GET"]),

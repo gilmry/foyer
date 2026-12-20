@@ -13,6 +13,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Protection par personne et effacement cryptographique** (ADR-005, foyer#59, contrat commun
+  avec `kit-actix`) : `TODO_PROTECTION=par-personne` chiffre le titre sous la clé de son
+  propriétaire, enveloppée par OpenBao dans un coffre de clés séparé ; `DELETE /api/auth/me`
+  (`eraseAccount`) détruit les clés puis le compte ; commandes `erase`, `protect-existing`,
+  `renew-keys`, `rewrap`, `replay-journal`, `purge-journal` ; 503 quand le service de clés manque.
+  Gates `chiffrement` et `effacement` dans `ci.sh`, exigences `SEC-K40` à `SEC-K43`. Migration
+  `0005` : le titre passe en `TEXT`. `AccountRepository.delete` est ajouté au port.
+  - **Zone** : code du projet. **Conduite** : le défaut `clair` ne change rien au comportement ;
+    jouer la migration `0005` ; un dépôt d'`AccountRepository` propre au projet reçoit `delete`.
+    Pour les nouveaux standards : un coffre de clés (`python -m app.migrate --cles up`), OpenBao et
+    son AppRole, puis `protect-existing`. Non livrés ici : mode serveur d'OpenBao prouvé,
+    restauration de la clé maîtresse (SOPS, age), index aveugle du courriel (ADR-005, points ouverts).
+  - La répétition de déploiement lit le nombre de migrations et la dernière dans le dépôt, au lieu
+    de les écrire en dur : une migration nouvelle du projet ne la rougit plus.
 - ⚠️ **La doc vivante devient bloquante** : `harness/run-demo.sh` entre dans `ci.sh`, comme dans
   les autres kits. Un parcours de référence qui ne se rejoue plus rougit la CI.
   - **Zone** : code du projet. **Conduite** : reprendre la ligne de `ci.sh` ; si le parcours du

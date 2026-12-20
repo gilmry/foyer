@@ -159,3 +159,69 @@ avant = "SELECT NULLIF(current_setting('todo.owner_id', true), '')"
 apres = "SELECT COALESCE(NULLIF(current_setting('todo.owner_id', true), ''), owner_id_par_defaut())"
 tests = ["tests/harness/test_politique_de_ligne.py"]
 note = "La fonction ne lit plus la variable de transaction telle quelle : un propriétaire implicite apparaît."
+
+# Protection par personne (ADR-005, foyer#59) : exigences SEC-K40 à SEC-K43.
+
+[[mutant]]
+id = "M-SEC-K40-clair-1"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "app/domain/protection/protection.py"
+avant = """        if self.niveau is Protection.CLAIR:
+            return clair"""
+apres = """        if True:
+            return clair"""
+tests = ["tests/application/test_protection.py"]
+note = "Le titre serait rangé en clair malgré la protection par personne."
+
+[[mutant]]
+id = "M-SEC-K40-contexte-1"
+protege = "SEC-K40"
+cwe = ["CWE-345"]
+fichier = "app/domain/protection/todos_proteges.py"
+avant = 'return f"todo:{todo_id}:title"'
+apres = 'return "todo:title"'
+tests = ["tests/application/test_protection.py"]
+note = "Le chiffré ne serait plus lié à sa ligne : recopié sur un autre todo, il s'ouvrirait."
+
+[[mutant]]
+id = "M-SEC-K41-efface-1"
+protege = "SEC-K41"
+cwe = ["CWE-636"]
+fichier = "app/domain/protection/protection.py"
+avant = 'raise ProtectionIndisponible("donnée protégée par personne alors que la protection est désactivée")'
+apres = "return None"
+tests = ["tests/application/test_protection.py"]
+note = "Protection désactivée par erreur : les données chiffrées passeraient pour effacées."
+
+[[mutant]]
+id = "M-SEC-K42-ordre-1"
+protege = "SEC-K42"
+cwe = ["CWE-212"]
+fichier = "app/application/protection/effacer_personne.py"
+avant = "cles = self._protecteur.detruire_tout(personne, Motif.EFFACEMENT, self._retention)"
+apres = "cles = 0"
+tests = ["tests/application/test_protection.py"]
+note = "Le compte supprimé sans détruire ses clés : ses données resteraient lisibles dans les sauvegardes."
+
+[[mutant]]
+id = "M-SEC-K42-session-1"
+protege = "SEC-K42"
+cwe = ["CWE-306"]
+fichier = "app/http/common.py"
+avant = """    if caller.kind != SESSION:
+        raise ReauthenticationRequiredError("Reconnexion requise.")
+    if p.protecteur is None:"""
+apres = """    if p.protecteur is None:"""
+tests = ["tests/http/test_hardening.py"]
+note = "Un jeton porteur effacerait le compte, sans session de navigateur."
+
+[[mutant]]
+id = "M-SEC-K43-renouveler-1"
+protege = "SEC-K43"
+cwe = ["CWE-324"]
+fichier = "app/application/protection/renouveler_cles.py"
+avant = "protecteur.detruire(personne, cle_id, Motif.COMPROMISSION, self._retention)"
+apres = "pass"
+tests = ["tests/application/test_protection.py"]
+note = "Renouvellement sans destruction : la clé compromise resterait utilisable."

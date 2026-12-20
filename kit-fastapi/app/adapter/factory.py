@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Iterator
 
 from app.domain.identity.ports import (
@@ -24,6 +25,9 @@ from app.domain.identity.ports import (
     SecondFactorRepository,
     TokenRepository,
 )
+from app.domain.protection.chiffrement import Chiffreur
+from app.domain.protection.protection import Protecteur, Protection, SansCoffre
+from app.domain.protection.todos_proteges import TodosProteges
 from app.domain.todo.repository import TodoRepository
 
 
@@ -35,6 +39,42 @@ class Persistence:
     attempts: LoginAttempts
     factors: SecondFactorRepository
     recovery: RecoveryCodeRepository
+    protecteur: Protecteur | None = None
+
+
+@lru_cache(maxsize=1)
+def chiffreur() -> Chiffreur:
+    """Le chiffreur du processus (ADR-005) : un seul, pour que le cache court serve d'une requête à
+    l'autre. Choisi par CHIFFREMENT ; une configuration invalide refuse de démarrer."""
+    from app import config
+    from app.adapter.protection.chiffreurs import Local, OpenBao, SansEffet
+    variante = config.chiffrement()
+    if variante == "clair":
+        return SansEffet()
+    if variante == "local":
+        return Local(config.cle_locale())
+    bao = config.openbao()
+    return OpenBao(bao["adresse"], bao["cle"], jeton=bao["jeton"], role_id=bao["role_id"],
+                   secret_id=bao["secret_id"], cache_ttl=config.cache_ttl() if variante == "openbao-cache" else None)
+
+
+@contextmanager
+def protection() -> Iterator[Protecteur]:
+    """Le protecteur d'une requête : niveau, chiffreur du processus, coffre de clés (une connexion
+    à la base des clés, fermée en sortie ; aucune sous les anciens standards)."""
+    from app import config
+    from app.adapter.todo.real_clock import RealClock
+    from app.adapter.todo.uuid_generator import UuidGenerator
+    niveau = Protection(config.protection())
+    if niveau is Protection.CLAIR:
+        yield Protecteur(niveau, chiffreur(), SansCoffre(), UuidGenerator(), RealClock())
+        return
+    from app.adapter.protection.coffre_postgres import CoffrePostgres
+    coffre = CoffrePostgres.ouvrir(config.cles_dsn())
+    try:
+        yield Protecteur(niveau, chiffreur(), coffre, UuidGenerator(), RealClock())
+    finally:
+        coffre.fermer()
 
 
 def kind() -> str:
@@ -43,6 +83,14 @@ def kind() -> str:
 
 @contextmanager
 def persistence(which: str | None = None) -> Iterator[Persistence]:
+    with _persistence(which) as p, protection() as protecteur:
+        # Le titre des todos passe par le protecteur (ADR-005) : chiffré sous la clé de son
+        # propriétaire aux nouveaux standards, tel quel aux anciens.
+        yield Persistence(TodosProteges(p[0], protecteur), *p[1:], protecteur)
+
+
+@contextmanager
+def _persistence(which: str | None = None) -> Iterator[tuple]:
     if (which or kind()) == "orm":
         from sqlalchemy.orm import Session
 
@@ -53,7 +101,7 @@ def persistence(which: str | None = None) -> Iterator[Persistence]:
         from app.adapter.orm_models import engine
         from app.adapter.todo.orm_todo_repository import OrmTodoRepository
         with Session(engine(), expire_on_commit=False) as session:
-            yield Persistence(OrmTodoRepository(session), OrmAccountRepository(session),
+            yield (OrmTodoRepository(session), OrmAccountRepository(session),
                               OrmTokenRepository(session), OrmLoginAttempts(session),
                               OrmSecondFactorRepository(session), OrmRecoveryCodeRepository(session))
     else:  # cqrs (SQL pur)
@@ -65,7 +113,7 @@ def persistence(which: str | None = None) -> Iterator[Persistence]:
         from app.db import connect
         conn = connect()
         try:
-            yield Persistence(CqrsTodoRepository(conn), CqrsAccountRepository(conn),
+            yield (CqrsTodoRepository(conn), CqrsAccountRepository(conn),
                               CqrsTokenRepository(conn), CqrsLoginAttempts(conn),
                               CqrsSecondFactorRepository(conn), CqrsRecoveryCodeRepository(conn))
         finally:

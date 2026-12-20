@@ -92,3 +92,44 @@ ensure_visual_image() {
   echo "[kit] build todo-kit-visual:local (node:22-bookworm + Chromium)…" >&2
   docker build -q -t todo-kit-visual:local "$root/harness/visual" >/dev/null
 }
+
+# --- Protection par personne (ADR-005) ---
+# OpenBao en MODE DEV (état en mémoire, perdu à l'arrêt, jeton racine fixe), épinglé par empreinte :
+# réservé aux gates. La cible est un serveur scellé et l'accès AppRole de l'application (ADR-005 §3).
+# Conteneur et port propres à ce kit : les gates d'un autre kit peuvent arrêter le leur.
+OPENBAO_IMAGE="openbao/openbao:2.4.4@sha256:595c83b42614a4d2b044608e4593c05b019c5db25bc9c185d8fff3ac96c03ddd"
+OPENBAO_NOM=todo-openbao-fastapi
+OPENBAO_PORT="${KIT_OPENBAO_PORT:-18202}"
+OPENBAO_JETON_DEV="jeton-racine-du-mode-dev"
+OPENBAO_ENV=(-e OPENBAO_ADDR="http://127.0.0.1:$OPENBAO_PORT" -e OPENBAO_JETON="$OPENBAO_JETON_DEV")
+
+# Démarre OpenBao (mode dev), monte transit et crée la clé `kit-fastapi` ; idempotent.
+ensure_openbao() {
+  local base="http://127.0.0.1:$OPENBAO_PORT" i
+  if ! docker ps --filter name="$OPENBAO_NOM" --format '{{.Names}}' | grep -qx "$OPENBAO_NOM"; then
+    # Un conteneur `--rm` arrêté garde son nom jusqu'à sa suppression, asynchrone : l'attendre.
+    for i in $(seq 1 40); do
+      docker ps -a --filter name="$OPENBAO_NOM" --format '{{.Names}}' | grep -qx "$OPENBAO_NOM" || break
+      sleep 0.5
+    done
+    docker run -d --rm --name "$OPENBAO_NOM" --cap-add IPC_LOCK -p "127.0.0.1:$OPENBAO_PORT:8200" "$OPENBAO_IMAGE" \
+      server -dev -dev-root-token-id="$OPENBAO_JETON_DEV" -dev-listen-address=0.0.0.0:8200 >/dev/null
+  fi
+  for i in $(seq 1 60); do curl -sf "$base/v1/sys/health" >/dev/null 2>&1 && break; sleep 0.5; done
+  curl -sf "$base/v1/sys/health" >/dev/null 2>&1 || { echo "[kit] OpenBao n'a pas démarré à temps" >&2; return 1; }
+  curl -s -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/sys/mounts/transit" -d '{"type":"transit"}'
+  curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-fastapi"
+}
+arreter_openbao() { docker stop "$OPENBAO_NOM" >/dev/null 2>&1 || true; }
+
+# Le coffre de clés : une base SÉPARÉE de la base métier, au même login sans privilège, vide.
+KIT_DB_CLES=kit_fastapi_cles
+CLES_ENV=(-e CLES_DATABASE_URL="postgresql://$KIT_DB:$KIT_DB@127.0.0.1:$KIT_PG_PORT/$KIT_DB_CLES")
+reset_cles() {
+  ensure_app_db
+  _psql_admin <<SQL
+DROP DATABASE IF EXISTS $KIT_DB_CLES WITH (FORCE);
+CREATE DATABASE $KIT_DB_CLES OWNER $KIT_DB;
+SQL
+}
+cles_sql() { docker exec todo-postgres psql -U "$KIT_DB" -d "$KIT_DB_CLES" -tAc "$1"; }

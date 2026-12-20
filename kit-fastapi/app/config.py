@@ -122,3 +122,74 @@ def mfa_keys() -> tuple[bytes, ...]:
         if old.strip():
             keys.append(_hex_key("TODO_MFA_KEY_ANCIENNES", old))
     return tuple(keys)
+
+
+# --- Protection des données par personne (ADR-005) ---
+#   TODO_PROTECTION        clair (défaut, anciens standards) | par-personne (nouveaux standards)
+#   CHIFFREMENT            clair | local | openbao | openbao-cache (défaut : clair, ou openbao-cache
+#                          sous par-personne) ; local (clé maîtresse dans le processus,
+#                          CHIFFREMENT_CLE_LOCALE) est refusé avec par-personne hors développement
+#   CHIFFREMENT_CACHE_TTL_S  durée du cache court des clés (openbao-cache), défaut 30, plafond 300
+#   OPENBAO_ADDR, OPENBAO_CLE  adresse d'OpenBao et nom de la clé transit (défaut kit-fastapi)
+#   OPENBAO_ROLE_ID + OPENBAO_SECRET_ID  accès AppRole de l'application ; OPENBAO_JETON : jeton
+#                          fixe, mode dev d'OpenBao seulement, refusé avec l'AppRole
+#   CLES_DATABASE_URL      le coffre de clés : une base SÉPARÉE de la base métier
+PROTECTIONS = ("clair", "par-personne")
+CHIFFREMENTS = ("clair", "local", "openbao", "openbao-cache")
+CACHE_TTL_PLAFOND = 300
+
+
+def protection() -> str:
+    value = os.environ.get("TODO_PROTECTION", "clair").strip().lower() or "clair"
+    if value not in PROTECTIONS:
+        raise ConfigError("TODO_PROTECTION doit valoir clair ou par-personne.")
+    return value
+
+
+def chiffrement() -> str:
+    defaut = "openbao-cache" if protection() == "par-personne" else "clair"
+    value = os.environ.get("CHIFFREMENT", defaut).strip().lower() or defaut
+    if value not in CHIFFREMENTS:
+        raise ConfigError("CHIFFREMENT doit valoir clair, local, openbao ou openbao-cache.")
+    if protection() == "par-personne":
+        if value == "clair":
+            raise ConfigError("TODO_PROTECTION=par-personne exige un chiffrement (local, openbao ou openbao-cache).")
+        if value == "local" and not is_development():
+            raise ConfigError("CHIFFREMENT=local garde la clé maîtresse dans le processus : refusé hors développement.")
+    return value
+
+
+def cle_locale() -> bytes:
+    return _hex_key("CHIFFREMENT_CLE_LOCALE", os.environ.get("CHIFFREMENT_CLE_LOCALE", ""))
+
+
+def cache_ttl() -> int:
+    try:
+        value = int(os.environ.get("CHIFFREMENT_CACHE_TTL_S", "30"))
+    except ValueError as exc:
+        raise ConfigError("CHIFFREMENT_CACHE_TTL_S doit être un nombre de secondes.") from exc
+    if not 0 < value <= CACHE_TTL_PLAFOND:
+        raise ConfigError(f"CHIFFREMENT_CACHE_TTL_S doit être compris entre 1 et {CACHE_TTL_PLAFOND}.")
+    return value
+
+
+def openbao() -> dict[str, str]:
+    """Adresse, clé transit et accès d'OpenBao. AppRole, ou jeton fixe (mode dev) : jamais les deux."""
+    adresse = os.environ.get("OPENBAO_ADDR", "").strip().rstrip("/")
+    if not adresse.startswith(("http://", "https://")):
+        raise ConfigError("OPENBAO_ADDR est absente ou invalide (http(s)://hôte:port).")
+    role, secret = os.environ.get("OPENBAO_ROLE_ID", ""), os.environ.get("OPENBAO_SECRET_ID", "")
+    jeton = os.environ.get("OPENBAO_JETON", "")
+    if jeton and (role or secret):
+        raise ConfigError("OPENBAO_JETON (mode dev) est refusé avec l'accès AppRole.")
+    if not jeton and not (role and secret):
+        raise ConfigError("OpenBao : OPENBAO_ROLE_ID et OPENBAO_SECRET_ID, ou OPENBAO_JETON en mode dev.")
+    return {"adresse": adresse, "cle": os.environ.get("OPENBAO_CLE", "kit-fastapi").strip() or "kit-fastapi",
+            "role_id": role, "secret_id": secret, "jeton": jeton}
+
+
+def cles_dsn() -> str:
+    value = os.environ.get("CLES_DATABASE_URL", "").strip()
+    if not value:
+        raise ConfigError("CLES_DATABASE_URL est absente : TODO_PROTECTION=par-personne exige un coffre de clés.")
+    return value

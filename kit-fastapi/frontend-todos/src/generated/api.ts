@@ -90,6 +90,14 @@ export interface ValidationError {
   ctx?: unknown;
 }
 
+export interface EraseInput {
+  confirmation: string;
+}
+
+export interface EraseResult {
+  erased: boolean;
+}
+
 /** Schémas de sécurité du contrat (components.securitySchemes). */
 export const securitySchemes = {
   "bearerAuth": {
@@ -136,6 +144,9 @@ export const operationSecurity = {
   ],
   "me": [
     "bearerAuth",
+    "sessionCookie"
+  ],
+  "eraseAccount": [
     "sessionCookie"
   ],
   "listTodos": [
@@ -187,6 +198,8 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
     me: (): Promise<AccountView> =>
       transport(`api/auth/me`, { method: 'GET', headers: bearer() }) as Promise<AccountView>,
+    eraseAccount: (input: EraseInput): Promise<EraseResult> =>
+      transport(`api/auth/me`, { method: 'DELETE', body: JSON.stringify(input) }) as Promise<EraseResult>,
     listTodos: (): Promise<TodoList> =>
       transport(`api/todos`, { method: 'GET', headers: bearer() }) as Promise<TodoList>,
     createTodo: (input: TodoCreateInput): Promise<TodoView> =>

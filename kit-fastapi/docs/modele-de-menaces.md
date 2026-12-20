@@ -33,6 +33,18 @@ un titulaire de compte qui vise les données d'un autre ; un texte piégé lu pa
 | SEC-K38 | Le contrat ne déclare la session partielle (`preauthCookie`) que sur les opérations du second facteur ; le gate `verify` (C1) rougit ailleurs | route ouverte par erreur à la session partielle | ADR-003 §7 |
 | SEC-K11 | Hors développement, l'application refuse de démarrer sans clé d'instance ni adresse publique | empreintes sans clé, origine non vérifiable | ADR-001, conséquences |
 
+## Socle : protection par personne
+
+Aux **nouveaux standards** (`TODO_PROTECTION=par-personne`) ; aux anciens (`clair`, le défaut), les
+champs restent en clair et l'effacement est la suppression des lignes (ADR-005 §1).
+
+| Id | Exigence | Menace écartée | Source |
+|---|---|---|---|
+| SEC-K40 | Un champ personnel n'est rangé que chiffré (AES-256-GCM) sous la clé de **sa** personne, lié à sa ligne (contexte en donnée associée) ; la clé n'est rangée qu'enveloppée par le service de clés, dans une base séparée de la base métier ; la clé d'autrui est introuvable (gates `unit`, `chiffrement`) | vol de la base métier ou du backend, recopie d'un chiffré sur une autre ligne | ADR-005 §2, §3 |
+| SEC-K41 | Service de clés ou coffre injoignable, accès révoqué : 503, jamais de clair ni de donnée prise pour effacée ; le cache court ne sert que pendant son TTL et se vide sur un refus du service (gates `unit`, `chiffrement`) | lecture en clair par contournement, cache qui survit à une révocation | ADR-005 §3 |
+| SEC-K42 | Droit à l'effacement : depuis une session de navigateur et avec la phrase de confirmation, les clés de la personne sont détruites **d'abord**, journalisées sans donnée personnelle, puis son compte ; une sauvegarde de la base métier ne rend plus rien de lisible, une sauvegarde du coffre est corrigée par le journal (gates `unit`, `effacement`) | donnée d'une personne effacée qui revient d'une sauvegarde | ADR-005 §5, §7 |
+| SEC-K43 | Rotation : les clés se réenveloppent sous la version courante de la clé maîtresse, sans exister en clair hors du service, puis la version minimale se relève ; renouvellement sur compromission : données réécrites sous une nouvelle clé avant la destruction des anciennes (gates `unit`, `effacement`) | clé maîtresse ancienne compromise, clé de personne divulguée | ADR-005 §6 |
+
 ## Socle : enveloppe HTTP
 
 | Id | Exigence | Menace écartée | Source |
