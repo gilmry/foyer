@@ -2,6 +2,7 @@
 Checks : G1 (pas de secret en dur), G2 (migrations réversibles + SQL portable),
 H1 (pureté hexagonale : domaine/application sans infra), C1 (le code tient le contrat écrit en conception,
 schémas de sécurité compris, opération servie par opération servie), P1 (projet dérivé : plus de variable du kit d'exemple),
+R1 (seconde barrière du cloisonnement : chaque table à propriétaire sous politique de ligne forcée, lue dans les migrations),
 D1 (dépendances épinglées et verrouillées avec empreintes), K1 (socle du kit intact)."""
 from __future__ import annotations
 
@@ -324,8 +325,17 @@ def _p1() -> None:
     failures.extend(regle_p1(ROOT))
 
 
+def _r1() -> None:
+    """R1 : toute table qui porte un propriétaire est sous politique de ligne forcée, exacte, et
+    protégée de TRUNCATE, d'après les migrations (ADR-004, harness/politique_de_ligne.py) ; le
+    gate `integration` le vérifie sur le schéma migré."""
+    sys.path.insert(0, str(ROOT))
+    from harness.politique_de_ligne import constats, lire_dossier
+    failures.extend(f"R1: {c}" for c in constats(lire_dossier(ROOT / "database" / "migrations" / "pending")))
+
+
 def main() -> int:
-    for regle in (_g1_g2_h1, _c1, _p1, _d1, _k1):
+    for regle in (_g1_g2_h1, _c1, _p1, _r1, _d1, _k1):
         regle()
     if failures:
         sys.stderr.write("verify: 🔴\n - " + "\n - ".join(failures) + "\n")

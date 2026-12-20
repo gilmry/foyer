@@ -116,3 +116,46 @@ avant = 'if attendu is None and "preauthCookie" in requis:'
 apres = "if False:"
 tests = ["tests/harness/test_verify_c1.py"]
 note = "C1 laisserait passer une opération ouverte à la session partielle du second facteur."
+
+# Seconde barrière du cloisonnement (ADR-004) : exigence SEC-K39, lue sans base par la règle R1.
+
+[[mutant]]
+id = "M-SEC-K39-force-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "ALTER TABLE todos FORCE ROW LEVEL SECURITY;"
+apres = "-- FORCE retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Sans FORCE, le login propriétaire de la table passe outre la politique : la barrière n'existe plus."
+
+[[mutant]]
+id = "M-SEC-K39-politique-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "USING (owner_id = todo_proprietaire()) WITH CHECK (owner_id = todo_proprietaire());"
+apres = "USING (owner_id = todo_proprietaire() OR owner_id IS NULL) WITH CHECK (owner_id = todo_proprietaire());"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Une politique élargie : des lignes hors du propriétaire déclaré deviennent visibles."
+
+[[mutant]]
+id = "M-SEC-K39-truncate-1"
+protege = "SEC-K39"
+cwe = ["CWE-284"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = """CREATE TRIGGER todos_sans_truncate BEFORE TRUNCATE ON todos
+  FOR EACH STATEMENT EXECUTE FUNCTION todo_refuser_truncate();"""
+apres = "-- déclencheur retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "TRUNCATE ne passe pas par la politique : sans le déclencheur, il vide la table de tous."
+
+[[mutant]]
+id = "M-SEC-K39-variable-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "SELECT NULLIF(current_setting('todo.owner_id', true), '')"
+apres = "SELECT COALESCE(NULLIF(current_setting('todo.owner_id', true), ''), owner_id_par_defaut())"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "La fonction ne lit plus la variable de transaction telle quelle : un propriétaire implicite apparaît."

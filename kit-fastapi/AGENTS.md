@@ -70,6 +70,13 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 - **Le cloisonnement est dans le port** : `TodoRepository.find(owner_id, id)`,
   `find_all(owner_id)`, `save(owner_id, todo)`, `delete(owner_id, id)`. Un todo d'autrui et un
   identifiant inexistant donnent le **même 404**. Toute nouvelle entité suit le même modèle.
+- **Seconde barrière en base** (ADR-004, `docs/adr/ADR-004-seconde-barriere-rls.md`) : la table
+  `todos` est sous politique de ligne PostgreSQL **forcée** (`owner_id = todo_proprietaire()`,
+  lecture et écriture), `TRUNCATE` y est refusé. Chaque méthode d'un dépôt des todos déclare
+  d'abord le propriétaire de sa transaction (`set_config('todo.owner_id', …, true)`) : sans lui,
+  la base ne rend rien. Toute nouvelle table à `owner_id` reçoit, dans sa migration, `ENABLE` +
+  `FORCE ROW LEVEL SECURITY`, la même politique et le déclencheur `BEFORE TRUNCATE` (règle R1 de
+  `verify`, `harness/politique_de_ligne.py`), et ses dépôts déclarent le propriétaire.
 - **L'identité est résolue dans `app/http/common.py`**, puis passée aux cas d'usage : pas de
   `Depends`/`Security` dans l'application.
 - **Aucun compte posé par migration.** `python -m app.accounts create <courriel>` (mot de passe
@@ -128,7 +135,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 
 | Gate | Commande | Dépendance |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/P1/D1/K1 ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py` ; C1 opération servie par opération servie, les opérations du contrat pas encore servies dans `harness/rapports/contrat/a-servir.txt`, bloquantes avec `CONTRAT_COMPLET=1`) | `bash harness/run-verify.sh` | — |
+| `verify` (G1/G2/H1/C1/P1/R1/D1/K1 ; R1 : chaque table à propriétaire sous politique de ligne forcée, lue dans les migrations, ADR-004 ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py` ; C1 opération servie par opération servie, les opérations du contrat pas encore servies dans `harness/rapports/contrat/a-servir.txt`, bloquantes avec `CONTRAT_COMPLET=1`) | `bash harness/run-verify.sh` | — |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | — (Docker ; réseau pour la base de Trivy) |
 | `lint` (ruff (SARIF), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `dast` (OWASP ZAP depuis le contrat, cible jetable sur réseau interne ; **actif par défaut, contre la cible jetable seulement** (`DAST_MODE=passif` pour un diagnostic) ; SARIF ; **plancher** : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx, sur un journal de la cible où aucune réponse n'est lisible (échec fermé, `harness/dast_verdict.py`), ou sans rapport ; environ 4 min par adaptateur, les deux dans `ci.sh` ; triage : `harness/dast/TRIAGE.md`) | `bash harness/run-dast.sh` | Docker |
@@ -140,7 +147,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `unit`+`bdd` (domaine, application, HTTP sur doubles) | `bash harness/run-pytest.sh` | — |
 | `agents` (serveur MCP + workflow LangGraph sur modèle simulé, sans réseau ; ADR-002) | `bash harness/run-agents.sh` | — |
 | `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-xxx ou d'une règle suivie, joués sur une copie ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | — |
-| `integration` (CQRS **et** ORM, migrations, cloisonnement) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
+| `integration` (CQRS **et** ORM, migrations, cloisonnement, seconde barrière lue dans le schéma migré et éprouvée par des requêtes sans filtre) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
 | `e2e` (uvicorn réel ; parcours, identité, cloisonnement) | `bash harness/e2e-smoke.sh` | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |

@@ -58,7 +58,11 @@ def adopt(email: str) -> int:
         if row is None:
             sys.stderr.write("accounts adopt : compte inconnu\n")
             return 1
+        # Un todo sans propriétaire est invisible à tous sous la politique de ligne (ADR-004 §4) :
+        # FORCE est levé DANS cette transaction et rendu avant le COMMIT ; une erreur annule tout.
+        conn.execute("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY")
         count = conn.execute("UPDATE todos SET owner_id = %s WHERE owner_id IS NULL", (row[0],)).rowcount
+        conn.execute("ALTER TABLE todos FORCE ROW LEVEL SECURITY")
         conn.commit()
     print(f"{count} todo(s) sans propriétaire rattaché(s) à {rules.normalize_email(email)}")
     return 0

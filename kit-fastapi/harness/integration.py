@@ -6,7 +6,10 @@ contre un PostgreSQL réel, via les cas d'usage. Prouve :
   - que la limite d'essais de connexion tient sous des requêtes SIMULTANÉES ;
   - qu'aucun mot de passe ni jeton n'est en clair en base ;
   - le second facteur (ADR-003) sur chaque adaptateur : secret chiffré, activation, rejeu d'un pas,
-    code de récupération et session partielle à usage unique, y compris sous requêtes SIMULTANÉES."""
+    code de récupération et session partielle à usage unique, y compris sous requêtes SIMULTANÉES ;
+  - la SECONDE BARRIÈRE du cloisonnement (ADR-004, SEC-K39) : un comparateur lit le schéma migré
+    (politique de ligne forcée, unique, exacte ; TRUNCATE refusé ; login sans BYPASSRLS), puis des
+    requêtes SANS filtre ne voient et ne touchent que les lignes du propriétaire de la transaction."""
 from __future__ import annotations
 
 import shutil
@@ -80,6 +83,17 @@ def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()[0]
 
 
+def hors_politique(sql: str, params: tuple = ()):
+    """Lecture de contrôle de la table des todos, au-dessus de la politique de ligne : `FORCE` est
+    levé DANS une transaction annulée ensuite (le login est propriétaire de la table) ; aucune
+    autre transaction ne voit la table sans `FORCE`."""
+    with psycopg.connect(dsn()) as conn:
+        conn.execute("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY")
+        valeur = conn.execute(sql, params).fetchone()[0]
+        conn.rollback()
+        return valeur
+
+
 def login_sans_privilege() -> None:
     print("\n[login de la base]")
     with psycopg.connect(dsn()) as conn:
@@ -127,13 +141,18 @@ def outil_de_migration() -> None:
 
         # Réversibilité : down de la dernière, puis de toutes, puis up à nouveau.
         check("down annule la dernière migration", migrate.down(conn) == versions[-1])
+        check("après down : la table des todos n'est plus sous politique de ligne",
+              scalar("SELECT NOT relrowsecurity AND NOT relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass")
+              and scalar("SELECT COUNT(*) FROM pg_policies WHERE tablename = 'todos'") == 0
+              and scalar("SELECT to_regproc('todo_proprietaire') IS NULL AND to_regproc('todo_refuser_truncate') IS NULL"))
+        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-2])
         check("après down : les tables du second facteur ont disparu",
               scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL"))
-        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-2])
+        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-3])
         check("après down : la colonne propriétaire a disparu", scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'owner_id'") == 0)
         check("après down : la table des comptes a disparu", scalar("SELECT to_regclass('accounts') IS NULL"))
-        for expected in reversed(versions[:-2]):
+        for expected in reversed(versions[:-3]):
             check(f"down annule {expected}", migrate.down(conn) == expected)
         check("down sans migration passée : rien à annuler", migrate.down(conn) is None)
         check("up après down complet : tout est rejoué", migrate.up(conn) == versions)
@@ -141,7 +160,11 @@ def outil_de_migration() -> None:
 
 def vider() -> None:
     with psycopg.connect(dsn()) as conn:
+        # La politique de ligne cacherait tout à un DELETE sans propriétaire : FORCE levé le temps
+        # de cette transaction (le login est propriétaire de la table), rendu avant le COMMIT.
+        conn.execute("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY")
         conn.execute("DELETE FROM todos")
+        conn.execute("ALTER TABLE todos FORCE ROW LEVEL SECURITY")
         conn.execute("DELETE FROM login_attempts")
         conn.execute("DELETE FROM second_factors")
         conn.execute("DELETE FROM recovery_codes")
@@ -230,8 +253,8 @@ def run(kind: str) -> None:
         check(f"{kind}: save refuse un todo dont le propriétaire n'est pas l'appelant",
               raises(ValueError, lambda: p.todos.save(a.id, todo_b)))
         check(f"{kind}: en base, chaque todo a son propriétaire",
-              scalar("SELECT COUNT(*) FROM todos WHERE owner_id IS NULL") == 0
-              and scalar("SELECT owner_id FROM todos WHERE id = %s", (todo_b.id,)) == b.id)
+              hors_politique("SELECT COUNT(*) FROM todos WHERE owner_id IS NULL") == 0
+              and hors_politique("SELECT owner_id FROM todos WHERE id = %s", (todo_b.id,)) == b.id)
 
     essais_simultanes(kind, "b@exemple.test", mdp_b)
 
@@ -378,6 +401,125 @@ def _jeton_de_type(account_id: str, type_: str) -> None:
                      "VALUES (%s, %s, %s, now(), now())", ("0" * 64, account_id, type_))
 
 
+def seconde_barriere_au_catalogue() -> None:
+    """Comparateur : le schéma migré, lu dans le catalogue de PostgreSQL, et non les fichiers."""
+    print("\n[seconde barrière : schéma migré]")
+    tables = [t for (t,) in psycopg.connect(dsn()).execute(
+        "SELECT DISTINCT c.table_name FROM information_schema.columns c "
+        "JOIN information_schema.tables t USING (table_schema, table_name) "
+        "WHERE c.table_schema = current_schema() AND c.column_name = 'owner_id' AND t.table_type = 'BASE TABLE'"
+        " ORDER BY 1").fetchall()]
+    check("les tables à propriétaire du schéma migré sont celles que lit la règle R1 de verify",
+          tables == ["todos"])
+    for t in tables:
+        check(f"{t} : ENABLE et FORCE ROW LEVEL SECURITY",
+              scalar("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = %s::regclass", (t,)))
+        politiques = psycopg.connect(dsn()).execute(
+            "SELECT policyname, permissive, roles::text, cmd, qual, with_check FROM pg_policies "
+            "WHERE schemaname = current_schema() AND tablename = %s", (t,)).fetchall()
+        attendue = "((owner_id)::text = (todo_proprietaire())::text)"
+        check(f"{t} : une seule politique, pour tous et toute commande, lecture et écriture au propriétaire",
+              len(politiques) == 1 and politiques[0][1] == "PERMISSIVE" and politiques[0][2] == "{public}"
+              and politiques[0][3] == "ALL" and politiques[0][4] == attendue and politiques[0][5] == attendue)
+        if len(politiques) != 1 or politiques[0][4] != attendue:
+            print(f"    relevé : {politiques}")
+        check(f"{t} : un déclencheur BEFORE TRUNCATE refuse (todo_refuser_truncate)", scalar(
+            "SELECT COUNT(*) FROM pg_trigger WHERE tgrelid = %s::regclass AND NOT tgisinternal AND tgenabled <> 'D' "
+            "AND (tgtype & 32) <> 0 AND (tgtype & 2) <> 0 AND tgfoid = 'todo_refuser_truncate'::regproc", (t,)) == 1)
+    check("todo_proprietaire() : ni SECURITY DEFINER, lit la variable de transaction",
+          scalar("SELECT NOT prosecdef AND prosrc LIKE %s FROM pg_proc WHERE proname = 'todo_proprietaire'",
+                 ("%current_setting('todo.owner_id', true)%",)))
+    check("le login n'est pas dispensé de la politique (BYPASSRLS)",
+          scalar("SELECT NOT rolbypassrls AND NOT rolsuper FROM pg_roles WHERE rolname = current_user"))
+
+
+def seconde_barriere_a_l_usage() -> None:
+    """Des requêtes SANS filtre de propriétaire : la base seule borne ce qu'elles voient et touchent."""
+    print("\n[seconde barrière : requêtes sans filtre]")
+    vider()
+    clock, ids = RealClock(), UuidGenerator()
+    with persistence("cqrs") as p:
+        register = RegisterAccount(p.accounts, Argon2PasswordHasher(), clock, ids)
+        a = register.execute("ra@exemple.test", RandomTokenGenerator().new_token())
+        b = register.execute("rb@exemple.test", RandomTokenGenerator().new_token())
+        for titre in ("a1", "a2"):
+            CreateTodo(p.todos, clock, ids).execute(CurrentUser(a.id), {"title": titre})
+        CreateTodo(p.todos, clock, ids).execute(CurrentUser(b.id), {"title": "b1"})
+    check("trois todos en base (deux de A, un de B)", hors_politique("SELECT COUNT(*) FROM todos") == 3)
+
+    def sous(owner: str | None, sql: str, params: tuple = ()):
+        """Une requête dans une transaction déclarée au nom de `owner` (ou sans propriétaire), annulée."""
+        with psycopg.connect(dsn()) as conn:
+            if owner is not None:
+                conn.execute("SELECT set_config('todo.owner_id', %s, true)", (owner,))
+            cur = conn.execute(sql, params)
+            valeur = cur.fetchone()[0] if cur.description else cur.rowcount
+            conn.rollback()
+            return valeur
+
+    def refuse(owner: str | None, sql: str, params: tuple = ()) -> bool:
+        return raises(psycopg.errors.InsufficientPrivilege, lambda: sous(owner, sql, params))
+
+    check("sans propriétaire déclaré : aucune ligne visible", sous(None, "SELECT COUNT(*) FROM todos") == 0)
+    check("propriétaire vide : aucune ligne visible", sous("", "SELECT COUNT(*) FROM todos") == 0)
+    check("sans propriétaire déclaré : aucune insertion", refuse(
+        None, "INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) "
+              "VALUES ('x', %s, 't', false, now(), now())", (a.id,)))
+    check("sous A, SELECT sans filtre : les deux todos de A seulement",
+          sous(a.id, "SELECT COUNT(*) FROM todos") == 2
+          and sous(a.id, "SELECT COUNT(*) FROM todos WHERE owner_id = %s", (b.id,)) == 0)
+    check("sous A, UPDATE sans filtre : deux lignes, celles de A", sous(a.id, "UPDATE todos SET done = true") == 2)
+    check("sous A, DELETE sans filtre : deux lignes, celles de A", sous(a.id, "DELETE FROM todos") == 2)
+    check("sous A, écrire une ligne au nom de B : refusé", refuse(
+        a.id, "INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) "
+              "VALUES ('x', %s, 't', false, now(), now())", (b.id,)))
+    check("sous A, donner ses todos à B : refusé", refuse(a.id, "UPDATE todos SET owner_id = %s", (b.id,)))
+    check("TRUNCATE refusé, même sous un propriétaire", refuse(a.id, "TRUNCATE todos"))
+    check("rien n'a changé : trois todos, B a toujours le sien",
+          hors_politique("SELECT COUNT(*) FROM todos") == 3
+          and hors_politique("SELECT COUNT(*) FROM todos WHERE owner_id = %s AND NOT done", (b.id,)) == 1)
+    with psycopg.connect(dsn()) as conn:
+        conn.execute("SELECT set_config('todo.owner_id', %s, true)", (a.id,))
+        conn.commit()
+        reste = conn.execute("SELECT COALESCE(current_setting('todo.owner_id', true), '')").fetchone()[0]
+    check("le propriétaire déclaré ne survit pas à sa transaction (connexion réutilisée)", reste == "")
+    for kind in ("cqrs", "orm"):
+        with persistence(kind) as p:
+            check(f"{kind}: le port déclare son propriétaire (A relit ses deux todos, B le sien)",
+                  len(p.todos.find_all(a.id)) == 2 and len(p.todos.find_all(b.id)) == 1)
+            p.todos.save(a.id, Todo("partage", a.id, "de A", False, clock.now(), clock.now()))
+            p.todos.save(b.id, Todo("partage", b.id, "de B", False, clock.now(), clock.now()))
+            relu = p.todos.find(a.id, "partage")
+            check(f"{kind}: même identifiant écrit par B : ni modifié, ni réattribué, sans erreur",
+                  relu is not None and relu.title == "de A" and p.todos.find(b.id, "partage") is None)
+            p.todos.delete(a.id, "partage")
+    vider()
+
+
+def adoption() -> None:
+    """`app.accounts adopt` : la seule commande qui lève FORCE, dans sa transaction (ADR-004 §4)."""
+    print("\n[seconde barrière : adoption des todos sans propriétaire]")
+    from app import accounts
+    vider()
+    clock, ids = RealClock(), UuidGenerator()
+    with persistence("cqrs") as p:
+        a = RegisterAccount(p.accounts, Argon2PasswordHasher(), clock, ids) \
+            .execute("adopte@exemple.test", RandomTokenGenerator().new_token())
+    with psycopg.connect(dsn()) as conn:  # un todo d'avant la migration des comptes
+        conn.execute("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY")
+        conn.execute("INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) "
+                     "VALUES ('orphelin', NULL, 'ancien', false, now(), now())")
+        conn.execute("ALTER TABLE todos FORCE ROW LEVEL SECURITY")
+    with persistence("cqrs") as p:
+        check("un todo sans propriétaire n'est visible de personne", p.todos.find_all(a.id) == [])
+    check("adopt rattache le todo sans propriétaire", accounts.adopt("adopte@exemple.test") == 0)
+    with persistence("orm") as p:
+        check("le todo adopté est relu par son propriétaire", [t.id for t in p.todos.find_all(a.id)] == ["orphelin"])
+    check("après adopt, la table est toujours sous FORCE ROW LEVEL SECURITY",
+          scalar("SELECT relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass"))
+    vider()
+
+
 def interchangeabilite() -> None:
     """Ce qu'un adaptateur écrit, l'autre le lit : même schéma, mêmes ports."""
     print("\n[cqrs ↔ orm]")
@@ -399,8 +541,11 @@ def interchangeabilite() -> None:
 
 login_sans_privilege()
 outil_de_migration()
+seconde_barriere_au_catalogue()
 run("cqrs")
 run("orm")
+seconde_barriere_a_l_usage()
+adoption()
 second_facteur("cqrs")
 second_facteur("orm")
 interchangeabilite()

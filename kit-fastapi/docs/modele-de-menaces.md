@@ -63,6 +63,7 @@ sous ses identifiants, pour chacun de ses agrégats.
 | Id | Exigence | Menace écartée | Source |
 |---|---|---|---|
 | SEC-K30 | Le cloisonnement est dans le port de persistance : lire, modifier, supprimer ou lister ne rend que les objets de l'appelant, sur les deux persistances (gate `integration`, écrit opération par opération), et sur **chaque** opération du contrat à la couche HTTP (doubles en mémoire) | accès à l'objet d'un autre compte | ADR-001 §6 |
+| SEC-K39 | Seconde barrière en base : toute table à propriétaire est sous politique de ligne **forcée**, unique et exacte (lecture et écriture au propriétaire déclaré pour la transaction par le port), `TRUNCATE` y est refusé, le login n'a pas `BYPASSRLS` ; une requête qui oublie le filtre ne voit et ne touche que les lignes de l'appelant (gate `integration` sur le schéma migré, règle R1 de `verify` sur les migrations) | fuite ou écrasement des objets de tous par une requête sans filtre | ADR-004 |
 | SEC-K31 | L'objet d'autrui et l'objet inexistant rendent la même réponse | énumération des identifiants | ADR-001 §4 |
 | SEC-K32 | Le propriétaire ne vient jamais de la requête ; un objet sans propriétaire n'existe pas | attribution d'un objet à un autre compte | ADR-001 §6 |
 | SEC-K33 | Une vue ne porte ni le propriétaire ni le hachage du mot de passe | fuite par la sérialisation | ADR-001 §6 |

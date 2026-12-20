@@ -13,6 +13,27 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- 🔒 **Seconde barrière du cloisonnement en base : politique de ligne PostgreSQL forcée** (ADR-004,
+  SEC-K39). Migration `0004_row_level_security` : `todos` sous `ENABLE` + `FORCE ROW LEVEL
+  SECURITY`, politique unique `owner_id = todo_proprietaire()` en lecture et en écriture,
+  `TRUNCATE` refusé par déclencheur. Les dépôts CQRS et ORM déclarent le propriétaire de chaque
+  transaction (`set_config('todo.owner_id', …, true)`) ; leur `save` n'utilise plus
+  `ON CONFLICT DO UPDATE` (sous la politique, la ligne d'autrui en conflit lèverait une erreur) :
+  mise à jour de la ligne du propriétaire, sinon insertion `ON CONFLICT DO NOTHING`.
+  `app.accounts adopt` lève `FORCE` dans sa seule transaction. Règle R1 de `verify`
+  (`harness/politique_de_ligne.py`, sans base, mutants déclarés) ; le gate `integration` compare le
+  schéma migré au catalogue et éprouve la barrière par des requêtes sans filtre.
+  - **Zone** : code du projet (migration, `app/adapter/todo/`, `app/accounts.py`, `harness/verify.py`,
+    `harness/politique_de_ligne.py`, `harness/integration.py`, tests).
+  - **Conduite** : reprendre la migration et le modèle pour **chaque** table à propriétaire du projet
+    (sa colonne, sa variable, ses fonctions renommées au domaine ; `COLONNE`, `POLITIQUE`,
+    `FONCTION`, `EXCEPTIONS` de `politique_de_ligne.py`) ; chaque dépôt qui lit ou écrit ces tables
+    déclare le propriétaire au début de sa transaction, sinon il ne voit plus rien. Le login de
+    l'application doit être propriétaire des tables, sans `BYPASSRLS` ni superutilisateur. Tout
+    outil d'exploitation qui touche ces tables sans propriétaire lève `FORCE` dans sa transaction,
+    comme `adopt`, ou passe par le port. Jouer `verify`, `integration`, `e2e` (deux persistances),
+    `deploiement`. Kit-actix : même mécanisme ; kit-php (MariaDB) : voir l'ADR-004, transposition.
+
 - ➕ **Gate `sast` : une règle illisible est prouvée rouge** (relevé par le nivellement de kit-php).
   Opengrep peut écarter une règle dont le motif ne s'analyse pas en le disant seulement au SARIF
   (`invocations[].toolExecutionNotifications`) ; le verdict (`harness/sast_verdict.py`) lisait déjà
