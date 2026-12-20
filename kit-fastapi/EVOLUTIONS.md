@@ -13,6 +13,15 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Gate `sast` : une règle illisible est prouvée rouge** (relevé par le nivellement de kit-php).
+  Opengrep peut écarter une règle dont le motif ne s'analyse pas en le disant seulement au SARIF
+  (`invocations[].toolExecutionNotifications`) ; le verdict (`harness/sast_verdict.py`) lisait déjà
+  ces notifications, il est maintenant éprouvé : un test unitaire (code de sortie 0, notification
+  d'erreur seule) et deux témoins de `sast-autotest.sh` (fichier de règles à la syntaxe YAML cassée :
+  pas de rapport ; motif illisible : « Rule parse error » signalé).
+  - **Zone** : code du projet (`harness/sast-autotest.sh`, `tests/harness/test_sast_verdict.py`).
+  - **Conduite** : reprendre les deux fichiers, jouer `bash harness/sast-autotest.sh`.
+
 - ⚠️ **Second facteur TOTP, connexion en deux temps, verrouillage croissant** (foyer#47, ADR-003,
   SEC-K36 à SEC-K38, SEC-K06 réécrite). Le mot de passe juste n'ouvre plus qu'une session
   partielle de dix minutes (cookie `__Host-todo_preauth`, réponse de `/api/auth/login` augmentée de

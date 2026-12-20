@@ -122,5 +122,24 @@ PY
 rouge_pour "règle attendue non chargée : svelte-html-brut" "règle de front.yml au schéma cassé"
 cp "$COPIE/front.orig" "$A/harness/sast/front.yml"
 
+# Un fichier de règles à la syntaxe YAML cassée : Opengrep peut le sauter sans changer son code de
+# sortie (seul le SARIF le dit, dans invocations[].toolExecutionNotifications). Le verdict rougit.
+printf '\n  - id: [syntaxe, cassee, par, l, autotest\n    : :\n' >> "$A/harness/sast/front.yml"
+rouge_pour "rapport non produit" "fichier de règles à la syntaxe YAML cassée"
+cp "$COPIE/front.orig" "$A/harness/sast/front.yml"
+
+# Une règle lisible dont le motif ne s'analyse pas : Opengrep l'écarte et le dit seulement au SARIF.
+cp "$A/harness/sast/regles.yml" "$COPIE/regles.orig"
+python3 -I - "$A/harness/sast/regles.yml" <<'PY2'
+import sys
+chemin = sys.argv[1]
+texte = open(chemin, encoding="utf-8").read()
+ancien = '      - pattern: $C.execute($A + $B, ...)'
+assert texte.count(ancien) == 1, "regles.yml : motif à casser introuvable"
+open(chemin, "w", encoding="utf-8").write(texte.replace(ancien, '      - pattern: $C.execute($A + + ( ...)'))
+PY2
+rouge_pour "Opengrep signale « Rule parse error »" "motif de règle illisible (écarté par Opengrep)"
+cp "$COPIE/regles.orig" "$A/harness/sast/regles.yml"
+
 vert "copie remise en état"
 echo "sast-autotest: 🟢 témoins signalés, exceptions refusées, front analysé, rien de sauté"

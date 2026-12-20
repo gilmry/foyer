@@ -69,6 +69,19 @@ def test_un_rapport_vide_ou_une_erreur_d_opengrep_rougit() -> None:  # @edge
     assert "Opengrep a rendu le code 2" in v.juger_produit(_sarif(set()), "", "", set(), code=2)
 
 
+def test_une_regle_ecartee_sans_code_de_sortie_rougit_par_le_sarif() -> None:  # @edge
+    """Opengrep peut sauter une règle illisible en rendant 0 : seul le SARIF le dit, dans les
+    notifications du passage. Le verdict rougit, même si la liste des règles chargées est complète."""
+    sarif = _sarif({"r"})
+    sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"] = [{
+        "level": "error", "descriptor": {"id": "Rule parse error"},
+        "message": {"text": "Rule parse error in rule regles.r:\nInvalid pattern"}}]
+    erreurs = v.juger_produit(sarif, "", "", {"r"}, code=0)
+    assert erreurs == ["Opengrep signale « Rule parse error » : Rule parse error in rule regles.r:"]
+    sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"][0].pop("level")
+    assert v.juger_produit(sarif, "", "", {"r"}, code=0) == erreurs  # sans niveau : une erreur
+
+
 def test_l_inventaire_refuse_extension_inconnue_et_fichier_d_exclusion(tmp_path) -> None:  # @negative
     (tmp_path / "app").mkdir()
     (tmp_path / "app" / "a.py").write_text("")
