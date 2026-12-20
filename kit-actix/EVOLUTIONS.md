@@ -160,6 +160,12 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     (`axum_sert_les_routes_du_contrat_et_elles_seules`). Un projet qui ne veut qu'Actix peut
     retirer `src/http/axum.rs`, ce test et les quatre lignes de `ci.sh`.
 
+- ➕ **Doc vivante bloquante**. `harness/run-demo.sh` entre dans `ci.sh`, comme dans les deux autres
+  kits, et rougit si le serveur, le parcours filmé ou la vitrine échoue (il sortait toujours en 0).
+  - **Zone** : code du projet (`harness/run-demo.sh`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre les deux changements ; la vitrine (`harness/demo/vitrine/`) est
+    régénérée à chaque CI.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

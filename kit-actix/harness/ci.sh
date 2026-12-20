@@ -63,6 +63,7 @@ else
   non_joues+=(atelier maquette ui-foyer)
 fi
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
+run bash "$ROOT/harness/run-demo.sh"        # doc vivante : le parcours de référence filmé, vitrine assemblée (bloquant)
 run bash "$ROOT/harness/repeter-deploiement.sh" # déploiement répété sur une cible jetable (Debian 12, sans compilateur)
 
 echo ""
