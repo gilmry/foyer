@@ -20,6 +20,8 @@ run bash "$ROOT/harness/run-contract.sh"
 # 3. Tests domaine + application (sans DB).
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-Kxx (kit) et SEC-xxx (projet) citée par un test
 run bash "$ROOT/harness/run-phpunit.sh"
+run bash "$ROOT/harness/mutants-autotest.sh" # le gate `mutants` est testé (tué, survivant, orphelin, sélection vide…)
+run bash "$ROOT/harness/run-mutants.sh"     # mutants déclarés, tirés des exigences SEC-Kxx et des règles suivies
 
 # 4. Intégration (MySQL réel, login sans privilège ; migrations, cloisonnement CQRS et Doctrine).
 run bash "$ROOT/harness/run-integration.sh"

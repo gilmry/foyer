@@ -1,0 +1,122 @@
+# Catalogue des mutants déclarés (gate `mutants`, harness/mutants.py ; skills/ADR-mutants-declares.md).
+# Écrit par les gardiens (AppSec pour SEC-xxx et SEC-Kxx, testing engineer pour les règles suivies),
+# relu en revue. Chaque mutant casse UNE règle, nommée dans `protege`, de la façon dont l'exigence le
+# dit ; 5 au plus par exigence. `avant` doit figurer exactement une fois dans `fichier`.
+# `tests` liste des FICHIERS de test : le PHPUnit du kit les joue un par un, sans base ni réseau.
+# Un trou de preuve connu se déclare `attendu = "survivant"` avec sa story ; le gate est rouge dès
+# que la réalité diffère de la déclaration. Une story ne fait que ré-ancrer (`fichier`, `avant`) ;
+# supprimer un mutant ou changer son `apres` passe par la revue du gardien.
+# Facultatif : `cwe = ["CWE-n"]` et `capec = ["CAPEC-n"]` relient le mutant aux catalogues MITRE ;
+# le gate les ignore, `python3 -I tools/cwe/veille.py statut <projet> --kit php` (dépôt Foyer) en
+# tire la couverture par exigence et les faiblesses applicables orphelines (skills/ADR-veille-cwe.md).
+#
+# Les mutants SEC-Kxx protègent le socle d'identité du kit (docs/modele-de-menaces.md). Ceux de la
+# démonstration (domaine Todo) partent avec elle à l'amorçage.
+
+[[mutant]]
+id = "M-SEC-K02-1"
+protege = "SEC-K02"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "return hash_hmac('sha256', $token, $this->key);"
+apres = "return $token;"
+tests = ["tests/Application/AccountTest.php"]
+note = "Le jeton en clair conservé au lieu de son empreinte : la base volée rend les jetons."
+
+[[mutant]]
+id = "M-SEC-K02-2"
+protege = "SEC-K02"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "$this->key = hash_hkdf('sha256', $instanceSecret, 32, self::CONTEXT);"
+apres = "$this->key = 'kit-php';"
+tests = ["tests/Application/AccountTest.php"]
+note = "Une clé d'empreinte commune à toutes les instances : une empreinte se rejoue ailleurs."
+
+[[mutant]]
+id = "M-SEC-K11-1"
+protege = "SEC-K11"
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "if (strlen($instanceSecret) < 32) {"
+apres = "if (strlen($instanceSecret) < 1) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "Un secret d'instance de quelques caractères accepté."
+
+[[mutant]]
+id = "M-SEC-K03-1"
+protege = "SEC-K03"
+fichier = "src/Application/Account/IssueAccessToken.php"
+avant = "$this->tokens->removeExpired($now);"
+apres = "// purge des jetons échus retirée"
+tests = ["tests/Application/AccountTest.php"]
+note = "Les jetons échus ne sont plus purgés à l'émission."
+
+[[mutant]]
+id = "M-SEC-K07-1"
+protege = "SEC-K07"
+cwe = ["CWE-20"]
+fichier = "src/Application/Account/ResolveAccessToken.php"
+avant = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 256) {"
+apres = "if (strlen($token) > 256) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "Un jeton étranger au kit cherché en base."
+
+[[mutant]]
+id = "M-SEC-K07-2"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/Application/Account/ResolveAccessToken.php"
+avant = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 256) {"
+apres = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 257) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "La borne de 256 octets du jeton décalée d'un octet."
+
+[[mutant]]
+id = "M-SEC-K07-3"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/Domain/Account/AccountRules.php"
+avant = "} elseif (strlen($password) > self::PASSWORD_MAX) {"
+apres = "} elseif (strlen($password) > self::PASSWORD_MAX + 1) {"
+tests = ["tests/Unit/AccountRulesTest.php"]
+note = "La borne haute du mot de passe décalée d'un octet : on hache au-delà."
+
+[[mutant]]
+id = "M-SEC-K01-1"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "return password_hash(self::prepare($plainPassword), PASSWORD_BCRYPT, ['cost' => self::COST]);"
+apres = "return hash('sha256', $plainPassword);"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Une empreinte rapide et sans sel à la place de bcrypt."
+
+[[mutant]]
+id = "M-R-mot-de-passe-min-1"
+protege = "R-mot-de-passe-min"
+cwe = ["CWE-521"]
+fichier = "src/Domain/Account/AccountRules.php"
+avant = "if (!is_string($password) || mb_strlen($password) < self::PASSWORD_MIN) {"
+apres = "if (!is_string($password) || mb_strlen($password) < self::PASSWORD_MIN - 1) {"
+tests = ["tests/Unit/AccountRulesTest.php"]
+note = "La longueur minimale du mot de passe abaissée d'un caractère."
+
+[[mutant]]
+id = "M-SEC-K32-1"
+protege = "SEC-K32"
+cwe = ["CWE-639"]
+fichier = "src/Domain/Todo/Todo.php"
+avant = "if ($ownerId === '') {"
+apres = "if (false) {"
+tests = ["tests/Unit/TodoTest.php"]
+note = "Une tâche sans propriétaire acceptée : le cloisonnement ne tiendrait plus (démonstration)."
+
+[[mutant]]
+id = "M-SEC-K08-1"
+protege = "SEC-K08"
+cwe = ["CWE-306", "CWE-862"]
+fichier = "src/Application/Todo/ListTodos.php"
+avant = "$this->todos->findAll($this->user->id(), $limit, $offset),"
+apres = "$this->todos->findAll('', $limit, $offset),"
+tests = ["tests/Application/ListTodosTest.php"]
+note = "La liste lue sans demander l'identité de l'appelant (démonstration)."

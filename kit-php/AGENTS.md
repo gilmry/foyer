@@ -122,6 +122,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `doc-vivante` (preuve de valeur, **non bloquant**) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test (`tests/`, `harness/integration-todos.php`, les e2e) ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | non |
+| `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-Kxx ou SEC-xxx ou d'une règle suivie, joués sur une copie, jugés par le PHPUnit du kit fichier par fichier, sans base ni réseau ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | non |
 | **tous** | `bash harness/ci.sh` | **oui** |
 
 Un seul test : `bash harness/run-phpunit.sh --filter TodoTest`.

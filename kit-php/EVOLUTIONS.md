@@ -13,6 +13,23 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Mutants déclarés : gate `mutants` (`harness/run-mutants.sh`)**, version PHP de celui de
+  kit-fastapi (skills/ADR-mutants-declares.md de Foyer). `tests/mutants/catalogue.toml` déclare
+  onze mutants tirés de `SEC-K01`, `K02`, `K03`, `K07`, `K08`, `K11`, `K32` et d'une règle suivie
+  (longueur minimale du mot de passe), chacun avec sa CWE quand elle est applicable ; chaque
+  sélection est une liste de fichiers de test, jouée par le PHPUnit du kit sans base ni réseau.
+  `harness/mutants.py` et `harness/mutants-autotest.sh` entrent au **socle** (`socle.sha256`
+  régénéré) ; `protege` y admet `SEC-Kxx`. Ajouté à `ci.sh` après `phpunit`.
+  - **Mesuré** : onze joués, onze tués ; autotest vert sur ses huit cas (dont un mutant qui ne se
+    charge plus : invalide, jamais compté comme tué). Témoin : les deux assertions de refus du test
+    de jeton retirées d'une copie, deux survivants non déclarés, rouge. Veille CWE
+    (`python3 -I tools/cwe/veille.py statut <projet> --kit php`) : 8 CWE applicables couvertes sur 38.
+  - **Zone** : socle (deux fichiers) et code du projet (catalogue, `run-mutants.sh`, deux lignes de
+    `ci.sh`).
+  - **Conduite** : reprendre le socle et `run-mutants.sh` ; garder les mutants `SEC-Kxx` du
+    catalogue, retirer `M-SEC-K32-1` et `M-SEC-K08-1` avec la démonstration ; puis déclarer les
+    mutants des exigences du projet (5 au plus par exigence).
+
 - ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests reliés à ses exigences.
   25 exigences `SEC-Kxx` tirées d'ADR-001 et de l'enveloppe HTTP (mêmes numéros que kit-fastapi
   quand l'exigence est la même ; `SEC-K23` à `SEC-K29` propres à ce kit) ; `harness/run-trace-sec.sh`
