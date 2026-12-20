@@ -13,6 +13,18 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- 🔒 **DAST : échec fermé sur un journal de la cible illisible** (`harness/dast_verdict.py`). Le
+  gate comptait les 5xx de la cible dans son journal par un motif du format texte d'uvicorn : un
+  journal passé en JSON (guillemets échappés) ne montrait plus aucune réponse, et une 5xx ne
+  rougissait plus le gate. Le verdict lit le format texte et le JSON (la ligne d'accès dans
+  `message`), et rougit quand aucune réponse n'est lisible.
+  - **Pourquoi** : constaté dans un projet dérivé dont le journal était passé en JSON : le DAST y
+    était vert sans mesure.
+  - **Zone** : code du projet (`run-dast.sh`, nouveau `dast_verdict.py`, test
+    `tests/harness/test_dast_verdict.py`).
+  - **Conduite** : reprendre les trois fichiers ; jouer `run-dast.sh`. Un projet dont le journal a
+    un autre format adapte `codes()` et garde l'échec fermé.
+
 - ⚠️ **SAST : échec fermé, front analysé, témoins des règles** (nivellement des kits, mécanisme
   mûri dans un projet dérivé). `harness/sast_verdict.py` remplace le jugement en ligne de
   `run-sast.sh` : rouge sur une règle déclarée dans `harness/sast/*.yml` mais non chargée (schéma
