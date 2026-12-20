@@ -167,4 +167,9 @@ async fn impossible_ids_are_not_found() {
         assert!(matches!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), id).await, Err(Error::NotFound(_))));
         assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), id).await, Err(Error::NotFound(_))));
     }
+    // L'identifiant renvoyé dans l'erreur est nettoyé : aucun caractère de contrôle ne revient au client.
+    match (GetTodo { repo: &repo }).execute(&alice(), "a\u{0}b").await {
+        Err(Error::NotFound(cite)) => assert_eq!(cite, "ab"),
+        autre => panic!("introuvable attendu, reçu {:?}", autre.map(|t| t.id().to_string())),
+    }
 }

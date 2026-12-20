@@ -86,6 +86,25 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     catalogue ; jouer le gate : un survivant est un trou de test, il se tue par un test (seul un
     survivant devient une story, jamais une ligne retirée du catalogue).
 
+- ⚠️ **Mutation au plancher : `harness/run-mutation.sh`**. cargo-mutants 27.1.0, compilé dans
+  l'image `todo-kit-mutants:local` (`docker/mutants.Dockerfile` ; le binaire publié exige une
+  glibc plus récente que celle de l'image du kit), sans réseau, dans un volume de compilation à lui,
+  conteneur nommé et arrêté en sortie. Périmètre **borné** par défaut à `src/application/mod.rs`
+  (cas d'usage et cloisonnement), compilation incrémentale sans symboles, délai par mutant de
+  120 s. Verdict séparé, `harness/mutation/verdict.py`, qui échoue fermé : rouge sous
+  `harness/mutation/seuil.txt`, sur une passe de référence rouge, sans mutant jugé, sans rapport.
+  - **Mesuré** : 16 mutants, 8 non compilables ; premier passage 87,5 % (un survivant : le filtre
+    des caractères de contrôle dans l'identifiant cité par l'erreur, tué par un test ajouté), puis
+    100 % ; seuil 100 % ; 125 s en compilation incrémentale, 11 min à froid. Témoin : le même
+    périmètre jugé sans `tests/application.rs` rougit le gate (score 0 %, code 1). Le périmètre
+    complet (domaine et application, 334 mutants) dépasse 90 min sur la machine de mesure : il se
+    joue au jalon (`MUTATION_FICHIERS='src/domain/** src/application/**'`).
+  - **Zone** : code du projet (`harness/run-mutation.sh`, `harness/mutation/`,
+    `docker/mutants.Dockerfile`, `ensure_mutants_image` dans `harness/ensure-images.sh`).
+  - **Conduite** : reprendre l'image, le script et le verdict ; mesurer le score sur le périmètre du
+    projet, poser le seuil à la mesure (cliquet : on ne le baisse que par une décision tracée) ;
+    chaque survivant est tué par un test ou accepté avec sa raison dans `TRIAGE.md`.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

@@ -33,6 +33,17 @@ ensure_rust_image() {
   docker build -q -t todo-kit-rust:local -f "$root/docker/rust.Dockerfile" "$root/docker" >/dev/null
 }
 
+# Gates `mutation` et `mutants` : l'image du kit + cargo-mutants (docker/mutants.Dockerfile). Leur
+# compilation a son propre volume (todo_actix_target_mutants) : un code muté ne remplace jamais les
+# binaires des autres gates.
+ensure_mutants_image() {
+  local root; root="$(_kit_root)"
+  ensure_rust_image || return 1
+  docker image inspect todo-kit-mutants:local >/dev/null 2>&1 && return 0
+  echo "[kit] build todo-kit-mutants:local (cargo-mutants, compilé une fois)…" >&2
+  docker build -q -t todo-kit-mutants:local -f "$root/docker/mutants.Dockerfile" "$root/docker" >/dev/null
+}
+
 # Ports publiés sur 127.0.0.1 seulement : mot de passe et jeton de dev ne sortent pas de la machine.
 ensure_postgres() {
   docker ps --filter name=todo-postgres --format '{{.Names}}' | grep -qx todo-postgres || \

@@ -33,6 +33,7 @@ run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs Ope
 run bash "$ROOT/harness/run-tests.sh"       # domaine + application (cargo test, sans DB) ; le code tient le contrat
 run bash "$ROOT/harness/run-conformite.sh"  # Schemathesis : réponses réelles conformes au contrat (foyer#90)
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
+run bash "$ROOT/harness/run-mutation.sh"    # mutation (cargo-mutants), périmètre borné : rouge sous harness/mutation/seuil.txt
 run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), sqlx CQRS et sea-orm : aucune 5xx ni panique
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — sqlx CQRS et sea-orm
 run bash "$ROOT/harness/e2e-smoke.sh"       # serveur actix réel (correctness HTTP)
