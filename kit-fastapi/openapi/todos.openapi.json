@@ -1141,7 +1141,7 @@
         "description": "`step` : `complete` (session ouverte), `mfa` (code du second facteur attendu) ou\n`enrolement` (second facteur à enrôler) — ADR-003.",
         "example": {
           "id": "0b6f3c1e-9a52-4f7e-8d43-2c1a7e5b9f10",
-          "email": "alice@exemple.test",
+          "email": "camille@exemple.invalid",
           "step": "mfa"
         }
       },
@@ -1182,7 +1182,7 @@
         "title": "EnrolmentView",
         "example": {
           "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
-          "otpauthUri": "otpauth://totp/Todo:alice@exemple.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Todo&algorithm=SHA1&digits=6&period=30"
+          "otpauthUri": "otpauth://totp/Todo:camille@exemple.invalid?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Todo&algorithm=SHA1&digits=6&period=30"
         }
       },
       "RecoveryCodesView": {

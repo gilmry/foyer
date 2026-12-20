@@ -13,6 +13,14 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Maquette cliquable** (#82 de Foyer) : `bash atelier/lancer.sh --maquette` monte l'atelier sans
+  base ni back, l'îlot sur l'API simulée par Prism depuis `openapi/todos.openapi.json` et ses
+  exemples (image épinglée par empreinte) ; le relais de Vite tient une session fictive en deux
+  temps (mot de passe, puis code). Gate `maquette` (`harness/e2e-maquette.sh`, dans `ci.sh`), sur
+  une copie jetable du kit. Les exemples du contrat ont un courriel en `.invalid`.
+  - **Zone** : code du projet. **Conduite** : reprendre `atelier/` (compose, garde, lancer, page),
+    `frontend-todos/vite.atelier.config.mjs` et le gate ; chaque schéma de réponse du contrat du
+    projet doit porter un exemple, sans donnée réelle.
 - ➕ **Le voyant de l'atelier ne rougit plus sur le rapport de C1** (`harness/verify.py`,
   `atelier/garde.sh`). C1 écrit les opérations à servir dans `a-servir.txt` ; sous l'atelier,
   l'arbre est monté en lecture seule et l'écriture échouait, d'où un voyant rouge sur un kit sain.

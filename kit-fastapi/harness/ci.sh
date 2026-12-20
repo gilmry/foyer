@@ -25,6 +25,7 @@ run bash "$ROOT/harness/run-mutation.sh"    # mutation (mutmut) : plancher, roug
 run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), FastAPI et Starlette : aucune erreur 5xx
 run env DAST_HTTP=fastapi bash "$ROOT/harness/run-dast.sh"    # DAST actif (ZAP) contre la cible jetable : rouge hors du tri, ou sur une 5xx
 run env DAST_HTTP=starlette bash "$ROOT/harness/run-dast.sh"  # idem, second adaptateur HTTP
+run bash "$ROOT/harness/e2e-maquette.sh"    # maquette cliquable : l'îlot sur l'API simulée depuis le contrat, sans base ni back
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
 run bash "$ROOT/harness/repeter-deploiement.sh"  # déploiement répété sur une cible jetable (2 montages × 4 combinaisons)
 

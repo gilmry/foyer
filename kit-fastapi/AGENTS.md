@@ -152,6 +152,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
 | `doc-vivante` (preuve de valeur) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
+| `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette en deux temps (mot de passe, puis code), voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | Docker (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | — |
 | **tous** | `bash harness/ci.sh` | PostgreSQL (auto) |
@@ -274,6 +275,15 @@ rechargement à chaud, le back relancé par `uvicorn --reload`, sa propre base, 
 page de pilotage sur `127.0.0.1:3001` qui montre l'application au format mobile (application
 seule : `127.0.0.1:4322`). On y **retouche l'UX** d'un écran qui a émergé du domaine
 (`../skills/retouche-ux.md`).
+
+`bash atelier/lancer.sh --maquette` monte la **maquette cliquable** : le même atelier, sans base
+ni back. `/api` est l'API simulée depuis `openapi/todos.openapi.json` (Prism) : chaque réponse est
+un exemple du contrat, un chemin absent répond 404. On y construit et montre l'îlot avant que le
+back existe ; il servira tel quel sur le vrai back. Elle est sans état (une création ne s'ajoute
+pas à la liste), et le relais de Vite tient une seule session fictive en deux temps, comme le vrai
+back : une connexion réussie (`POST /api/auth/login`) ouvre la session partielle, un code accepté
+(`/api/auth/second-factor/verify` ou la confirmation d'enrôlement) la session ; la déconnexion ferme
+les deux. Le contrat vient de la conception : la maquette ne le change pas (même périmètre).
 
 - **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
   écrans). Si la retouche demande de toucher `openapi/`, `app/domain/`, `app/application/` ou
