@@ -320,7 +320,7 @@ impl OidcClient {
 mod tests {
     use super::*;
 
-    #[test] // RFC 7636, annexe B : vecteur officiel du défi PKCE S256
+    #[test] // SEC-K09 RFC 7636, annexe B : vecteur officiel du défi PKCE S256
     fn pkce_rfc7636_vector() {
         assert_eq!(
             pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),

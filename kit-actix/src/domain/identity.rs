@@ -360,7 +360,7 @@ mod tests {
         assert!(!password_within_bounds(""));
     }
 
-    #[test] // @security — un message d'erreur ne recopie jamais le mot de passe
+    #[test] // @security SEC-K08 — un message d'erreur ne recopie jamais le mot de passe
     fn password_errors_never_echo_the_value() {
         let secret = "s3cr3t";
         assert!(validate_password(secret).iter().all(|m| !m.contains(secret)));
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(verrou.aged(0, ATTEMPTS_FORGOTTEN_AFTER_S + 5), verrou);
     }
 
-    #[test] // @edge — durée du verrou
+    #[test] // SEC-K06 @edge — durée du verrou
     fn lock_duration_doubles_then_caps() {
         assert_eq!(Lock::duration(4), 0);
         assert_eq!(Lock::duration(5), 60);
@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(Lock::duration(u32::MAX), 3600);
     }
 
-    #[test] // @security — le cinquième essai pose le verrou, le sixième est refusé
+    #[test] // @security SEC-K06 — le cinquième essai pose le verrou, le sixième est refusé
     fn reserve_locks_at_threshold() {
         let mut lock = Lock::default();
         for i in 1..=4 {

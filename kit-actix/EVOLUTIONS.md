@@ -52,6 +52,21 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     l'amorçage du jeton de la cible si le projet a changé l'authentification ; une 5xx trouvée se
     corrige (jamais de cas exclu sans raison écrite).
 
+- ⚠️ **Modèle de menaces du kit et `trace-sec` sur ses exigences**. `docs/modele-de-menaces.md`
+  pose les exigences du kit, `SEC-K01` à `SEC-K22` (identité, cloisonnement, protection par
+  personne, enveloppe HTTP), avec la menace et le lieu de chacune ; `docs/sec-hors-test.md` motive les deux
+  qu'aucun test ne peut porter (SEC-K20, SEC-K21 : tenues par le SAST, le fuzz et le DAST). Les
+  tests existants citent leur exigence (`// @security SEC-Kxx`). `harness/run-trace-sec.sh` prend
+  la forme de kit-fastapi : il lit le modèle du kit **et** la conception du projet, et cherche les
+  citations dans `tests`, `src` et `harness/e2e-smoke.sh`.
+  - **Mesuré** : 20 exigences sur 22 citées, 2 hors test motivées ; vert, y compris avec
+    `TRACE_SEC_COMPLET=1`. Témoins : une citation inconnue (`SEC-K99`) et une exigence décitée
+    rougissent le gate (code 1).
+  - **Zone** : code du projet (`docs/`, commentaires de tests, `harness/run-trace-sec.sh`).
+  - **Conduite** : reprendre le modèle et le compléter des menaces du projet ; ce qui était vert
+    sans conception est désormais joué sur les exigences du kit : une exigence que le projet a
+    retirée du code sort du modèle par décision écrite, pas par effacement de la citation.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

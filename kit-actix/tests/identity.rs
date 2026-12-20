@@ -185,7 +185,7 @@ async fn register_rejects_duplicates_and_weak_passwords() {
     assert!(matches!(faible, Err(Error::Validation(_))));
 }
 
-#[tokio::test] // @security — compte inconnu et mauvais mot de passe : même erreur, même travail
+#[tokio::test] // @security SEC-K05 — compte inconnu et mauvais mot de passe : même erreur, même travail
 async fn unknown_account_and_wrong_password_are_indistinguishable() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -195,7 +195,7 @@ async fn unknown_account_and_wrong_password_are_indistinguishable() {
     assert_eq!(b.hacheur.verifications.load(Ordering::SeqCst), 2);
 }
 
-#[tokio::test] // @security — entrée hors bornes : refusée sans hachage
+#[tokio::test] // @security SEC-K07 — entrée hors bornes : refusée sans hachage
 async fn out_of_bounds_input_costs_nothing() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -204,7 +204,7 @@ async fn out_of_bounds_input_costs_nothing() {
     assert_eq!(b.hacheur.verifications.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test] // @security — verrouillage croissant ; le bon mot de passe ne passe pas pendant le verrou
+#[tokio::test] // @security SEC-K06 — verrouillage croissant ; le bon mot de passe ne passe pas pendant le verrou
 async fn lock_after_five_failures_then_doubles() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -222,7 +222,7 @@ async fn lock_after_five_failures_then_doubles() {
     assert!(b.connecter("a@exemple.test", MDP, 1181).await.is_ok());
 }
 
-#[tokio::test] // @security — un courriel inconnu se verrouille comme un compte : le verrou ne dit pas qui a un compte
+#[tokio::test] // @security SEC-K06 — un courriel inconnu se verrouille comme un compte : le verrou ne dit pas qui a un compte
 async fn unknown_email_locks_like_an_existing_account() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -250,7 +250,7 @@ async fn failures_are_forgotten_after_a_quiet_day() {
     assert!(b.connecter("a@exemple.test", MDP, jour).await.is_ok());
 }
 
-#[tokio::test] // @security — sessions et jetons porteurs ne sont pas interchangeables
+#[tokio::test] // @security SEC-K04 — sessions et jetons porteurs ne sont pas interchangeables
 async fn session_and_bearer_are_not_interchangeable() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -265,7 +265,7 @@ async fn session_and_bearer_are_not_interchangeable() {
     assert!(b.resoudre(&jeton.secret, TokenKind::Bearer, 1).await.is_some());
 }
 
-#[tokio::test] // @happy — la déconnexion révoque tout de suite
+#[tokio::test] // SEC-K03 @happy — la déconnexion révoque tout de suite
 async fn log_out_revokes_immediately() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -274,7 +274,7 @@ async fn log_out_revokes_immediately() {
     assert!(b.resoudre(&session.secret, TokenKind::Session, 1).await.is_none());
 }
 
-#[tokio::test] // @security — un secret démesuré n'est même pas cherché
+#[tokio::test] // @security SEC-K07 — un secret démesuré n'est même pas cherché
 async fn oversized_secret_resolves_to_nobody() {
     let b = Banc::new();
     assert!(b.resoudre(&"x".repeat(200), TokenKind::Bearer, 0).await.is_none());
@@ -292,7 +292,7 @@ async fn external_identity_reuses_its_account() {
     assert!(b.resoudre(&session.secret, TokenKind::Session, 1).await.is_some());
 }
 
-#[tokio::test] // @security (identité déléguée) — jamais rattachée à un compte interne par le courriel
+#[tokio::test] // @security SEC-K09 (identité déléguée) — jamais rattachée à un compte interne par le courriel
 async fn external_identity_never_takes_over_an_internal_account() {
     let b = Banc::new();
     let interne = b.inscrire("alice@exemple.test").await.unwrap();

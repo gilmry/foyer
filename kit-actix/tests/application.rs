@@ -130,7 +130,7 @@ async fn delete_unknown_errors() {
     assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), "inconnu").await, Err(Error::NotFound(_))));
 }
 
-#[tokio::test] // @happy (foyer#32) — chacun ne voit que ses todos
+#[tokio::test] // SEC-K10 @happy (foyer#32) — chacun ne voit que ses todos
 async fn each_user_lists_only_own_todos() {
     let repo = FakeRepo::new();
     let ids = ids();
@@ -142,7 +142,7 @@ async fn each_user_lists_only_own_todos() {
     assert_eq!(de_a[0].title(), "de A");
 }
 
-#[tokio::test] // @edge (foyer#32) — le todo d'autrui est introuvable, comme un identifiant inexistant
+#[tokio::test] // SEC-K10 @edge (foyer#32) — le todo d'autrui est introuvable, comme un identifiant inexistant
 async fn someone_elses_todo_is_not_found() {
     let repo = FakeRepo::new();
     let ids = ids();
@@ -154,7 +154,7 @@ async fn someone_elses_todo_is_not_found() {
     assert!(!intact.done());
 }
 
-#[tokio::test] // @security — un identifiant impossible (octet NUL, démesuré) est introuvable, sans atteindre le port
+#[tokio::test] // @security SEC-K11 — un identifiant impossible (octet NUL, démesuré) est introuvable, sans atteindre le port
 async fn impossible_ids_are_not_found() {
     let repo = FakeRepo::new();
     for id in ["a\u{0}b", "", &"x".repeat(65)] {

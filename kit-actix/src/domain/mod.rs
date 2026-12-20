@@ -284,7 +284,7 @@ mod tests {
         assert!(!validate_title("a\0b").is_empty());
     }
 
-    #[test] // @security — pas de todo sans propriétaire
+    #[test] // @security SEC-K10 — pas de todo sans propriétaire
     fn owner_is_mandatory() {
         assert!(Todo::new("id-1".into(), " ".into(), "tâche".into(), false, ts(), ts()).is_err());
     }

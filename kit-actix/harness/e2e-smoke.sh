@@ -272,6 +272,7 @@ assert "la page du front est servie → 200" 200 "$(code "$BASE/")"
 echo "— en-têtes de sécurité émis par l'application"
 cas_entetes=("page:/" "API:/api/health" "refus 401:/api/todos" "fichier absent:/introuvable")
 [ "$PROFIL" = complet ] || cas_entetes=("page:/" "API:/api/health")
+# @security SEC-K19 : en-têtes de sécurité sur les réponses (docs/modele-de-menaces.md).
 for cas in "${cas_entetes[@]}"; do
   nom="${cas%%:*}"; chemin="${cas#*:}"
   "${C[@]}" -D "$T/entetes" -o /dev/null "$BASE$chemin"

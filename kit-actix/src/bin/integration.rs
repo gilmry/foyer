@@ -27,6 +27,7 @@ async fn reset_schema() {
 
 /// Le gate se joue avec le login de la cible : un hébergeur infogéré ne donne ni superutilisateur
 /// ni dispense de RLS. Un test qui ne passe qu'avec ces privilèges cache un défaut.
+/// @security SEC-K22 (docs/modele-de-menaces.md).
 async fn login_sans_privilege() -> u32 {
     let pool = connect_pool().await.expect("connexion PostgreSQL");
     let (nom, privilegie): (String, bool) = sqlx::query_as(

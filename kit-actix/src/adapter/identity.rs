@@ -371,7 +371,7 @@ impl TokenGenerator for RandomTokenGenerator {
 mod tests {
     use super::*;
 
-    #[test] // @security — empreinte Argon2id, vérifiable, jamais le clair
+    #[test] // @security SEC-K01 — empreinte Argon2id, vérifiable, jamais le clair
     fn argon2id_roundtrip() {
         let salt = SaltString::generate(&mut OsRng);
         let h = argon2().hash_password(b"un mot de passe", &salt).unwrap().to_string();
@@ -382,7 +382,7 @@ mod tests {
         assert!(!verify_blocking("un mot de passe", "pas une empreinte"));
     }
 
-    #[test] // @security — 256 bits, empreinte stable, valeur absente de l'empreinte
+    #[test] // @security SEC-K02 — 256 bits, empreinte stable, valeur absente de l'empreinte
     fn token_secret_and_digest() {
         let g = RandomTokenGenerator;
         let (a, b) = (g.new_secret(), g.new_secret());
