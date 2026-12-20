@@ -8,7 +8,8 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 run bash "$ROOT/harness/run-verify.sh"      # structurel + le code tient le contrat OpenAPI (G1/G2/H1/C1/D1/K1)
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
-run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, sans réseau) : plancher, rouge hors du tri harness/sast/acceptes.txt
+run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, app/ + front, sans réseau) : plancher, échec fermé
+run bash "$ROOT/harness/sast-autotest.sh"    # témoins : chaque règle signale ses témoins ; exceptions refusées ; rien de sauté
 run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, cliquet des écarts hérités
 run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
 run bash "$ROOT/harness/run-pytest.sh"      # domaine + application + couche HTTP sur doubles (sans DB)

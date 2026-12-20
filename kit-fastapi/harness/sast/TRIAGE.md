@@ -19,3 +19,12 @@ une clause `where` de SQLAlchemy et un type de jeton pour des comparaisons de se
 
 Ces trois acceptations tiennent tant que ce qui est interpolé reste une constante du module. La
 règle reste active : une quatrième occurrence sera à trier.
+
+## Échec fermé et règles du front (2026-12-20)
+
+Le verdict est `harness/sast_verdict.py`. Une ligne d'`acceptes.txt` doit avoir sa raison ici (le
+nom de la règle et le chemin du fichier sur une même ligne), sinon le gate rougit ; une ligne qui
+accepte plus de constats qu'il n'en reste rougit aussi (tri périmé). Les règles marquées
+`sans_exception: true` (`svelte-html-brut`, `dom-html-brut`, `iframe-sans-sandbox`, dans
+`front.yml`) n'admettent aucune ligne ici. Premier passage des cinq règles du front sur
+`frontend-todos/src` : aucun constat.

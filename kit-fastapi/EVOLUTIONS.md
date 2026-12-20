@@ -11,6 +11,30 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-20
+
+- ⚠️ **SAST : échec fermé, front analysé, témoins des règles** (nivellement des kits, mécanisme
+  mûri dans un projet dérivé). `harness/sast_verdict.py` remplace le jugement en ligne de
+  `run-sast.sh` : rouge sur une règle déclarée dans `harness/sast/*.yml` mais non chargée (schéma
+  cassé), une règle chargée non déclarée, une erreur ou un code non nul d'Opengrep, un fichier du
+  produit non analysé (exclusions par défaut `tests/`, `build/`, `vendor/`, fichier minifié, plus de
+  1 Mo), une extension inconnue, un `.semgrepignore` dans le produit, un tri mal formé, périmé ou sans
+  raison dans `TRIAGE.md`, une ligne au tri pour une règle `sans_exception: true`. `nosemgrep` est
+  désactivé. Le produit analysé est `app/` **et** `frontend-todos/src` (`PRODUIT` dans
+  `run-sast.sh`), avec cinq règles du front (`harness/sast/front.yml` : HTML brut, cadre sans bac à
+  sable, appel réseau hors du transport, lien nouvel onglet sans `rel`). Chaque règle a ses témoins
+  (`harness/sast/temoins/<règle>/`, lignes `SAST-ROUGE`) ; `harness/sast-autotest.sh` les rejoue avec
+  Opengrep, puis prouve sur une copie que chaque contournement rougit pour sa raison (dans `ci.sh`,
+  environ une minute). Tests du verdict : `tests/harness/`, joués par le gate `unit`.
+  - **Pourquoi** : le gate ne disait vert que sur ce qu'Opengrep voulait bien lire ; une règle
+    cassée, un fichier sauté ou un `nosemgrep` passaient en silence.
+  - **Zone** : code du projet (aucun fichier du socle).
+  - **Conduite** : reprendre `sast_verdict.py`, `run-sast.sh`, `sast-autotest.sh`, `front.yml`,
+    `temoins/` et `tests/harness/test_sast_verdict.py` ; régler `PRODUIT` et les `paths` de
+    `front.yml` sur le front du projet ; ajouter un dossier de témoins pour chaque règle propre au
+    projet (sinon « règle sans témoin ») ; jouer `run-sast.sh` : chaque ligne d'`acceptes.txt`
+    doit avoir sa raison dans `TRIAGE.md` et ne pas accepter plus qu'il n'en reste.
+
 ## 2026-12-02
 
 - ⚠️ **Le contrat s'écrit en conception, le code le tient** (#91 ; `skills/contrat-api.md`,
