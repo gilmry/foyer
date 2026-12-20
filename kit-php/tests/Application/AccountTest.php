@@ -32,7 +32,7 @@ final class AccountTest extends TestCase
         $this->register = new RegisterAccount($this->store, $this->store, $this->clock, new FakeIdGenerator());
     }
 
-    /** @security — seul un hachage est persisté ; la vue ne le porte pas */
+    /** @security SEC-K01 SEC-K33 — seul un hachage est persisté ; la vue ne le porte pas */
     public function testRegisterStoresOnlyAHash(): void
     {
         $account = $this->register->execute('  Alice@Exemple.test ', 'un-mot-de-passe-long');
@@ -64,7 +64,7 @@ final class AccountTest extends TestCase
         $this->register->execute('ALICE@exemple.test', 'un-autre-mot-de-passe');
     }
 
-    /** @security — le jeton en clair n'est jamais persisté ; il se résout, échoit et se révoque */
+    /** @security SEC-K02 SEC-K03 — le jeton en clair n'est jamais persisté ; il se résout, échoit et se révoque */
     public function testTokenLifecycle(): void
     {
         $tokens = new FakeTokenStore();
@@ -94,7 +94,7 @@ final class AccountTest extends TestCase
         self::assertNull($resolve->execute($fresh));
     }
 
-    /** @security — une empreinte calculée avec la clé d'une autre instance ne résout rien */
+    /** @security SEC-K02 — une empreinte calculée avec la clé d'une autre instance ne résout rien */
     public function testTokenFromAnotherInstanceKeyIsRefused(): void
     {
         $tokens = new FakeTokenStore();
@@ -106,14 +106,14 @@ final class AccountTest extends TestCase
         self::assertSame($account->id(), (new ResolveAccessToken($tokens, $this->clock, $ailleurs))->execute($token));
     }
 
-    /** @security — sans secret d'instance (ou trop court), pas d'empreinte : l'instance refuse de démarrer */
+    /** @security SEC-K11 — sans secret d'instance (ou trop court), pas d'empreinte : l'instance refuse de démarrer */
     public function testFingerprintRequiresAnInstanceSecret(): void
     {
         $this->expectException(\RuntimeException::class);
         new TokenFingerprint(str_repeat('a', 31));
     }
 
-    /** @security — chaque jeton porte le tirage du générateur : deux jetons émis diffèrent */
+    /** @security SEC-K02 — chaque jeton porte le tirage du générateur : deux jetons émis diffèrent */
     public function testIssuedTokensCarryTheGeneratedSecret(): void
     {
         $tokens = new FakeTokenStore();
@@ -126,7 +126,7 @@ final class AccountTest extends TestCase
         self::assertCount(2, $tokens->tokens);
     }
 
-    /** @edge — émettre un jeton purge les jetons échus */
+    /** @edge SEC-K03 — émettre un jeton purge les jetons échus */
     public function testIssuingPurgesExpiredTokens(): void
     {
         $tokens = new FakeTokenStore();
@@ -140,7 +140,7 @@ final class AccountTest extends TestCase
         self::assertCount(1, $tokens->tokens);
     }
 
-    /** @security — un jeton sans le préfixe du kit, ou démesuré, n'est jamais cherché */
+    /** @security SEC-K07 — un jeton sans le préfixe du kit, ou démesuré, n'est jamais cherché */
     public function testResolveRefusesForeignOrOversizedTokensBeforeLookup(): void
     {
         $tokens = new FakeTokenStore();
@@ -159,7 +159,7 @@ final class AccountTest extends TestCase
         self::assertNull($resolve->execute($tropLong), '257 octets : refusé');
     }
 
-    /** @security — l'empreinte est un HMAC-SHA-256 sous une clé de 32 octets dérivée par HKDF (vecteur figé) */
+    /** @security SEC-K02 — l'empreinte est un HMAC-SHA-256 sous une clé de 32 octets dérivée par HKDF (vecteur figé) */
     public function testFingerprintMatchesAFrozenVector(): void
     {
         self::assertSame(

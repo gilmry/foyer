@@ -44,12 +44,12 @@ printf 'Authorization: Bearer %s' "$TA" > "$E2E_TMP/a.hdr"
 printf 'Authorization: Bearer %s' "$TB" > "$E2E_TMP/b.hdr"
 A=(-H "@$E2E_TMP/a.hdr"); B=(-H "@$E2E_TMP/b.hdr")
 
-echo "▶ sonde, en-têtes, rien hors de public/"
+echo "▶ sonde, en-têtes (SEC-K12), rien hors de public/"
 e2e_sante vanilla
 e2e_entetes
 e2e_hors_public
 
-echo "▶ @negative — sans identité"
+echo "▶ @negative SEC-K08 — sans identité"
 [ "$E2E_REMOTE" = 0 ] && AVANT="$(e2e_compte_todos)"
 e2e_sans_identite 00000000-0000-4000-8000-000000000000
 [ "$E2E_REMOTE" = 0 ] && assert "aucun cas d'usage exécuté par les requêtes refusées (lignes de todos inchangées)" "$AVANT" "$(e2e_compte_todos)"
@@ -57,7 +57,7 @@ assert "jeton altéré → 401" 401 "$(code "$BASE/api/todos" -H "Authorization:
 if e2e_complet; then assert "schéma d'authentification inconnu → 401" 401 "$(code "$BASE/api/todos" -H 'Authorization: Basic YTpi')"; fi
 assert "A : GET /api/me → 200" 200 "$(code "$BASE/api/me" "${A[@]}")"
 
-echo "▶ ce que l'adaptateur vanilla ne fait pas (ADR-001) : ni connexion, ni inscription, ni émission"
+echo "▶ SEC-K29 ce que l'adaptateur vanilla ne fait pas (ADR-001) : ni connexion, ni inscription, ni émission"
 routes="login register tokens"; e2e_complet || routes="login"
 for route in $routes; do
   assert "POST /api/$route sans jeton → 401" 401 "$(code -X POST "$BASE/api/$route" "${JSON[@]}" -d '{"email":"a@exemple.test","password":"un-mot-de-passe-long"}')"
@@ -68,13 +68,13 @@ echo "▶ parcours de référence et cloisonnement — jeton porteur"
 e2e_parcours A B
 
 if [ "$E2E_REMOTE" = 0 ]; then
-  echo "▶ révocation d'un jeton"
+  echo "▶ SEC-K03 révocation d'un jeton"
   TC="$(kit_php php bin/account.php token "$A_EMAIL" 2>/dev/null)"; printf 'Authorization: Bearer %s' "$TC" > "$E2E_TMP/c.hdr"
   assert "DELETE /api/tokens/current → 204" 204 "$(code -X DELETE "$BASE/api/tokens/current" -H "@$E2E_TMP/c.hdr")"
   assert "jeton révoqué → 401" 401 "$(code "$BASE/api/todos" -H "@$E2E_TMP/c.hdr")"
-  echo "▶ @security — mots de passe et jetons jamais en clair (base, journaux)"
+  echo "▶ @security SEC-K01 SEC-K02 — mots de passe et jetons jamais en clair (base, journaux)"
   e2e_fuites "$ROOT" "$A_PASS" "$B_PASS" "$TA" "$TB" "$TC"
-  echo "▶ @security — base injoignable"
+  echo "▶ @security SEC-K13 — base injoignable"
   e2e_base_injoignable vanilla "$PERSISTENCE" "${A[@]}"
 fi
 

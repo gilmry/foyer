@@ -9,7 +9,7 @@ use TodoApp\Adapter\Account\NativePasswordHasher;
 
 final class NativePasswordHasherTest extends TestCase
 {
-    /** @security — hachage salé, vérifiable, jamais le clair */
+    /** @security SEC-K01 — hachage salé, vérifiable, jamais le clair */
     public function testHashVerifies(): void
     {
         $hasher = new NativePasswordHasher();

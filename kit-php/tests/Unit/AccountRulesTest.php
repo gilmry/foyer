@@ -15,7 +15,7 @@ final class AccountRulesTest extends TestCase
 {
     private const MDP = 'un-mot-de-passe-long';
 
-    /** @edge — longueur du courriel comptée en caractères, bornée des deux côtés */
+    /** @edge SEC-K07 — longueur du courriel comptée en caractères, bornée des deux côtés */
     public function testEmailLengthIsBoundedInCharacters(): void
     {
         $domaine = '@exemple.test';
@@ -44,7 +44,7 @@ final class AccountRulesTest extends TestCase
         self::assertArrayHasKey('password', AccountRules::validate('a@b.test', $multi), 'onze caractères, vingt-deux octets');
     }
 
-    /** @edge — borne haute du mot de passe, en octets (hacher au-delà coûte sans rien protéger) */
+    /** @edge SEC-K07 — borne haute du mot de passe, en octets (hacher au-delà coûte sans rien protéger) */
     public function testPasswordMaximumIsInBytes(): void
     {
         self::assertSame([], AccountRules::validate('a@b.test', str_repeat('x', AccountRules::PASSWORD_MAX)));

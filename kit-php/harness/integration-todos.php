@@ -97,7 +97,7 @@ $user = (string) $db->query('SELECT CURRENT_USER()')->fetchColumn();
 fwrite(STDOUT, "  · serveur : $version ; login : " . preg_replace('/@.*/', '', $user) . "\n");
 $grants = $db->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN);
 $global = array_filter($grants, static fn ($g): bool => (bool) preg_match('/\bON \*\.\* /i', (string) $g) && !preg_match('/^GRANT USAGE ON \*\.\* /i', (string) $g));
-check('le login courant n\'a aucun privilège global (seulement USAGE sur *.*)', $global === []);
+check('SEC-K26 le login courant n\'a aucun privilège global (seulement USAGE sur *.*)', $global === []);
 check('le login courant n\'a pas GRANT OPTION', array_filter($grants, static fn ($g): bool => stripos((string) $g, 'WITH GRANT OPTION') !== false) === []);
 check('le login courant n\'est pas root', !str_starts_with(strtolower($user), 'root@'));
 check('le login courant ne peut pas créer d\'utilisateur', throws(PDOException::class, static fn () => $db->exec("CREATE USER 'kit_intrus'@'localhost'")));
@@ -148,8 +148,8 @@ $passwordA = 'mot-de-passe-' . bin2hex(random_bytes(8));
 $a = $register->execute('Alice@Exemple.test', $passwordA);
 $b = $register->execute('bob@exemple.test', 'mot-de-passe-' . bin2hex(random_bytes(8)));
 $row = $db->query("SELECT * FROM accounts WHERE email = 'alice@exemple.test'")->fetch();
-check('le compte est stocké avec un hachage bcrypt, jamais le mot de passe', is_array($row) && str_starts_with((string) $row['password_hash'], '$2y$13$') && !str_contains(json_encode($row), $passwordA));
-check('le courriel se compare octet pour octet : une variante accentuée ne désigne PAS le compte', $accounts->findByEmail('álice@exemple.test') === null && $accounts->findByEmail('alicé@exemple.test') === null && $accounts->findByEmail('alice@exemple.test') !== null);
+check('SEC-K01 le compte est stocké avec un hachage bcrypt, jamais le mot de passe', is_array($row) && str_starts_with((string) $row['password_hash'], '$2y$13$') && !str_contains(json_encode($row), $passwordA));
+check('SEC-K25 le courriel se compare octet pour octet : une variante accentuée ne désigne PAS le compte', $accounts->findByEmail('álice@exemple.test') === null && $accounts->findByEmail('alicé@exemple.test') === null && $accounts->findByEmail('alice@exemple.test') !== null);
 check('… ni en SQL (collation binaire de la colonne)', (int) $db->query("SELECT COUNT(*) FROM accounts WHERE email = 'álice@exemple.test' OR email = 'ALICE@exemple.test'")->fetchColumn() === 0);
 $limiter = new TodoApp\Adapter\Account\PdoAttemptLimiter($db);
 $accepted = 0;
@@ -176,7 +176,7 @@ $empreinte = new TokenFingerprint(bin2hex(random_bytes(32)));  // secret d'insta
 $issued = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id());
 $resolve = new ResolveAccessToken($tokens, $clock, $empreinte);
 $stored = $db->query('SELECT * FROM access_tokens')->fetchAll();
-check('le jeton est stocké en empreinte HMAC avec la clé de l\'instance, jamais en clair ni en SHA-256 nu', count($stored) === 1 && $stored[0]['token_hash'] === $empreinte->of($issued['token']) && $stored[0]['token_hash'] !== hash('sha256', $issued['token']) && !str_contains(json_encode($stored), $issued['token']));
+check('SEC-K02 le jeton est stocké en empreinte HMAC avec la clé de l\'instance, jamais en clair ni en SHA-256 nu', count($stored) === 1 && $stored[0]['token_hash'] === $empreinte->of($issued['token']) && $stored[0]['token_hash'] !== hash('sha256', $issued['token']) && !str_contains(json_encode($stored), $issued['token']));
 check('le jeton se résout vers son compte', $resolve->execute($issued['token']) === $a->id());
 check('un jeton inconnu ne se résout pas', $resolve->execute('kit_' . bin2hex(random_bytes(16))) === null);
 $db->exec("UPDATE access_tokens SET expires_at = '2000-01-01 00:00:00'");
@@ -184,7 +184,7 @@ check('un jeton échu ne se résout plus', $resolve->execute($issued['token']) =
 $fresh = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id())['token'];
 check('émettre un jeton purge les jetons échus', (int) $db->query('SELECT COUNT(*) FROM access_tokens')->fetchColumn() === 1);
 (new RevokeAccessToken($tokens, $empreinte))->execute($fresh);
-check('un jeton révoqué ne se résout plus', $resolve->execute($fresh) === null);
+check('SEC-K03 un jeton révoqué ne se résout plus', $resolve->execute($fresh) === null);
 
 // ---------------------------------------------------------------------------------------------
 /** @param callable():TodoRepository $repoFactory */
@@ -216,8 +216,8 @@ function run(string $kind, PDO $db, callable $repoFactory, string $ownerA, strin
     $ofB = (new CreateTodo($repo2, $clock, $ids, $userB))->execute(['title' => 'tâche de B']);
     $listA = array_column((new ListTodos($repo2, $userA))->execute(), 'id');
     $listB = array_column((new ListTodos($repo2, $userB))->execute(), 'id');
-    check("$kind: @happy A liste son todo et pas celui de B", $listA === [$todo->id()] && $listB === [$ofB->id()]);
-    check("$kind: @edge find du todo de B par A → null (comme un identifiant inexistant)", $repo2->find($ownerA, $ofB->id()) === null && $repo2->find($ownerA, 'inexistant') === null);
+    check("$kind: @happy SEC-K30 A liste son todo et pas celui de B", $listA === [$todo->id()] && $listB === [$ofB->id()]);
+    check("$kind: @edge SEC-K31 find du todo de B par A → null (comme un identifiant inexistant)", $repo2->find($ownerA, $ofB->id()) === null && $repo2->find($ownerA, 'inexistant') === null);
     check("$kind: @edge A lit le todo de B → introuvable", throws(TodoNotFoundException::class, static fn () => (new GetTodo($repo2, $userA))->execute($ofB->id())));
     check("$kind: @edge A bascule le todo de B → introuvable", throws(TodoNotFoundException::class, static fn () => (new ToggleTodo($repo2, new RealClock(), $userA))->execute($ofB->id())));
     check("$kind: @edge A supprime le todo de B → introuvable", throws(TodoNotFoundException::class, static fn () => (new DeleteTodo($repo2, $userA))->execute($ofB->id())));
@@ -227,8 +227,8 @@ function run(string $kind, PDO $db, callable $repoFactory, string $ownerA, strin
     check("$kind: écrire le todo de B au nom de A est refusé par l'adaptateur", throws(OwnershipViolationException::class, static fn () => $repo2->save($ownerA, $still->toggled(new DateTimeImmutable()))));
     $stolen = new TodoApp\Domain\Todo\Todo($ofB->id(), $ownerA, 'détournée', true, new DateTimeImmutable(), new DateTimeImmutable());
     check("$kind: réécrire l'identifiant d'un todo de B sous le nom de A est refusé", throws(OwnershipViolationException::class, static fn () => $repo2->save($ownerA, $stolen)));
-    check("$kind: @security un champ propriétaire dans l'entrée est ignoré", (new CreateTodo($repo2, $clock, $ids, $userA))->execute(['title' => 'x', 'ownerId' => $ownerB, 'owner_id' => $ownerB])->ownerId() === $ownerA);
-    check("$kind: @negative sans identité, aucun cas d'usage ne s'exécute", throws(AuthenticationRequiredException::class, static fn () => (new ListTodos($repo2, new FixedCurrentUser(null)))->execute())
+    check("$kind: @security SEC-K32 un champ propriétaire dans l'entrée est ignoré", (new CreateTodo($repo2, $clock, $ids, $userA))->execute(['title' => 'x', 'ownerId' => $ownerB, 'owner_id' => $ownerB])->ownerId() === $ownerA);
+    check("$kind: @negative SEC-K08 sans identité, aucun cas d'usage ne s'exécute", throws(AuthenticationRequiredException::class, static fn () => (new ListTodos($repo2, new FixedCurrentUser(null)))->execute())
         && throws(AuthenticationRequiredException::class, static fn () => (new CreateTodo($repo2, new RealClock(), new UuidGenerator(), new FixedCurrentUser(null)))->execute(['title' => 'intrus'])));
     check("$kind: liste bornée (limit, offset)", count($repo2->findAll($ownerA, 1)) === 1 && count($repo2->findAll($ownerA, 100, 1)) === 1);
 

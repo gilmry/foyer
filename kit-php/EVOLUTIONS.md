@@ -13,6 +13,20 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests reliés à ses exigences.
+  25 exigences `SEC-Kxx` tirées d'ADR-001 et de l'enveloppe HTTP (mêmes numéros que kit-fastapi
+  quand l'exigence est la même ; `SEC-K23` à `SEC-K29` propres à ce kit) ; `harness/run-trace-sec.sh`
+  lit ce modèle et celui du projet, et cite aussi `harness/integration-todos.php` et les e2e : le
+  gate n'est plus « non joué » sur le kit nu.
+  - **Mesuré** : 24 exigences citées par un test, 1 tenue par l'analyse statique (`SEC-K16`, motif
+    dans `docs/sec-hors-test.md`), 0 sans preuve avec `TRACE_SEC_COMPLET=1`. `SEC-K09` (inscription
+    fermée par défaut, aucune migration ne pose de compte) n'avait aucun test : `tests/Unit/ConfigTest.php`.
+    Témoins : une citation retirée rougit en mode complet, une citation inconnue rougit toujours.
+  - **Zone** : code du projet (le modèle, `docs/sec-hors-test.md`, `harness/run-trace-sec.sh`, un
+    identifiant dans le libellé de tests et de contrôles e2e, `tests/Unit/ConfigTest.php`).
+  - **À faire** : à l'amorçage, retirer la section « Démonstration » avec le domaine Todo et
+    reprendre le cloisonnement dans le modèle du projet, sous ses identifiants.
+
 - ⚠️ **Test de mutation au plancher : `harness/run-mutation.sh`**. Infection 0.35.16 (phar à
   empreinte vérifiée) mute `src/Domain/` et `src/Application/`, jugés par le PHPUnit du kit, dans
   l'image du kit augmentée de PCOV (`harness/mutation/Dockerfile`, construite à la volée), sans

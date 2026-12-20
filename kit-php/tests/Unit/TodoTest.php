@@ -36,7 +36,7 @@ final class TodoTest extends TestCase
         }
     }
 
-    /** @negative — une tâche sans propriétaire n'existe pas (invariant) */
+    /** @negative SEC-K32 — une tâche sans propriétaire n'existe pas (invariant) */
     public function testConstructWithoutOwnerThrows(): void
     {
         try {
@@ -59,7 +59,7 @@ final class TodoTest extends TestCase
         self::assertFalse($todo->isDone());
     }
 
-    /** @security — le libellé est une donnée opaque, stocké tel quel (échappement côté rendu) */
+    /** @security SEC-K34 — le libellé est une donnée opaque, stocké tel quel (échappement côté rendu) */
     public function testTitleIsStoredVerbatim(): void
     {
         $payload = '<script>alert(1)</script>';

@@ -36,7 +36,7 @@ fi
 connexion() { identifiants "$1" "$2" | corps "$3" -X POST "$BASE/api/$4" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @- "${@:5}"; }
 f="$E2E_TMP/r"; g="$E2E_TMP/r2"
 
-echo "▶ sonde, en-têtes, rien hors de public/"
+echo "▶ sonde, en-têtes (SEC-K12), rien hors de public/"
 e2e_sante apiplatform
 e2e_entetes
 e2e_hors_public
@@ -47,7 +47,7 @@ if [ "$E2E_REGISTRATION" = open ]; then
   if grep -qi 'password\|hash\|"id"' "$f"; then ko "la réponse d'inscription porte un mot de passe, un hachage ou un identifiant"; else ok "la réponse d'inscription ne porte ni mot de passe, ni hachage, ni identifiant"; fi
   # Courriel déjà pris : MÊME réponse (aucun 409 qui révélerait le compte), et le mot de passe d'origine reste le bon.
   assert "POST /api/register, courriel déjà pris → 202 aussi" 202 "$(connexion "$A_EMAIL" "autre-mot-de-passe-$RANDOM" "$g" register)"
-  verifier "inscription : même corps que le compte existe ou non" cmp -s "$f" "$g"
+  verifier "SEC-K23 inscription : même corps que le compte existe ou non" cmp -s "$f" "$g"
   assert "POST /api/register, mot de passe trop court → 422" 422 "$(connexion "c-$RANDOM@exemple.test" court "$f" register)"
   assert "POST /api/register, champ inconnu → 400" 400 "$(code -X POST "$BASE/api/register" "${JSON[@]}" "${ORIGINE[@]}" -d '{"email":"d@exemple.test","password":"un-mot-de-passe-long","role":"admin"}')"
 else
@@ -62,7 +62,7 @@ if [ "$E2E_REMOTE" = 0 ]; then
   fi
 fi
 
-echo "▶ @negative — sans identité"
+echo "▶ @negative SEC-K08 — sans identité"
 [ "$E2E_REMOTE" = 0 ] && AVANT="$(e2e_compte_todos)"
 e2e_sans_identite 00000000-0000-4000-8000-000000000000
 [ "$E2E_REMOTE" = 0 ] && assert "aucun cas d'usage exécuté par les requêtes refusées (lignes de todos inchangées)" "$AVANT" "$(e2e_compte_todos)"
@@ -73,13 +73,13 @@ echo "▶ connexion par session (cookie)"
 assert "POST /api/login, mauvais mot de passe → 401" 401 "$(connexion "$A_EMAIL" "pas-le-bon-$RANDOM" "$f" login)"
 if e2e_complet; then
   assert "POST /api/login, compte inconnu → 401" 401 "$(connexion "inconnu-$RANDOM@exemple.test" "pas-le-bon-$RANDOM" "$g" login)"
-  verifier "même réponse pour « compte inconnu » et « mauvais mot de passe »" cmp -s "$f" "$g"
+  verifier "SEC-K05 même réponse pour « compte inconnu » et « mauvais mot de passe »" cmp -s "$f" "$g"
   assert "POST /api/login sans origine → 403 (CSRF)" 403 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" --data-binary @-)"
 fi
-assert "POST /api/login, origine étrangère → 403 (CSRF)" 403 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" -H 'Origin: https://pirate.exemple' --data-binary @-)"
+assert "SEC-K10 POST /api/login, origine étrangère → 403 (CSRF)" 403 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" -H 'Origin: https://pirate.exemple' --data-binary @-)"
 assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$JA" -D "$E2E_TMP/login.h")"
 assert "B : POST /api/login → 200" 200 "$(connexion "$B_EMAIL" "$B_PASS" "$f" login -c "$JB")"
-verifier "cookie de session : HttpOnly" grep -qiE '^set-cookie: .*; *httponly' "$E2E_TMP/login.h"
+verifier "SEC-K10 cookie de session : HttpOnly" grep -qiE '^set-cookie: .*; *httponly' "$E2E_TMP/login.h"
 verifier "cookie de session : SameSite=Strict" grep -qiE '^set-cookie: .*; *samesite=strict' "$E2E_TMP/login.h"
 case "$BASE" in
   https://*) verifier "cookie de session : Secure" grep -qiE '^set-cookie: .*; *secure' "$E2E_TMP/login.h" ;;
@@ -91,7 +91,7 @@ verifier "A : /api/me rend son courriel" grep -qF "\"$A_EMAIL\"" "$f"
 echo "▶ parcours de référence et cloisonnement — session"
 A=(-b "$JA" "${ORIGINE[@]}"); B=(-b "$JB" "${ORIGINE[@]}")
 e2e_parcours A B
-assert "A : POST avec sa session mais sans origine → 403 (CSRF)" 403 "$(code -X POST "$BASE/api/todos" -b "$JA" "${JSON[@]}" -d '{"title":"csrf"}')"
+assert "SEC-K10 A : POST avec sa session mais sans origine → 403 (CSRF)" 403 "$(code -X POST "$BASE/api/todos" -b "$JA" "${JSON[@]}" -d '{"title":"csrf"}')"
 assert "A : DELETE avec sa session, origine étrangère → 403 (CSRF)" 403 "$(code -X DELETE "$BASE/api/todos/x" -b "$JA" -H 'Origin: https://pirate.exemple')"
 
 echo "▶ jeton porteur"
@@ -102,15 +102,15 @@ assert "B : POST /api/tokens → 201" 201 "$(identifiants "$B_EMAIL" "$B_PASS" |
 TB="$(champ token < "$f")"; printf 'Authorization: Bearer %s' "$TB" > "$E2E_TMP/b.hdr"
 if grep -qi '^set-cookie:' "$E2E_TMP/tok.h"; then ko "l'émission d'un jeton pose un cookie"; else ok "l'émission d'un jeton ne pose aucun cookie"; fi
 curl -s -o /dev/null -D "$f" "$BASE/api/todos" -H "@$E2E_TMP/a.hdr"
-if grep -qi '^set-cookie:' "$f"; then ko "un client à jeton reçoit un cookie de session"; else ok "un client à jeton ne reçoit aucun cookie de session"; fi
-assert "jeton altéré → 401" 401 "$(code "$BASE/api/todos" -H "Authorization: Bearer kit_$(openssl rand -hex 16)")"
+if grep -qi '^set-cookie:' "$f"; then ko "SEC-K04 un client à jeton reçoit un cookie de session"; else ok "SEC-K04 un client à jeton ne reçoit aucun cookie de session"; fi
+assert "SEC-K02 jeton altéré → 401" 401 "$(code "$BASE/api/todos" -H "Authorization: Bearer kit_$(openssl rand -hex 16)")"
 
 if e2e_complet; then
 # Le délai ne doit pas dire si un compte existe : compte inconnu et mauvais mot de passe coûtent le
 # même hachage (leurre). Trois essais ratés de chaque côté, on compare les plus courts.
 T_CONNU="$(e2e_temps_connexion "$B_EMAIL")"; T_INCONNU="$(e2e_temps_connexion "inconnu-$RANDOM-$(date +%s)@exemple.test")"
 if [ "$((T_INCONNU * 2))" -ge "$T_CONNU" ]; then
-  ok "délai d'un refus : compte inconnu ${T_INCONNU} ms, mauvais mot de passe ${T_CONNU} ms (même ordre de grandeur)"
+  ok "SEC-K05 délai d'un refus : compte inconnu ${T_INCONNU} ms, mauvais mot de passe ${T_CONNU} ms (même ordre de grandeur)"
 else
   ko "délai d'un refus : compte inconnu ${T_INCONNU} ms contre ${T_CONNU} ms pour un mauvais mot de passe — le délai trahit l'existence du compte"
 fi
@@ -130,7 +130,7 @@ for chemin in $(grep -o '"/api/[^"]*"' "$ROOT/openapi/todos.openapi.json" | sort
 done
 
 if e2e_complet; then
-echo "▶ limitation des essais : un seul compteur par compte (variantes du courriel, deux pare-feu), essais simultanés"
+echo "▶ SEC-K06 limitation des essais : un seul compteur par compte (variantes du courriel, deux pare-feu), essais simultanés"
 essai() { printf '{"email":"%s","password":"mauvais-%s"}' "$1" "$RANDOM" | code -X POST "$BASE/api/$2" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-; }
 jetable="jetable-$RANDOM-$(date +%s)@exemple.test"
 # Cinq essais ratés sur LE MÊME compte, écrits de cinq façons (espace, tabulation, casse) et par
@@ -157,7 +157,7 @@ else
 fi
 fi
 
-echo "▶ révocation et déconnexion (le smoke défait ce qu'il a fait)"
+echo "▶ SEC-K03 révocation et déconnexion (le smoke défait ce qu'il a fait)"
 assert "A : DELETE /api/tokens/current → 204" 204 "$(code -X DELETE "$BASE/api/tokens/current" -H "@$E2E_TMP/a.hdr")"
 assert "A : jeton révoqué → 401" 401 "$(code "$BASE/api/todos" -H "@$E2E_TMP/a.hdr")"
 assert "B : DELETE /api/tokens/current → 204" 204 "$(code -X DELETE "$BASE/api/tokens/current" -H "@$E2E_TMP/b.hdr")"
@@ -166,12 +166,12 @@ assert "A : session fermée → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
 assert "B : POST /api/logout → 204" 204 "$(code -X POST "$BASE/api/logout" -b "$JB" "${ORIGINE[@]}")"
 
 if [ "$E2E_REMOTE" = 0 ]; then
-  echo "▶ inscription limitée par adresse (10 par 10 minutes)"
+  echo "▶ SEC-K28 inscription limitée par adresse (10 par 10 minutes)"
   dernier=""
   for i in $(seq 1 11); do dernier="$(connexion "flot-$i-$RANDOM@exemple.test" "un-mot-de-passe-long-$i" "$f" register)"; done
   assert "inscriptions en rafale depuis une adresse → 429" 429 "$dernier"
 
-  echo "▶ expiration des sessions côté application (inactivité ramenée à 2 s pour l'essai)"
+  echo "▶ SEC-K24 expiration des sessions côté application (inactivité ramenée à 2 s pour l'essai)"
   kit_serve apiplatform "$PERSISTENCE" -e KIT_SESSION_IDLE=2
   assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$JA")"
   assert "A : session fraîche → 200" 200 "$(code "$BASE/api/me" -b "$JA")"
@@ -179,9 +179,9 @@ if [ "$E2E_REMOTE" = 0 ]; then
   assert "A : session inactive depuis plus longtemps que la limite → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
   assert "A : la session expirée ne revit pas → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
 
-  echo "▶ @security — mots de passe et jetons jamais en clair (base, journaux)"
+  echo "▶ @security SEC-K01 SEC-K02 — mots de passe et jetons jamais en clair (base, journaux)"
   e2e_fuites "$ROOT" "$A_PASS" "$B_PASS" "$TA" "$TB"
-  echo "▶ @security — base injoignable"
+  echo "▶ @security SEC-K13 — base injoignable"
   e2e_base_injoignable apiplatform "$PERSISTENCE"
 fi
 

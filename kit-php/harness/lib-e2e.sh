@@ -88,7 +88,7 @@ e2e_entetes() {
   e2e_complet || cibles="/ /api/health"
   for cible in $cibles; do
     curl -s -o /dev/null --max-time 30 -D "$h" "$BASE$cible"
-    verifier "$cible : X-Content-Type-Options nosniff" grep -qi '^x-content-type-options: *nosniff' "$h"
+    verifier "$cible : X-Content-Type-Options nosniff (SEC-K12)" grep -qi '^x-content-type-options: *nosniff' "$h"
     verifier "$cible : inclusion en cadre interdite" grep -qiE "^x-frame-options: *DENY|^content-security-policy:.*frame-ancestors 'none'" "$h"
     verifier "$cible : Referrer-Policy" grep -qi '^referrer-policy: *no-referrer' "$h"
     case "$BASE" in https://*) verifier "$cible : Strict-Transport-Security (HSTS)" grep -qi '^strict-transport-security: *max-age=[0-9]' "$h" ;; esac
@@ -140,12 +140,12 @@ e2e_parcours() {
     c="$(corps "$f" -X "$verbe" "$BASE/api/todos/$idb" "${_a[@]}" "${JSON[@]}")"
     corps "$g" -X "$verbe" "$BASE/api/todos/00000000-0000-4000-8000-000000000000" "${_a[@]}" "${JSON[@]}" >/dev/null
     assert "A : $verbe sur le todo de B → 404" 404 "$c"
-    verifier "A : $verbe sur le todo de B = même corps que sur un identifiant inexistant" cmp -s "$f" "$g"
+    verifier "SEC-K30 SEC-K31 A : $verbe sur le todo de B = même corps que sur un identifiant inexistant" cmp -s "$f" "$g"
   done
   assert "B : son todo existe toujours → 200" 200 "$(corps "$f" "$BASE/api/todos/$idb" "${_b[@]}")"
   verifier "B : son todo n'a pas été basculé par A" grep -q '"done":false' "$f"
 
-  # @security (#31) — le propriétaire ne vient jamais de la requête : champ refusé (400).
+  # @security (#31) SEC-K32 — le propriétaire ne vient jamais de la requête : champ refusé (400).
   local cles="ownerId owner owner_id"
   e2e_complet || cles="ownerId"
   for cle in $cles; do

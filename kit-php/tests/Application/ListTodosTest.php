@@ -39,11 +39,11 @@ final class ListTodosTest extends TestCase
         self::assertSame('première', $items[0]['title']);
         self::assertSame('seconde', $items[1]['title']);
         self::assertArrayHasKey('done', $items[0]);
-        // Le propriétaire ne sort pas dans la vue.
+        // SEC-K33 : le propriétaire ne sort pas dans la vue.
         self::assertSame(['id', 'title', 'done', 'createdAt', 'updatedAt'], array_keys($items[0]));
     }
 
-    /** @happy — cloisonnement : A ne voit que ses tâches */
+    /** @happy SEC-K30 — cloisonnement : A ne voit que ses tâches */
     public function testListOnlyReturnsCurrentUsersTodos(): void
     {
         $repo = new FakeTodoRepository();
@@ -87,7 +87,7 @@ final class ListTodosTest extends TestCase
         self::assertSame('première', $uc->execute()[0]['title']);
     }
 
-    /** @negative — sans identité : refus */
+    /** @negative SEC-K08 — sans identité : refus */
     public function testListWithoutIdentityThrows(): void
     {
         $this->expectException(AuthenticationRequiredException::class);
