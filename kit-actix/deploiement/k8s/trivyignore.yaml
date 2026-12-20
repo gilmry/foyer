@@ -19,4 +19,6 @@ vulnerabilities:
       conteneur tourne en 65532 sans shell, allowPrivilegeEscalation à false. Distroless n'a pas
       publié de base corrigée (épingle de versions.env = dernière publiée, vérifiée le 2026-12-20).
       Retirer cette entrée et monter l'épingle dès que la base corrigée est publiée.
+    # Validée par le PO le 2026-12-20 ; à l'échéance, reconstruire si distroless publie deb12u15,
+    # sinon arbitrage.
     expired_at: 2027-01-19

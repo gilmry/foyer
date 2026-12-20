@@ -183,6 +183,8 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Zone** : code du projet (`deploiement/k8s/trivyignore.yaml`).
   - **Conduite** : monter l'épingle `RUNTIME_IMAGE` de `deploiement/k8s/versions.env` dès que la
     base corrigée paraît, puis retirer l'entrée ; au-delà du 2027-01-19, arbitrage du PO.
+  - **Décision** : validée par le PO le 2026-12-20 ; à l'échéance, reconstruire si distroless
+    publie deb12u15, sinon arbitrage.
 
 ## 2026-12-02
 
