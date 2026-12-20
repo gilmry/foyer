@@ -105,6 +105,20 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     projet, poser le seuil à la mesure (cliquet : on ne le baisse que par une décision tracée) ;
     chaque survivant est tué par un test ou accepté avec sa raison dans `TRIAGE.md`.
 
+- ⚠️ **DAST actif au plancher : `harness/run-dast.sh`**. OWASP ZAP 2.17.1 (image épinglée par
+  empreinte), depuis le contrat, **actif par défaut et seulement contre la cible jetable**
+  (`DAST_MODE=passif` pour un diagnostic) ; SARIF. Verdict séparé, `harness/dast/verdict.py`, qui
+  échoue fermé : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx ou
+  une panique au journal de la cible, sur un rapport absent ou illisible.
+  - **Mesuré** : 5 règles au premier passage (cookie anti-falsification lisible par construction,
+    quatre signalements d'information ou de confiance faible), acceptées avec leur raison
+    (`harness/dast/TRIAGE.md`) ; environ 6 min. Témoin : l'injection SQL posée exprès dans
+    l'adaptateur CQRS rougit le gate (règle 40018, 21 réponses 5xx, code 1).
+  - **Zone** : code du projet (`harness/run-dast.sh`, `harness/dast/`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre le script, le verdict et le tri ; jouer le gate ; corriger ou accepter
+    chaque règle avec sa raison. Une règle acceptée l'est pour toute la cible : le contrôle fin
+    (cookie de session `HttpOnly`) reste au gate `e2e`.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

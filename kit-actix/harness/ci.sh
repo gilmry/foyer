@@ -35,6 +35,7 @@ run bash "$ROOT/harness/run-conformite.sh"  # Schemathesis : réponses réelles 
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)
 run bash "$ROOT/harness/run-mutation.sh"    # mutation (cargo-mutants), périmètre borné : rouge sous harness/mutation/seuil.txt
 run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), sqlx CQRS et sea-orm : aucune 5xx ni panique
+run bash "$ROOT/harness/run-dast.sh"        # DAST actif (ZAP) contre la cible jetable : rouge hors du tri, ou sur une 5xx
 run bash "$ROOT/harness/run-integration.sh" # PostgreSQL réel, login sans privilège — sqlx CQRS et sea-orm
 run bash "$ROOT/harness/e2e-smoke.sh"       # serveur actix réel (correctness HTTP)
 run env TODO_PERSISTENCE=orm bash "$ROOT/harness/e2e-smoke.sh"  # même parcours, adaptateur sea-orm
