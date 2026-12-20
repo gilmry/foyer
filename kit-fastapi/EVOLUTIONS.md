@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **La doc vivante devient bloquante** : `harness/run-demo.sh` entre dans `ci.sh`, comme dans
+  les autres kits. Un parcours de référence qui ne se rejoue plus rougit la CI.
+  - **Zone** : code du projet. **Conduite** : reprendre la ligne de `ci.sh` ; si le parcours du
+    projet ne passe pas, le réparer avant d'adopter la ligne (le rendre bloquant d'abord, puis le
+    vert, jamais une ligne commentée).
 - ➕ **Maquette cliquable** (#82 de Foyer) : `bash atelier/lancer.sh --maquette` monte l'atelier sans
   base ni back, l'îlot sur l'API simulée par Prism depuis `openapi/todos.openapi.json` et ses
   exemples (image épinglée par empreinte) ; le relais de Vite tient une session fictive en deux

@@ -27,6 +27,7 @@ run env DAST_HTTP=fastapi bash "$ROOT/harness/run-dast.sh"    # DAST actif (ZAP)
 run env DAST_HTTP=starlette bash "$ROOT/harness/run-dast.sh"  # idem, second adaptateur HTTP
 run bash "$ROOT/harness/e2e-maquette.sh"    # maquette cliquable : l'îlot sur l'API simulée depuis le contrat, sans base ni back
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
+run bash "$ROOT/harness/run-demo.sh"        # doc vivante : le parcours de référence rejoué et filmé (bloquant)
 run bash "$ROOT/harness/repeter-deploiement.sh"  # déploiement répété sur une cible jetable (2 montages × 4 combinaisons)
 
 echo ""
