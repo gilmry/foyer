@@ -57,8 +57,8 @@ impl From<IdentityError> for Error {
 
 pub struct CreateTodo<'a, R: TodoRepository> {
     pub repo: &'a R,
-    pub clock: &'a dyn Clock,
-    pub ids: &'a dyn IdGenerator,
+    pub clock: &'a (dyn Clock + Sync),
+    pub ids: &'a (dyn IdGenerator + Sync),
 }
 
 impl<'a, R: TodoRepository> CreateTodo<'a, R> {
@@ -101,7 +101,7 @@ impl<'a, R: TodoRepository> GetTodo<'a, R> {
 
 pub struct ToggleTodo<'a, R: TodoRepository> {
     pub repo: &'a R,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, R: TodoRepository> ToggleTodo<'a, R> {

@@ -142,7 +142,10 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   neutre (`*_n`) qui rend une `Reponse` (`src/http/reponse.rs`) ; la résolution de l'identité
   (jeton porteur, session, double soumission) est commune (`auth::resoudre`) ; chaque adaptateur ne
   fait que lire la requête et traduire la réponse (`src/http/axum.rs` pour Axum). Le journal de
-  démarrage nomme l'adaptateur (`http actix` ou `http axum`).
+  démarrage nomme l'adaptateur (`http actix` ou `http axum`). Axum exige des futurs `Send` : les cas d'usage
+  reçoivent l'horloge et le générateur d'identifiants par `&(dyn Clock + Sync)` et
+  `&(dyn IdGenerator + Sync)` (domaine et application : borne de type seule, aucun comportement
+  changé ; une horloge ou un générateur propre au projet doit être `Sync`).
   - **Mesuré** : `tests/contrat.rs` vérifie que chacun des deux sert exactement les routes du
     contrat ; `e2e`, `conformite` et `fuzz` (deux persistances) verts sur Axum comme sur Actix ;
     `architecture` sans nouvel écart, `sast` sans nouveau constat.
@@ -150,12 +153,12 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     (17 contrôles en échec, code 1).
   - **Zone** : code du projet (`src/http/`, `src/main.rs`, `Cargo.toml` et son verrou : `axum`,
     `tower-http` avec `fs`, `cookie`, `tokio` avec `net` ; `tests/contrat.rs` ; `TODO_HTTP` passé
-    par `e2e-smoke.sh`, `run-conformite.sh`, `cible-jetable.sh`, `serve.sh` ; trois lignes de
+    par `e2e-smoke.sh`, `run-conformite.sh`, `cible-jetable.sh`, `serve.sh` ; quatre lignes de
     `ci.sh`). Les rapports sur Axum vont dans `harness/rapports/*-axum/`.
   - **Conduite** : facultatif. Un projet qui a ajouté des routes les écrit en cœur neutre pour les
     reprendre, puis ajoute la route Axum ; sans cela, `tests/contrat.rs` rougit
     (`axum_sert_les_routes_du_contrat_et_elles_seules`). Un projet qui ne veut qu'Actix peut
-    retirer `src/http/axum.rs`, ce test et les trois lignes de `ci.sh`.
+    retirer `src/http/axum.rs`, ce test et les quatre lignes de `ci.sh`.
 
 ## 2026-12-02
 

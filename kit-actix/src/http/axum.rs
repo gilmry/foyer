@@ -5,11 +5,6 @@
 //! [`super::auth::resoudre`]. Ne connaît aucun adaptateur concret : la composition reste dans
 //! `super` (gate `architecture`, règle A4).
 //!
-//! Les cas d'usage d'identité prennent l'horloge par `&dyn Clock`, qui n'est pas `Sync` : leurs
-//! futurs ne sont pas `Send`, ce qu'Axum exige. Le cœur neutre de chaque route s'exécute donc sur
-//! le réservoir de fils bloquants de tokio ([`neutre`]), là où le hachage Argon2id a sa place,
-//! sans rien changer au domaine ni à l'application.
-//!
 //! Comme actix : corps limités à 16 Kio (413), en-têtes de sécurité sur toutes les réponses,
 //! journal d'une ligne par réponse 5xx (code, méthode, gabarit de route), front statique servi
 //! depuis `PUBLIC_DIR` seulement, fichiers cachés jamais servis.
@@ -53,32 +48,6 @@ fn vers_axum(r: Reponse) -> Response {
     rep
 }
 
-/// Exécute un cœur neutre sur un fil bloquant de tokio : son futur n'a pas à être `Send`. Une
-/// panique y devient une 500 générique (journalisée par l'enveloppe), jamais une connexion coupée.
-async fn neutre<R, F, Fut>(f: F) -> Result<R, Response>
-where
-    R: Send + 'static,
-    F: FnOnce() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = R>,
-{
-    let rt = tokio::runtime::Handle::current();
-    tokio::task::spawn_blocking(move || rt.block_on(f()))
-        .await
-        .map_err(|_| vers_axum(Reponse::erreur(500, "Erreur interne.")))
-}
-
-/// Comme [`neutre`], pour un cœur qui rend une [`Reponse`].
-async fn repondre<F, Fut>(f: F) -> Response
-where
-    F: FnOnce() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = Reponse>,
-{
-    match neutre(f).await {
-        Ok(r) => vers_axum(r),
-        Err(r) => r,
-    }
-}
-
 /// Valeur d'un cookie de la requête (en-têtes `Cookie`, paires `nom=valeur` séparées par `;`).
 fn cookie(entetes: &HeaderMap, nom: &str) -> Option<String> {
     entetes
@@ -102,24 +71,14 @@ impl FromRequestParts<AppState> for Ident {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let methode = parts.method.as_str().to_string();
-        let authorization = parts.headers.get(AUTHORIZATION).map(|v| v.as_bytes().to_vec());
-        let cookie_session = cookie(&parts.headers, state.identity.cookie_session());
-        let cookie_csrf = cookie(&parts.headers, state.identity.cookie_csrf());
-        let entete_csrf = parts.headers.get(ENTETE_CSRF).map(|v| v.as_bytes().to_vec());
-        let state = state.clone();
-        let resultat = neutre(move || async move {
-            let entrees = EntreesIdentite {
-                methode: &methode,
-                authorization: authorization.as_deref(),
-                cookie_session,
-                cookie_csrf,
-                entete_csrf: entete_csrf.as_deref(),
-            };
-            auth::resoudre(&state, entrees).await.map_err(Reponse::from)
-        })
-        .await?;
-        resultat.map(Ident).map_err(vers_axum)
+        let entrees = EntreesIdentite {
+            methode: parts.method.as_str(),
+            authorization: parts.headers.get(AUTHORIZATION).map(|v| v.as_bytes()),
+            cookie_session: cookie(&parts.headers, state.identity.cookie_session()),
+            cookie_csrf: cookie(&parts.headers, state.identity.cookie_csrf()),
+            entete_csrf: parts.headers.get(ENTETE_CSRF).map(|v| v.as_bytes()),
+        };
+        auth::resoudre(state, entrees).await.map(Ident).map_err(|r| vers_axum(r.into()))
     }
 }
 
@@ -139,37 +98,37 @@ fn chemin(p: Result<Path<String>, PathRejection>) -> Result<String, Response> {
 // --- Santé et Todo ---
 
 async fn sante(State(s): State<AppState>) -> Response {
-    repondre(move || async move { super::sante_n(&s).await }).await
+    vers_axum(super::sante_n(&s).await)
 }
 
 async fn lister(State(s): State<AppState>, Ident(id): Ident) -> Response {
-    repondre(move || async move { super::lister_n(&s, &id).await }).await
+    vers_axum(super::lister_n(&s, &id).await)
 }
 
 async fn creer(State(s): State<AppState>, Ident(id): Ident, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
     match corps_lu(corps) {
-        Ok(c) => { let ct = type_contenu(&entetes).map(str::to_string); repondre(move || async move { super::creer_n(&s, &id, ct.as_deref(), &c).await }).await }
+        Ok(c) => vers_axum(super::creer_n(&s, &id, type_contenu(&entetes), &c).await),
         Err(r) => r,
     }
 }
 
 async fn lire(State(s): State<AppState>, Ident(id): Ident, p: Result<Path<String>, PathRejection>) -> Response {
     match chemin(p) {
-        Ok(todo) => repondre(move || async move { super::lire_n(&s, &id, &todo).await }).await,
+        Ok(todo) => vers_axum(super::lire_n(&s, &id, &todo).await),
         Err(r) => r,
     }
 }
 
 async fn basculer(State(s): State<AppState>, Ident(id): Ident, p: Result<Path<String>, PathRejection>) -> Response {
     match chemin(p) {
-        Ok(todo) => repondre(move || async move { super::basculer_n(&s, &id, &todo).await }).await,
+        Ok(todo) => vers_axum(super::basculer_n(&s, &id, &todo).await),
         Err(r) => r,
     }
 }
 
 async fn supprimer(State(s): State<AppState>, Ident(id): Ident, p: Result<Path<String>, PathRejection>) -> Response {
     match chemin(p) {
-        Ok(todo) => repondre(move || async move { super::supprimer_n(&s, &id, &todo).await }).await,
+        Ok(todo) => vers_axum(super::supprimer_n(&s, &id, &todo).await),
         Err(r) => r,
     }
 }
@@ -177,44 +136,44 @@ async fn supprimer(State(s): State<AppState>, Ident(id): Ident, p: Result<Path<S
 // --- Identité ---
 
 async fn config(State(s): State<AppState>) -> Response {
-    repondre(move || async move { auth::config_n(&s).await }).await
+    vers_axum(auth::config_n(&s).await)
 }
 
 async fn inscrire(State(s): State<AppState>, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
     match corps_lu(corps) {
-        Ok(c) => { let ct = type_contenu(&entetes).map(str::to_string); repondre(move || async move { auth::register_n(&s, ct.as_deref(), &c).await }).await }
+        Ok(c) => vers_axum(auth::register_n(&s, type_contenu(&entetes), &c).await),
         Err(r) => r,
     }
 }
 
 async fn connecter(State(s): State<AppState>, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
     match corps_lu(corps) {
-        Ok(c) => { let ct = type_contenu(&entetes).map(str::to_string); repondre(move || async move { auth::login_n(&s, ct.as_deref(), &c).await }).await }
+        Ok(c) => vers_axum(auth::login_n(&s, type_contenu(&entetes), &c).await),
         Err(r) => r,
     }
 }
 
 async fn jeton(State(s): State<AppState>, Ident(id): Ident) -> Response {
-    repondre(move || async move { auth::token_n(&s, &id).await }).await
+    vers_axum(auth::token_n(&s, &id).await)
 }
 
 async fn deconnecter(State(s): State<AppState>, Ident(id): Ident) -> Response {
-    repondre(move || async move { auth::logout_n(&s, &id).await }).await
+    vers_axum(auth::logout_n(&s, &id).await)
 }
 
 async fn moi(State(s): State<AppState>, Ident(id): Ident) -> Response {
-    repondre(move || async move { auth::me_n(&s, &id).await }).await
+    vers_axum(auth::me_n(&s, &id).await)
 }
 
 async fn effacer(State(s): State<AppState>, Ident(id): Ident, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
     match corps_lu(corps) {
-        Ok(c) => { let ct = type_contenu(&entetes).map(str::to_string); repondre(move || async move { auth::effacer_n(&s, &id, ct.as_deref(), &c).await }).await }
+        Ok(c) => vers_axum(auth::effacer_n(&s, &id, type_contenu(&entetes), &c).await),
         Err(r) => r,
     }
 }
 
 async fn oidc_debut(State(s): State<AppState>) -> Response {
-    repondre(move || async move { auth::oidc_start_n(&s).await }).await
+    vers_axum(auth::oidc_start_n(&s).await)
 }
 
 async fn oidc_retour(State(s): State<AppState>, q: Result<Query<Retour>, QueryRejection>) -> Response {
@@ -222,24 +181,24 @@ async fn oidc_retour(State(s): State<AppState>, q: Result<Query<Retour>, QueryRe
         return vers_axum(Reponse::vide(400));
     };
     let (code, etat) = (q.code.unwrap_or_default(), q.state.unwrap_or_default());
-    repondre(move || async move { auth::oidc_callback_n(&s, &code, &etat).await }).await
+    vers_axum(auth::oidc_callback_n(&s, &code, &etat).await)
 }
 
 // --- Module de mesure (hors contrat, monté si CHIFFREMENT est posé) ---
 
 async fn personne_ecrire(State(s): State<AppState>, corps: Result<Json<PersonneInput>, ::axum::extract::rejection::JsonRejection>) -> Response {
     match corps {
-        Ok(Json(p)) => repondre(move || async move { mesure::ecrire_n(&s, &p).await }).await,
+        Ok(Json(p)) => vers_axum(mesure::ecrire_n(&s, &p).await),
         Err(r) => r.into_response(),
     }
 }
 
 async fn personne_relire(State(s): State<AppState>, Path(id): Path<String>) -> Response {
-    repondre(move || async move { mesure::relire_n(&s, &id).await }).await
+    vers_axum(mesure::relire_n(&s, &id).await)
 }
 
 async fn mesure_compteurs(State(s): State<AppState>) -> Response {
-    repondre(move || async move { mesure::compteurs_n(&s).await }).await
+    vers_axum(mesure::compteurs_n(&s).await)
 }
 
 // --- Enveloppe : en-têtes de sécurité, journal des 5xx, fichiers cachés ---

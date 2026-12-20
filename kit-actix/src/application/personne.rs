@@ -33,7 +33,7 @@ pub struct SaisiePersonne<'s> {
 pub struct EcrirePersonne<'a, R: PersonneRepository, C: Chiffreur> {
     pub repo: &'a R,
     pub chiffreur: &'a C,
-    pub ids: &'a dyn IdGenerator,
+    pub ids: &'a (dyn IdGenerator + Sync),
 }
 
 impl<'a, R: PersonneRepository, C: Chiffreur> EcrirePersonne<'a, R, C> {

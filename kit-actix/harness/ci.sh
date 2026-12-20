@@ -42,6 +42,7 @@ run env TODO_PERSISTENCE=orm bash "$ROOT/harness/e2e-smoke.sh"  # même parcours
 run env TODO_HTTP=axum bash "$ROOT/harness/e2e-smoke.sh"         # même parcours, second adaptateur HTTP (Axum)
 run env TODO_HTTP=axum bash "$ROOT/harness/run-conformite.sh"    # le contrat servi par Axum
 run env TODO_HTTP=axum bash "$ROOT/harness/run-fuzz.sh"          # fuzz du contrat contre Axum, deux persistances
+run env TODO_HTTP=axum bash "$ROOT/harness/run-dast.sh"          # DAST actif contre Axum (rapport dast-axum/)
 run bash "$ROOT/harness/e2e-chiffrement.sh" # port Chiffreur, quatre variantes, OpenBao dev (foyer#28)
 run bash "$ROOT/harness/e2e-oidc.sh"        # connexion déléguée (Keycloak), identité interne
 run bash "$ROOT/harness/e2e-restauration-cle.sh" # perte d'OpenBao : clé maîtresse restaurée depuis le dépôt (ADR-002)

@@ -22,8 +22,8 @@ use crate::domain::{Clock, IdGenerator};
 pub struct RegisterAccount<'a, A: AccountRepository, H: PasswordHasher> {
     pub accounts: &'a A,
     pub hasher: &'a H,
-    pub ids: &'a dyn IdGenerator,
-    pub clock: &'a dyn Clock,
+    pub ids: &'a (dyn IdGenerator + Sync),
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, A: AccountRepository, H: PasswordHasher> RegisterAccount<'a, A, H> {
@@ -55,7 +55,7 @@ where
     pub hasher: &'a H,
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, A, H, T, G> LogIn<'a, A, H, T, G>
@@ -105,8 +105,8 @@ pub struct LogInExternal<'a, A: AccountRepository, T: TokenRepository, G: TokenG
     pub accounts: &'a A,
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub ids: &'a dyn IdGenerator,
-    pub clock: &'a dyn Clock,
+    pub ids: &'a (dyn IdGenerator + Sync),
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, A: AccountRepository, T: TokenRepository, G: TokenGenerator> LogInExternal<'a, A, T, G> {
@@ -135,7 +135,7 @@ async fn issue<T: TokenRepository, G: TokenGenerator>(
 pub struct ResolveIdentity<'a, T: TokenRepository, G: TokenGenerator> {
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, T: TokenRepository, G: TokenGenerator> ResolveIdentity<'a, T, G> {
@@ -152,7 +152,7 @@ impl<'a, T: TokenRepository, G: TokenGenerator> ResolveIdentity<'a, T, G> {
 pub struct IssueBearerToken<'a, T: TokenRepository, G: TokenGenerator> {
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, T: TokenRepository, G: TokenGenerator> IssueBearerToken<'a, T, G> {

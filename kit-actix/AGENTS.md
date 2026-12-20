@@ -120,15 +120,14 @@ Domaine et application n'en savent rien.
   lui que le spec généré sort.
 - **Axum** (`src/http/axum.rs`) : mêmes routes, corps limités à 16 Kio (413), en-têtes de sécurité
   et journal `réponse 5xx` par une enveloppe, front statique par `tower-http`, fichiers cachés
-  jamais servis. Les cas d'usage d'identité prennent l'horloge par `&dyn Clock`, dont les futurs ne
-  sont pas `Send` : Axum exécute donc chaque cœur neutre sur le réservoir bloquant de tokio, sans
-  rien changer au domaine ni à l'application.
+  jamais servis. Axum exige des futurs `Send` : les cas d'usage reçoivent donc l'horloge et le
+  générateur d'identifiants par `&(dyn Clock + Sync)` et `&(dyn IdGenerator + Sync)`.
 - **Preuves** : `tests/contrat.rs` exige que **chacun** des deux serve exactement les routes du
-  contrat (C1) ; `ci.sh` rejoue `e2e`, `conformite` et `fuzz` sur Axum (rapports `*-axum/`), et
-  `e2e` vérifie au journal quel adaptateur a servi. Restent sur Actix seul dans `ci.sh` :
-  `integration` (sans HTTP), `dast`, `visuel`, `doc-vivante`, `chiffrement`, `oidc`, `effacement`,
-  `k8s`, `deploiement`. `dast`, `visuel` et `doc-vivante` se rejouent sur Axum en préfixant
-  `TODO_HTTP=axum` (par exemple `TODO_HTTP=axum bash harness/run-dast.sh`, rapport `dast-axum/`) ;
+  contrat (C1) ; `ci.sh` rejoue `e2e`, `conformite`, `fuzz` et `dast` sur Axum (rapports
+  `*-axum/`), et `e2e` vérifie au journal quel adaptateur a servi. Restent sur Actix seul dans
+  `ci.sh` : `integration` (sans HTTP), `visuel`, `doc-vivante`, `chiffrement`, `oidc`, `effacement`,
+  `k8s`, `deploiement`. `visuel` et `doc-vivante` se rejouent sur Axum en préfixant
+  `TODO_HTTP=axum` ;
   `chiffrement`, `oidc`, `effacement`, `k8s` et `deploiement` démarrent leur serveur eux-mêmes et
   ne servent qu'Actix.
 
