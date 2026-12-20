@@ -13,4 +13,7 @@ interface AccountRepository
 
     /** @throws EmailAlreadyUsedException */
     public function add(Account $account): void;
+
+    /** Supprime le compte (et ses jetons) ; rend vrai s'il existait (droit à l'effacement). */
+    public function delete(string $id): bool;
 }

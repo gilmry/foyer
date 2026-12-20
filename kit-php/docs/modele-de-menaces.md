@@ -48,6 +48,20 @@ navigateur d'un titulaire ; quelqu'un qui lit la base seule.
 | SEC-K13 | Une erreur interne ou une base injoignable rend une réponse générique au format problème (500, 503), sans trace ni message du pilote | fuite d'information | ADR-001 §7 |
 | SEC-K16 | Le SQL n'est jamais construit avec une valeur venue de l'appelant | injection SQL | ADR-001 §1, `AGENTS.md` |
 
+## Socle : protection par personne (ADR-002)
+
+Actives quand `TODO_PROTECTION=par-personne` (nouveaux standards). En `clair`, seule la seconde
+moitié de SEC-K41 s'applique : une valeur déjà protégée n'est jamais servie.
+
+| Id | Exigence | Menace écartée | Source |
+|---|---|---|---|
+| SEC-K40 | Chaque valeur protégée est chiffrée (AEAD) sous la clé de SA personne et liée à son emplacement (objet, champ) : la base métier ne contient aucun libellé en clair, un chiffré copié ailleurs ne se lit pas, la clé d'une personne ne s'ouvre pas pour une autre | base métier ou sauvegarde volée ; déplacement d'un chiffré | ADR-002 §1, §2 |
+| SEC-K41 | Service de clés injoignable, accès coupé ou coffre scellé : 503, jamais une valeur servie en clair ni chiffrée, jamais une écriture en clair ; une valeur protégée lue par une instance en `clair` : 503 | repli silencieux sur le clair | ADR-002 §1, §4 |
+| SEC-K42 | Effacement : les clés de la personne sont détruites D'ABORD, et chaque destruction journalisée sans donnée personnelle ; ses données deviennent illisibles partout, sauvegardes comprises ; une sauvegarde du coffre restaurée est corrigée par le rejeu du journal | droit à l'effacement contourné par une sauvegarde | ADR-002 §5 |
+| SEC-K43 | Une clé de données n'est conservée qu'enveloppée par la clé maîtresse ; jamais persistée, affichée ni sérialisée en clair | vol du coffre de clés ; fuite par un journal | ADR-002 §2 |
+| SEC-K44 | Après une rotation, chaque clé est réenveloppée sous la version courante par le service de clés (jamais en clair), sans ressusciter une clé détruite entre-temps ; une enveloppe ancienne volée ne s'ouvre plus une fois le minimum relevé | enveloppe volée avant la rotation | ADR-002 §6 |
+| SEC-K45 | La variante `local` (clé maîtresse dans la configuration) est refusée dès qu'une adresse publique est posée ; les accès à OpenBao (AppRole, jeton du mode dev) sont exclusifs et un accès incomplet est refusé, sans écho d'un secret | clé maîtresse en production dans un fichier ; jeton racine en production | ADR-002 §3, §8 |
+
 ## Démonstration : domaine Todo
 
 Ces exigences tiennent au domaine de démonstration. **À l'amorçage d'un projet, le domaine Todo est

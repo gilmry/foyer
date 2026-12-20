@@ -9,6 +9,12 @@ declare(strict_types=1);
  *   create <courriel>   crée un compte. Le mot de passe est lu sur l'entrée standard (une ligne)
  *                       quand elle n'est pas un terminal ; sinon il est tiré et affiché UNE fois.
  *   token <courriel>    émet un jeton porteur pour ce compte et l'affiche UNE fois.
+ *   erase <courriel>    droit à l'effacement (ADR-002, point 5) : détruit les clés de la personne,
+ *                       puis ses tâches et son compte.
+ *   rewrap              après une rotation de la clé maîtresse : réenveloppe toutes les clés de
+ *                       personne sous la version courante (ADR-002, point 6.2).
+ *   replay-journal      après la restauration d'une sauvegarde du coffre : redétruit les clés
+ *                       journalisées (ADR-002, point 5).
  *
  * Le mot de passe et le jeton ne passent jamais en argument (ils resteraient dans l'historique et
  * la liste des processus). Sans Composer : même format de hachage que l'adaptateur API Platform.
@@ -16,6 +22,8 @@ declare(strict_types=1);
 use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
+use TodoApp\Application\Protection\EffacerPersonne;
+use TodoApp\Application\Protection\ReenvelopperCles;
 use TodoApp\Config;
 use TodoApp\Domain\Account\AccountRules;
 use TodoApp\Domain\Account\AccountValidationException;
@@ -24,13 +32,40 @@ use TodoApp\Domain\Account\EmailAlreadyUsedException;
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 [$command, $email] = [$argv[1] ?? '', $argv[2] ?? ''];
-if (!in_array($command, ['create', 'token'], true) || $email === '' || isset($argv[3])) {
-    fwrite(STDERR, "usage : php bin/account.php create|token <courriel>\n");
+$sansCourriel = in_array($command, ['rewrap', 'replay-journal'], true);
+$avecCourriel = in_array($command, ['create', 'token', 'erase'], true);
+if (!($sansCourriel && $email === '') && !($avecCourriel && $email !== '') || isset($argv[3])) {
+    fwrite(STDERR, "usage : php bin/account.php create|token|erase <courriel>\n"
+        . "        php bin/account.php rewrap|replay-journal\n");
     exit(2);
 }
 
 try {
     $services = new Services(Config::load());
+
+    // Protection par personne (ADR-002) : opérations du coffre de clés.
+    if ($command === 'rewrap') {
+        $bilan = (new ReenvelopperCles($services->chiffreur(), $services->coffre()))->execute();
+        printf("réenveloppé : %d/%d clé(s), versions en usage %s\n", $bilan['reenveloppees'], $bilan['cles'],
+            $bilan['min'] === null ? 'aucune' : sprintf('v%d..v%d', $bilan['min'], $bilan['max']));
+        exit(0);
+    }
+    if ($command === 'replay-journal') {
+        printf("replay-journal : %d ligne(s)\n", $services->coffre()->rejouerJournal());
+        exit(0);
+    }
+    if ($command === 'erase') {
+        // Droit à l'effacement : d'abord les clés (journalisées sans donnée personnelle), puis le
+        // compte, ses jetons et ses tâches. Rien n'est affiché de la personne.
+        $account = $services->accounts()->findByEmail(AccountRules::normalizeEmail($email));
+        if ($account === null) {
+            fwrite(STDERR, "compte inconnu\n");
+            exit(1);
+        }
+        $bilan = (new EffacerPersonne($services->accounts(), $services->todos(), $services->protecteur()))->execute($account->id());
+        printf("effacé : %d clé(s) détruite(s), %d tâche(s), compte %s\n", $bilan['cles'], $bilan['taches'], $bilan['compte'] ? 'supprimé' : 'absent');
+        exit(0);
+    }
 
     if ($command === 'create') {
         $generated = false;

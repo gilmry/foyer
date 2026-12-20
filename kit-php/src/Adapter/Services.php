@@ -10,15 +10,21 @@ use TodoApp\Adapter\Account\PdoAccessTokenRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\PdoAttemptLimiter;
 use TodoApp\Adapter\Account\RandomTokenGenerator;
+use TodoApp\Adapter\Protection\PdoCoffreDeCles;
+use TodoApp\Adapter\Protection\ProtectionFactory;
 use TodoApp\Adapter\Todo\RealClock;
 use TodoApp\Adapter\Todo\RepositoryFactory;
 use TodoApp\Adapter\Todo\UuidGenerator;
 use TodoApp\Application\Account\TokenFingerprint;
+use TodoApp\Application\Protection\ProtectedTodoRepository;
+use TodoApp\Application\Protection\Protecteur;
 use TodoApp\Database;
 use TodoApp\Domain\Account\AccessTokenRepository;
 use TodoApp\Domain\Account\AccountRepository;
 use TodoApp\Domain\Account\PasswordHasher;
 use TodoApp\Domain\Account\TokenGenerator;
+use TodoApp\Domain\Protection\Chiffreur;
+use TodoApp\Domain\Protection\CoffreDeCles;
 use TodoApp\Domain\Todo\Clock;
 use TodoApp\Domain\Todo\IdGenerator;
 use TodoApp\Domain\Todo\TodoRepository;
@@ -31,6 +37,8 @@ final class Services
 {
     private ?PDO $pdo = null;
     private ?TodoRepository $todos = null;
+    private ?PDO $clesPdo = null;
+    private ?Protecteur $protecteur = null;
 
     /** @param array<string,mixed> $config */
     public function __construct(private readonly array $config)
@@ -50,7 +58,37 @@ final class Services
 
     public function todos(): TodoRepository
     {
-        return $this->todos ??= RepositoryFactory::make($this->config, $this->pdo());
+        // Le port est toujours décoré : en `clair`, une valeur déjà protégée rend 503 au lieu d'être
+        // servie chiffrée (ADR-002 du kit, point 4).
+        return $this->todos ??= new ProtectedTodoRepository(RepositoryFactory::make($this->config, $this->pdo()), $this->protecteur());
+    }
+
+    /** Protection par personne (ADR-002) : chiffreur et coffre de clés montés en `par-personne` seulement. */
+    public function protecteur(): Protecteur
+    {
+        if ($this->protecteur !== null) {
+            return $this->protecteur;
+        }
+        if (!ProtectionFactory::parPersonne($this->config)) {
+            return $this->protecteur = Protecteur::clair($this->ids(), $this->clock());
+        }
+
+        return $this->protecteur = new Protecteur(true, ProtectionFactory::chiffreur($this->config), $this->coffre(), $this->ids(), $this->clock());
+    }
+
+    public function chiffreur(): Chiffreur
+    {
+        return ProtectionFactory::chiffreur($this->config);
+    }
+
+    /** Coffre de clés, dans sa base séparée (`CLES_DB_*`). */
+    public function coffre(): CoffreDeCles
+    {
+        if ((string) ($this->config['cles_db']['database'] ?? '') === '') {
+            throw new \RuntimeException('Configuration : TODO_PROTECTION=par-personne exige le coffre de clés (CLES_DB_NAME).');
+        }
+
+        return new PdoCoffreDeCles($this->clesPdo ??= Database::connect(['db' => $this->config['cles_db']]));
     }
 
     public function accounts(): AccountRepository

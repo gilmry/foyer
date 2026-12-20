@@ -58,7 +58,10 @@ final class Problem
     public static function isDatabaseFailure(?\Throwable $e): bool
     {
         for (; $e !== null; $e = $e->getPrevious()) {
-            if ($e instanceof \PDOException || is_a($e, 'Doctrine\DBAL\Exception')) {
+            // Base injoignable, ou service de clés injoignable ou fermé à l'application (ADR-002) :
+            // 503, et jamais une valeur protégée servie à la place.
+            if ($e instanceof \PDOException || is_a($e, 'Doctrine\DBAL\Exception')
+                || $e instanceof \TodoApp\Domain\Protection\ChiffrementIndisponibleException) {
                 return true;
             }
         }

@@ -33,6 +33,12 @@ run bash "$ROOT/harness/run-integration.sh"
 run bash "$ROOT/harness/e2e-smoke.sh"        # adaptateur HTTP vanilla (jeton porteur)
 run bash "$ROOT/harness/e2e-apiplatform.sh"  # adaptateur HTTP de référence : API Platform (session + jeton)
 
+# 5 ter. Protection par personne (ADR-002, foyer#59) : mêmes gates, mêmes noms que kit-actix.
+run bash "$ROOT/harness/e2e-chiffrement.sh" # port Chiffreur, trois variantes, OpenBao dev (foyer#28)
+run bash "$ROOT/harness/e2e-restauration-cle.sh" # perte d'OpenBao : clé maîtresse restaurée depuis le dépôt (ADR-002)
+run bash "$ROOT/harness/e2e-coffre-serveur.sh"   # OpenBao serveur : amorçage, AppRole, coupure d'accès, descellement (ADR-002)
+run bash "$ROOT/harness/e2e-effacement.sh"       # par-personne : rotation + rewrap, effacement, sauvegardes restaurées (ADR-002)
+
 # 5 bis. Sécurité outillée au plancher (décision du PO du 2026-12-02, étendue à kit-php le 2026-12-20).
 run bash "$ROOT/harness/run-mutation.sh"     # mutation (Infection) : rouge sous harness/mutation/seuil.txt
 run bash "$ROOT/harness/run-fuzz.sh"        # fuzz du contrat (Schemathesis), apiplatform et vanilla : aucune erreur 5xx

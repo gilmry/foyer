@@ -57,6 +57,25 @@ final class Config
             // Sessions : durée d'inactivité et durée de vie maximales, en secondes.
             'session_idle' => 7200,
             'session_max' => 43200,
+            // Protection par personne (ADR-002) : `clair` (anciens standards) ou `par-personne`.
+            'protection' => [
+                'mode' => 'clair',
+                'chiffrement' => '',
+                'openbao_addr' => '',
+                'openbao_cle' => 'kit-php',
+                'openbao_jeton' => '',
+                'openbao_role_id' => '',
+                'openbao_secret_id' => '',
+            ],
+            // Coffre de clés : base SÉPARÉE de la base métier (ADR-002, point 2).
+            'cles_db' => [
+                'host' => '',
+                'port' => 3306,
+                'database' => '',
+                'username' => '',
+                'password' => '',
+                'charset' => 'utf8mb4',
+            ],
         ];
 
         $file = self::env('KIT_CONFIG') ?? (is_file($root . '/src/config.php') ? $root . '/src/config.php' : null);
@@ -83,6 +102,19 @@ final class Config
             $config['db'][$key] = self::env($name) ?? $config['db'][$key];
         }
         $config['db']['port'] = (int) $config['db']['port'];
+        $protectionEnv = [
+            'mode' => 'TODO_PROTECTION', 'chiffrement' => 'CHIFFREMENT', 'openbao_addr' => 'OPENBAO_ADDR',
+            'openbao_cle' => 'OPENBAO_CLE', 'openbao_jeton' => 'OPENBAO_JETON',
+            'openbao_role_id' => 'OPENBAO_ROLE_ID', 'openbao_secret_id' => 'OPENBAO_SECRET_ID',
+        ];
+        foreach ($protectionEnv as $key => $name) {
+            $config['protection'][$key] = self::env($name) ?? $config['protection'][$key];
+        }
+        $clesEnv = ['host' => 'CLES_DB_HOST', 'port' => 'CLES_DB_PORT', 'database' => 'CLES_DB_NAME', 'username' => 'CLES_DB_USER', 'password' => 'CLES_DB_PASSWORD'];
+        foreach ($clesEnv as $key => $name) {
+            $config['cles_db'][$key] = self::env($name) ?? $config['cles_db'][$key];
+        }
+        $config['cles_db']['port'] = (int) $config['cles_db']['port'];
         foreach (['login_ip_limit', 'session_idle', 'session_max'] as $key) {
             $config[$key] = max(0, (int) $config[$key]);
         }

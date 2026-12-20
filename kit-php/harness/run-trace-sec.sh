@@ -22,7 +22,7 @@ for f in ${TRACE_SEC_EXIGENCES:-docs/modele-de-menaces.md docs/conception/04-arc
   elif [ -n "${TRACE_SEC_EXIGENCES:-}" ]; then echo "trace-sec 🔴 $f introuvable : le modèle de menaces manque."; exit 1; fi
 done
 [ "$n" -gt 0 ] || { echo "trace-sec ⏭ non joué : aucun modèle de menaces (ni docs/modele-de-menaces.md, ni docs/conception/)."; exit 0; }
-for cible in ${TRACE_SEC_TESTS:-tests harness/integration-todos.php harness/lib-e2e.sh harness/e2e-smoke.sh harness/e2e-apiplatform.sh}; do
+for cible in ${TRACE_SEC_TESTS:-tests harness/integration-todos.php harness/lib-e2e.sh harness/e2e-smoke.sh harness/e2e-apiplatform.sh harness/e2e-chiffrement.sh harness/e2e-effacement.sh}; do
   [ -n "${TRACE_SEC_TESTS:-}" ] || [ -e "$cible" ] || continue
   args+=(--tests "$cible")
 done

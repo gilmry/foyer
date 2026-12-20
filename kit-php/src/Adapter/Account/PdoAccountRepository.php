@@ -45,6 +45,15 @@ final class PdoAccountRepository implements AccountRepository
         }
     }
 
+    public function delete(string $id): bool
+    {
+        // Les jetons partent avec le compte (clé étrangère ON DELETE CASCADE).
+        $s = $this->db->prepare('DELETE FROM accounts WHERE id = ?');
+        $s->execute([$id]);
+
+        return $s->rowCount() > 0;
+    }
+
     private function one(string $sql, string $param): ?Account
     {
         $s = $this->db->prepare($sql);

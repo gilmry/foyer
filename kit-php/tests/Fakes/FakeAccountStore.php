@@ -41,6 +41,14 @@ final class FakeAccountStore implements AccountRepository, PasswordHasher, Token
         $this->accounts[$account->id()] = $account;
     }
 
+    public function delete(string $id): bool
+    {
+        $existait = isset($this->accounts[$id]);
+        unset($this->accounts[$id]);
+
+        return $existait;
+    }
+
     public function hash(string $plainPassword): string
     {
         return 'hache:' . strrev($plainPassword);

@@ -45,4 +45,9 @@ final class CqrsTodoRepository implements TodoRepository
     {
         $this->commands->delete($ownerId, $id);
     }
+
+    public function deleteAllOf(string $ownerId): int
+    {
+        return $this->commands->deleteAllOf($ownerId);
+    }
 }

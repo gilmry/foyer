@@ -120,3 +120,83 @@ avant = "$this->todos->findAll($this->user->id(), $limit, $offset),"
 apres = "$this->todos->findAll('', $limit, $offset),"
 tests = ["tests/Application/ListTodosTest.php"]
 note = "La liste lue sans demander l'identité de l'appelant (démonstration)."
+
+# Protection par personne (ADR-002 du kit) : socle, ils restent à l'amorçage.
+
+[[mutant]]
+id = "M-SEC-K40-1"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return self::ENTETE . $cleId . ':' . base64_encode($this->chiffreur->chiffrerChamp($cle, $contexte, $clair));"
+apres = "return $clair;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La valeur écrite en clair malgré la protection par personne : une sauvegarde volée la livre."
+
+[[mutant]]
+id = "M-SEC-K40-2"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "src/Application/Protection/ProtectedTodoRepository.php"
+avant = "return 'todo:' . $id . ':title';"
+apres = "return 'todo:title';"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Le chiffré n'est plus lié à sa ligne : copié sur une autre tâche, il s'y lit."
+
+[[mutant]]
+id = "M-SEC-K40-3"
+protege = "SEC-K40"
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "$active = $this->coffre->active($personne);"
+apres = "$active = null;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Une clé par écriture au lieu d'une par personne : détruire « la » clé n'effacerait plus tout."
+
+[[mutant]]
+id = "M-SEC-K41-1"
+protege = "SEC-K41"
+cwe = ["CWE-636"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "throw new ChiffrementIndisponibleException('valeur protégée lue aux anciens standards');"
+apres = "return $valeur;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Une instance repassée en clair sert le chiffré au lieu de refuser (503)."
+
+[[mutant]]
+id = "M-SEC-K42-1"
+protege = "SEC-K42"
+cwe = ["CWE-212"]
+fichier = "src/Application/Protection/EffacerPersonne.php"
+avant = "$cles = $this->protecteur->detruireTout($personne, CoffreDeCles::MOTIF_EFFACEMENT, $this->retentionS);"
+apres = "$cles = 0;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "L'effacement supprime les lignes sans détruire la clé : une sauvegarde restaurée se relit."
+
+[[mutant]]
+id = "M-SEC-K42-2"
+protege = "SEC-K42"
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return $cle === null ? null : $this->chiffreur->dechiffrerChamp($cle, $contexte, $chiffre);"
+apres = "return $cle === null ? $valeur : $this->chiffreur->dechiffrerChamp($cle, $contexte, $chiffre);"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La donnée d'une personne effacée, restaurée d'une sauvegarde, servie (chiffrée) au lieu d'être ignorée."
+
+[[mutant]]
+id = "M-SEC-K43-1"
+protege = "SEC-K43"
+cwe = ["CWE-532"]
+fichier = "src/Domain/Protection/CleDonnees.php"
+avant = "return ['cle' => '***'];"
+apres = "return ['cle' => $this->octets];"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La clé de données affichée par var_dump ou print_r, donc dans un journal de débogage."
+
+[[mutant]]
+id = "M-SEC-K44-1"
+protege = "SEC-K44"
+cwe = ["CWE-324"]
+fichier = "src/Application/Protection/ReenvelopperCles.php"
+avant = "if ($nouvelle !== null && $this->coffre->remplacerEnveloppe($personne, $cle->id, $cle->enveloppee, $nouvelle)) {"
+apres = "if ($nouvelle !== null) {"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La nouvelle enveloppe jamais écrite : le minimum relevé, les clés restées en v1 ne s'ouvrent plus."

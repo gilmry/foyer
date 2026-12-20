@@ -35,7 +35,7 @@ Domain (pur) → Application (use-cases, ports) → Adapter (PDO, Doctrine, horl
 ### Cloisonnement par propriétaire (ADR-001)
 
 **Toute** méthode du port `TodoRepository` prend le propriétaire (`find($ownerId, $id)`,
-`findAll($ownerId, $limit, $offset)`, `save($ownerId, $todo)`, `delete($ownerId, $id)`) : le
+`findAll($ownerId, $limit, $offset)`, `save($ownerId, $todo)`, `delete($ownerId, $id)`, `deleteAllOf($ownerId)` pour l'effacement) : le
 cloisonnement est dans les adaptateurs de persistance, pas seulement dans la couche HTTP. Les cas
 d'usage lisent l'identité par le port `CurrentUser`, **jamais dans la requête**. Un todo d'autrui
 et un identifiant inexistant donnent le même 404. Décisions et ce qui est écarté :
@@ -90,6 +90,32 @@ fait foi ; le harnais passe par les variables.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).
 
+## Protection par personne (ADR-002, foyer#59)
+
+Deux standards, choisis par `TODO_PROTECTION` : `clair` (défaut, anciens standards) ou
+`par-personne` (nouveaux : une clé de données par personne, conservée enveloppée seulement, dans
+un **coffre de clés en base séparée**, `CLES_DB_HOST`, `CLES_DB_PORT`, `CLES_DB_NAME`,
+`CLES_DB_USER`, `CLES_DB_PASSWORD`, schéma `database/cles/`). Le port `TodoRepository` est
+toujours décoré par `Application/Protection/ProtectedTodoRepository` : le libellé s'écrit
+`pp1:<clé>:<base64>` (XChaCha20-Poly1305, lié à sa ligne), les deux adaptateurs HTTP et les deux
+persistances sont inchangés.
+
+- `CHIFFREMENT=openbao` : `OPENBAO_ADDR`, `OPENBAO_CLE` (défaut `kit-php`), et `OPENBAO_ROLE_ID` +
+  `OPENBAO_SECRET_ID` (AppRole, `.secrets/openbao-app.env`, jamais versionné) ou `OPENBAO_JETON`
+  (mode dev du harnais seulement) ; les deux accès sont exclusifs. `CHIFFREMENT=local` :
+  développement seulement, refusé dès que `KIT_PUBLIC_URL` est posée.
+- Service de clés injoignable, accès coupé, coffre scellé : **503**, jamais une valeur en clair.
+  Une tâche dont la clé est détruite n'existe plus (404, absente des listes).
+- Pas de cache des clés entre requêtes (PHP n'en garde rien) : une coupure d'accès prend effet à
+  la requête suivante. Écarts avec kit-actix et ce qui reste (courriel chiffré et index aveugle,
+  `renew-keys`, effacement par l'API) : [`docs/adr/ADR-002-protection-par-personne.md`](docs/adr/ADR-002-protection-par-personne.md).
+- Clé maîtresse : outils `harness/secrets/` (`cle-maitresse.sh`, `coffre-serveur.sh`,
+  `cles-temporaires.sh`), les mêmes que kit-actix ; clés age **temporaires** pour les gates et le
+  développement, jamais vers `secrets/`.
+- Servir en local aux nouveaux standards : `ensure_openbao && ensure_cles_db && kit_reset_cles_db`
+  puis `kit_serve apiplatform cqrs --env-file var/harness/cles.env -e TODO_PROTECTION=par-personne
+  -e CHIFFREMENT=openbao -e OPENBAO_ADDR=http://127.0.0.1:18210 -e OPENBAO_JETON=jeton-racine-du-mode-dev`.
+
 ## Contrat API — matérialisé, pas décrit
 
 Source de vérité : `openapi/todos.openapi.json` (opérations, schémas, **schémas de sécurité**).
@@ -129,6 +155,10 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |
+| `chiffrement` (port `Chiffreur`, variantes `clair`, `local`, `openbao` ; les deux adaptateurs HTTP et les deux persistances aux nouveaux standards ; une clé ouverte une fois par requête ; OpenBao arrêté → 503 sans libellé ; ADR-002) | `bash harness/e2e-chiffrement.sh` | **oui** + OpenBao dev (auto) |
+| `restauration-cle` (perte d'OpenBao, clé maîtresse SOPS/age du dépôt, ADR-002) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev (auto) |
+| `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, descellement, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | **oui** + OpenBao serveur (auto) |
+| `effacement` (nouveaux standards de bout en bout : rotation et `account.php rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | **oui** (deux bases) + OpenBao serveur (auto) |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test (`tests/`, `harness/integration-todos.php`, les e2e) ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | non |
 | `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-Kxx ou SEC-xxx ou d'une règle suivie, joués sur une copie, jugés par le PHPUnit du kit fichier par fichier, sans base ni réseau ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | non |
 | **tous** | `bash harness/ci.sh` | **oui** |
@@ -156,6 +186,9 @@ est couverte par le gate `deploiement`, qui y rejoue aussi `integration`.
 php bin/migrate.php up|down|status     # applique les migrations manquantes / annule la dernière / liste
 php bin/account.php create <courriel>  # mot de passe lu sur l'entrée standard, ou tiré et affiché une fois
 php bin/account.php token <courriel>   # émet un jeton porteur, affiché une fois
+php bin/account.php erase <courriel>   # droit à l'effacement : clés de la personne d'abord, puis tâches et compte
+php bin/account.php rewrap             # après une rotation de la clé maîtresse (ADR-002, point 6)
+php bin/account.php replay-journal     # après la restauration d'une sauvegarde du coffre de clés
 php bin/warmup.php                     # préchauffe le cache du noyau (poste seulement ; exige vendor/)
 ```
 

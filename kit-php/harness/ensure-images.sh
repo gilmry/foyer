@@ -119,3 +119,67 @@ kit_serve() {
   return 1
 }
 kit_stop() { docker rm -f todo-web >/dev/null 2>&1 || true; }
+
+# --- Protection par personne (ADR-002 du kit) -------------------------------------------------
+# OpenBao (moteur transit) : image publique épinglée (celle de kit-actix). Conteneur et port PROPRES
+# à kit-php, pour qu'un gate de kit-actix joué en même temps ne le partage ni ne le détruise.
+OPENBAO_IMAGE="openbao/openbao:2.4.4@sha256:595c83b42614a4d2b044608e4593c05b019c5db25bc9c185d8fff3ac96c03ddd"
+OPENBAO_PORT="${KIT_OPENBAO_PORT:-18210}"
+OPENBAO_CONTENEUR=todo-php-openbao
+# Jeton racine du mode DEV seulement : conteneur jetable, écoute sur 127.0.0.1. Jamais ailleurs.
+OPENBAO_JETON_DEV="jeton-racine-du-mode-dev"
+KIT_CLES_DB_USER=kit_php_cles
+
+ensure_openbao() {
+  local base="http://127.0.0.1:$OPENBAO_PORT" i
+  if ! docker ps --filter name="^$OPENBAO_CONTENEUR\$" --format '{{.Names}}' | grep -qx "$OPENBAO_CONTENEUR"; then
+    docker rm -f "$OPENBAO_CONTENEUR" >/dev/null 2>&1 || true
+    docker run -d --rm --name "$OPENBAO_CONTENEUR" --cap-add IPC_LOCK -p "127.0.0.1:$OPENBAO_PORT:8200" \
+      -v "$(_kit_root)/harness/openbao/audit.hcl":/openbao/config/audit.hcl:ro "$OPENBAO_IMAGE" \
+      server -dev -dev-root-token-id="$OPENBAO_JETON_DEV" -dev-listen-address=0.0.0.0:8200 \
+      -config=/openbao/config/audit.hcl >/dev/null
+  fi
+  for i in $(seq 1 60); do
+    curl -sf "$base/v1/sys/health" >/dev/null 2>&1 && break
+    sleep 0.5
+  done
+  curl -sf "$base/v1/sys/health" >/dev/null 2>&1 || { echo "[kit] OpenBao n'a pas démarré à temps" >&2; return 1; }
+  # Idempotent : 400 si transit est déjà monté.
+  curl -s -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/sys/mounts/transit" -d '{"type":"transit"}'
+  curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-php"
+}
+
+# Outils de la clé maîtresse (age, sops, python3-cryptography, jq) : mêmes outils que kit-actix.
+ensure_secrets_image() {
+  local root; root="$(_kit_root)"
+  docker image inspect todo-kit-secrets:local >/dev/null 2>&1 && return 0
+  docker build -q -t todo-kit-secrets:local "$root/harness/secrets" >/dev/null
+}
+
+# Coffre de clés : base SÉPARÉE (`todo_cles`) et son propre login sans privilège, qui ne voit pas
+# la base métier (et réciproquement). Identifiants tirés au hasard, fichier 600 hors dépôt.
+kit_cles_env_file() {
+  local root; root="$(_kit_root)"
+  local f="$root/var/harness/cles.env"
+  if [ ! -s "$f" ]; then
+    mkdir -p "$root/var/harness"
+    ( umask 077
+      printf 'CLES_DB_HOST=127.0.0.1\nCLES_DB_PORT=13306\nCLES_DB_NAME=todo_cles\nCLES_DB_USER=%s\nCLES_DB_PASSWORD=%s\n' \
+        "$KIT_CLES_DB_USER" "$(openssl rand -hex 24)" > "$f" )
+  fi
+  printf '%s' "$f"
+}
+
+ensure_cles_db() {
+  ensure_mysql || return 1
+  local env; env="$(kit_cles_env_file)"
+  ( pw="$(sed -n 's/^CLES_DB_PASSWORD=//p' "$env")"
+    printf "CREATE DATABASE IF NOT EXISTS todo_cles CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;\nCREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s';\nALTER USER '%s'@'%%' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON todo_cles.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" \
+      "$KIT_CLES_DB_USER" "$pw" "$KIT_CLES_DB_USER" "$pw" "$KIT_CLES_DB_USER" ) \
+    | docker exec -i todo-mysql mysql -uroot -proot >/dev/null 2>&1
+}
+
+# Coffre vide puis son schéma (database/cles/), par le login du coffre.
+kit_reset_cles_db() {
+  KIT_RUN_ENV="--env-file $(kit_cles_env_file) ${KIT_RUN_ENV:-}" kit_php php harness/reset-db.php --coffre
+}

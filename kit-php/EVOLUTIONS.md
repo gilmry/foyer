@@ -13,6 +13,33 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Protection par personne (foyer#59, ADR-002 du kit)**, reprise de kit-actix : port
+  `Chiffreur` et `CoffreDeCles` (`src/Domain/Protection/`), décorateur `ProtectedTodoRepository`
+  et cas d'usage `EffacerPersonne`, `ReenvelopperCles` (`src/Application/Protection/`), adaptateurs
+  `local` (développement) et `openbao` (transit, AppRole), coffre de clés MySQL en base séparée
+  (`CLES_DB_*`, `database/cles/`). `TODO_PROTECTION=clair` (défaut) ne change rien aux données ;
+  `par-personne` chiffre le libellé sous la clé de son propriétaire. Effacement cryptographique
+  (`php bin/account.php erase`), rotation (`rewrap`), rejeu du journal (`replay-journal`). Outils de
+  la clé maîtresse `harness/secrets/` copiés de kit-actix (nom de clé par défaut `kit-php`).
+  Exigences SEC-K40 à SEC-K45, 8 mutants déclarés.
+  - **Mesuré** : `e2e-chiffrement` (4 combinaisons HTTP × persistance, variantes
+    clair/local/openbao, une clé ouverte une fois par requête, OpenBao arrêté → 503),
+    `e2e-effacement`, `e2e-restauration-cle`, `e2e-coffre-serveur` 🟢, ajoutés à `ci.sh` ; témoins
+    rouges sur copie jetable (Protecteur qui écrit en clair → `chiffrement` 🔴, effacement sans
+    destruction de clé → `effacement` 🔴) ; `integration` (migration 0004, `deleteAllOf` sur CQRS
+    et Doctrine), `e2e-smoke`, `e2e-apiplatform` (CQRS et Doctrine) et `deploiement` restent 🟢.
+  - **Zone** : code du projet (domaine, application, adaptateurs, `bin/account.php`,
+    `harness/ensure-images.sh`, migration 0004, `database/cles/`) ; aucun fichier du socle.
+  - **Cassant** : les ports `TodoRepository` (`deleteAllOf($ownerId)`) et `AccountRepository`
+    (`delete($id)`) gagnent une méthode, et `Services::todos()` rend le port décoré.
+    **Conduite** : tout adaptateur ou faux du projet qui implémente ces ports ajoute la méthode
+    (supprimer ce qui appartient au propriétaire, rendre le nombre ou l'existence) ; appliquer la
+    migration 0004 (`todos.title` en TEXT ; un agrégat du projet qui protège un champ fait de même
+    pour ce champ) ; rester en `clair` tant qu'aucun OpenBao ni coffre n'est prévu (hébergement
+    infogéré). Pour passer aux nouveaux standards : ADR-002 du kit, points 2 à 7.
+  - **Reste** : courriel chiffré et index aveugle (point 11 de kit-actix), `renew-keys`,
+    effacement par l'API (changement de contrat).
+
 - ➕ **ESLint des îlots, au jalon (foyer#85)**, repris de kit-actix. `harness/run-lint.sh` joue
   aussi ESLint 10 sur `frontend-todos/` (eslint-plugin-svelte, typescript-eslint sans typage,
   règles recommandées ; le client généré n'est pas relu), par `harness/lint-front.sh` : image node

@@ -1,0 +1,274 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TodoApp\Tests\Application;
+
+use PHPUnit\Framework\TestCase;
+use TodoApp\Application\Protection\EffacerPersonne;
+use TodoApp\Application\Protection\ProtectedTodoRepository;
+use TodoApp\Application\Protection\Protecteur;
+use TodoApp\Application\Protection\ReenvelopperCles;
+use TodoApp\Application\Todo\CreateTodo;
+use TodoApp\Application\Todo\ListTodos;
+use TodoApp\Domain\Account\Account;
+use TodoApp\Domain\Protection\ChiffrementIndisponibleException;
+use TodoApp\Domain\Protection\ChiffrementIntegriteException;
+use TodoApp\Domain\Protection\CleDonnees;
+use TodoApp\Domain\Protection\CoffreDeCles;
+use TodoApp\Domain\Todo\Todo;
+use TodoApp\Tests\Fakes\FakeAccountStore;
+use TodoApp\Tests\Fakes\FakeChiffreur;
+use TodoApp\Tests\Fakes\FakeClock;
+use TodoApp\Tests\Fakes\FakeCoffreDeCles;
+use TodoApp\Tests\Fakes\FakeCurrentUser;
+use TodoApp\Tests\Fakes\FakeIdGenerator;
+use TodoApp\Tests\Fakes\FakeTodoRepository;
+
+/** Protection par personne (ADR-002 du kit) : décorateur du port, effacement, réenveloppe. */
+final class ProtectionTest extends TestCase
+{
+    private FakeTodoRepository $stockage;
+    private FakeCoffreDeCles $coffre;
+    private FakeChiffreur $chiffreur;
+    private FakeIdGenerator $ids;
+    private ProtectedTodoRepository $todos;
+
+    protected function setUp(): void
+    {
+        $this->stockage = new FakeTodoRepository();
+        $this->coffre = new FakeCoffreDeCles();
+        $this->chiffreur = new FakeChiffreur();
+        $this->ids = new FakeIdGenerator();
+        $this->todos = $this->proteger();
+    }
+
+    /** Un dépôt protégé neuf, comme une nouvelle requête : aucune clé ouverte d'avance. */
+    private function proteger(bool $actif = true): ProtectedTodoRepository
+    {
+        $p = $actif
+            ? new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock())
+            : Protecteur::clair($this->ids, new FakeClock());
+
+        return new ProtectedTodoRepository($this->stockage, $p);
+    }
+
+    private function creer(string $owner, string $titre): string
+    {
+        return (new CreateTodo($this->todos, new FakeClock(), $this->ids, new FakeCurrentUser($owner)))
+            ->execute(['title' => $titre])->id();
+    }
+
+    private function brut(string $owner, string $id): string
+    {
+        return (string) $this->stockage->find($owner, $id)?->title();
+    }
+
+    /** @happy — le libellé est chiffré dans le stockage et relu en clair par son propriétaire */
+    public function testTitleIsStoredEncryptedAndReadBack(): void
+    {
+        $id = $this->creer('compte-a', 'appeler le notaire');
+
+        self::assertStringStartsWith('pp1:', $this->brut('compte-a', $id));
+        self::assertStringNotContainsString('notaire', $this->brut('compte-a', $id));
+        self::assertSame('appeler le notaire', $this->proteger()->find('compte-a', $id)?->title());
+        self::assertCount(1, $this->coffre->cles, 'une clé par personne, pas par tâche');
+    }
+
+    /** @security SEC-K40 — chaque personne a sa clé : deux personnes, deux clés, aucune partagée */
+    public function testEachPersonHasOwnKey(): void
+    {
+        $a = $this->creer('compte-a', 'titre a');
+        $b = $this->creer('compte-b', 'titre b');
+        $this->creer('compte-a', 'second titre a');
+
+        self::assertCount(2, $this->coffre->cles);
+        $cleA = explode(':', $this->brut('compte-a', $a))[1];
+        $cleB = explode(':', $this->brut('compte-b', $b))[1];
+        self::assertNotSame($cleA, $cleB);
+        self::assertSame('compte-a', $this->coffre->cles[$cleA]['personne']);
+    }
+
+    /** @security SEC-K40 — un chiffré copié sur une autre tâche (autre contexte) ne se déchiffre pas */
+    public function testCiphertextIsBoundToItsRow(): void
+    {
+        $a = $this->creer('compte-a', 'secret');
+        $b = $this->creer('compte-a', 'autre');
+        $copie = $this->stockage->find('compte-a', $b);
+        self::assertNotNull($copie);
+        $this->stockage->save('compte-a', new Todo($b, 'compte-a', $this->brut('compte-a', $a), false, $copie->createdAt(), $copie->updatedAt()));
+
+        $this->expectException(ChiffrementIntegriteException::class);
+        $this->proteger()->find('compte-a', $b);
+    }
+
+    /** @security SEC-K40 — la clé d'une personne ne s'ouvre pas pour une autre personne */
+    public function testKeyOfAnotherPersonIsNotFound(): void
+    {
+        $a = $this->creer('compte-a', 'secret');
+        $brut = $this->brut('compte-a', $a);
+        // B tente de faire lire à l'application un chiffré dont la clé est celle de A.
+        $b = $this->creer('compte-b', 'leurre');
+        $t = $this->stockage->find('compte-b', $b);
+        self::assertNotNull($t);
+        $this->stockage->save('compte-b', new Todo($b, 'compte-b', $brut, false, $t->createdAt(), $t->updatedAt()));
+
+        self::assertNull($this->proteger()->find('compte-b', $b), 'la clé de A est introuvable pour B');
+    }
+
+    /** @edge — une valeur claire héritée (rétrofit) se lit telle quelle, et se protège à sa prochaine écriture */
+    public function testLegacyClearValueIsReadThenProtected(): void
+    {
+        $now = new \DateTimeImmutable('2026-01-01T00:00:00+00:00');
+        $this->stockage->save('compte-a', new Todo('ancien', 'compte-a', 'libellé hérité', false, $now, $now));
+
+        $lu = $this->todos->find('compte-a', 'ancien');
+        self::assertSame('libellé hérité', $lu?->title());
+        $this->todos->save('compte-a', $lu->toggled($now));
+        self::assertStringStartsWith('pp1:', $this->brut('compte-a', 'ancien'));
+    }
+
+    /** @edge — une requête ouvre chaque clé une fois, quel que soit le nombre de tâches lues */
+    public function testKeyIsUnwrappedOncePerRequest(): void
+    {
+        foreach (['un', 'deux', 'trois'] as $t) {
+            $this->creer('compte-a', $t);
+        }
+        $this->chiffreur->desenveloppements = 0;
+
+        $liste = (new ListTodos($this->proteger(), new FakeCurrentUser('compte-a')))->execute();
+        self::assertCount(3, $liste);
+        self::assertSame(1, $this->chiffreur->desenveloppements);
+    }
+
+    /** @security SEC-K41 — service de clés coupé : 503 (exception), jamais le chiffré ni un clair servi */
+    public function testUnavailableKeyServiceRefuses(): void
+    {
+        $id = $this->creer('compte-a', 'secret');
+        $this->chiffreur->coupe = true;
+
+        $this->expectException(ChiffrementIndisponibleException::class);
+        $this->proteger()->find('compte-a', $id);
+    }
+
+    /** @security SEC-K41 — instance repassée en `clair` : une valeur protégée n'est jamais servie, 503 */
+    public function testClearModeRefusesProtectedValue(): void
+    {
+        $id = $this->creer('compte-a', 'secret');
+
+        $this->expectException(ChiffrementIndisponibleException::class);
+        $this->proteger(false)->find('compte-a', $id);
+    }
+
+    /** @negative — en `clair`, le libellé est écrit tel quel et aucun coffre n'est touché */
+    public function testClearModeWritesClear(): void
+    {
+        $this->todos = $this->proteger(false);
+        $id = $this->creer('compte-a', 'libre');
+
+        self::assertSame('libre', $this->brut('compte-a', $id));
+        self::assertSame([], $this->coffre->cles);
+    }
+
+    /** @negative — la protection par personne sans chiffreur ni coffre ne se construit pas */
+    public function testActiveProtectionRequiresKeyService(): void
+    {
+        $this->expectException(\LogicException::class);
+        new Protecteur(true, null, null, $this->ids, new FakeClock());
+    }
+
+    /** @negative — une valeur `pp1:` mal formée est une erreur d'intégrité, pas une valeur claire */
+    public function testMalformedProtectedValueIsIntegrityError(): void
+    {
+        $now = new \DateTimeImmutable();
+        $this->stockage->save('compte-a', new Todo('x', 'compte-a', 'pp1:cle:%%%', false, $now, $now));
+
+        $this->expectException(ChiffrementIntegriteException::class);
+        $this->todos->find('compte-a', 'x');
+    }
+
+    /** @security SEC-K43 — une clé de données ne s'affiche ni ne se sérialise */
+    public function testDataKeyIsNeverDumped(): void
+    {
+        $cle = new CleDonnees(str_repeat('K', 32));
+
+        self::assertStringNotContainsString('KKKK', print_r($cle, true));
+        self::assertStringNotContainsString('KKKK', var_export($cle->__debugInfo(), true));
+        $this->expectException(\LogicException::class);
+        serialize($cle);
+    }
+
+    /** @security SEC-K42 — effacement : clés détruites et journalisées sans personne, puis compte et tâches */
+    public function testEraseDestroysKeysThenAccountAndTodos(): void
+    {
+        $accounts = new FakeAccountStore();
+        $now = new \DateTimeImmutable('2026-01-01T00:00:00+00:00');
+        $accounts->add(new Account('compte-a', 'a@exemple.test', 'h', $now));
+        $accounts->add(new Account('compte-b', 'b@exemple.test', 'h', $now));
+        $this->creer('compte-a', 'a1');
+        $this->creer('compte-a', 'a2');
+        $b = $this->creer('compte-b', 'b1');
+        $sauvegarde = $this->stockage->findAll('compte-a', 10)[0];
+
+        $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock($now));
+        $bilan = (new EffacerPersonne($accounts, new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute('compte-a');
+
+        self::assertSame(['cles' => 1, 'taches' => 2, 'compte' => true], $bilan);
+        self::assertNull($accounts->findById('compte-a'));
+        self::assertSame([], $this->stockage->findAll('compte-a', 10));
+        self::assertCount(1, $this->coffre->journal);
+        $entree = array_values($this->coffre->journal)[0];
+        self::assertSame(CoffreDeCles::MOTIF_EFFACEMENT, $entree['motif']);
+        self::assertStringNotContainsString('compte-a', serialize($this->coffre->journal));
+        self::assertEquals($now->modify('+' . EffacerPersonne::RETENTION_JOURNAL_S . ' seconds'), $entree['fin'], 'échéance de purge du journal');
+        // L'autre personne est intacte.
+        self::assertSame('b1', $this->proteger()->find('compte-b', $b)?->title());
+
+        // La tâche restaurée d'une sauvegarde de la base métier ne se relit plus : sa clé n'existe plus.
+        $this->stockage->save('compte-a', $sauvegarde);
+        self::assertNull($this->proteger()->find('compte-a', $sauvegarde->id()));
+        self::assertSame([], $this->proteger()->findAll('compte-a', 10));
+    }
+
+    /** @security SEC-K42 — une sauvegarde du coffre restaurée est corrigée par le rejeu du journal */
+    public function testReplayJournalDestroysRestoredKeys(): void
+    {
+        $id = $this->creer('compte-a', 'a1');
+        $sauvegarde = $this->coffre->cles;
+        $p = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        $p->detruireTout('compte-a', CoffreDeCles::MOTIF_EFFACEMENT, 60);
+        $this->coffre->cles = $sauvegarde;
+
+        self::assertSame(1, $this->coffre->rejouerJournal());
+        self::assertSame(0, $this->coffre->rejouerJournal(), 'rejouable');
+        $this->stockage->save('compte-a', $this->stockage->find('compte-a', $id));
+        self::assertNull($this->proteger()->find('compte-a', $id));
+    }
+
+    /** @security SEC-K44 — rotation : tout est réenveloppé sous la version courante, et se relit */
+    public function testRewrapMovesEveryKeyToCurrentVersion(): void
+    {
+        $a = $this->creer('compte-a', 'a1');
+        $this->creer('compte-b', 'b1');
+        $this->chiffreur->tourner();
+
+        $bilan = (new ReenvelopperCles($this->chiffreur, $this->coffre, 1))->execute();
+        self::assertSame(['cles' => 2, 'reenveloppees' => 2, 'min' => 2, 'max' => 2], $bilan);
+        self::assertSame('a1', $this->proteger()->find('compte-a', $a)?->title());
+
+        $encore = (new ReenvelopperCles($this->chiffreur, $this->coffre))->execute();
+        self::assertSame(['cles' => 2, 'reenveloppees' => 0, 'min' => 2, 'max' => 2], $encore, 'rejouable');
+    }
+
+    /** @security SEC-K44 — une clé détruite pendant la réenveloppe n'est pas ressuscitée */
+    public function testRewrapDoesNotResurrectDestroyedKey(): void
+    {
+        $this->creer('compte-a', 'a1');
+        $cle = $this->coffre->lot(null, 1)[0][1];
+        $this->chiffreur->tourner();
+        $this->coffre->detruireTout('compte-a', CoffreDeCles::MOTIF_EFFACEMENT, new \DateTimeImmutable(), 0);
+
+        self::assertFalse($this->coffre->remplacerEnveloppe('compte-a', $cle->id, $cle->enveloppee, $this->chiffreur->reenvelopper($cle->enveloppee)));
+        self::assertSame([], $this->coffre->cles);
+    }
+}
