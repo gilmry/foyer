@@ -13,6 +13,22 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Fuzz du contrat au plancher : `harness/run-fuzz.sh`**. Schemathesis v4.34.4 (image épinglée
+  par empreinte) génère les requêtes depuis `public/openapi.json`, contre une **cible jetable** par
+  adaptateur (`apiplatform` et `vanilla`) : `harness/cible-jetable.sh` monte un réseau Docker
+  interne, une MySQL en mémoire, un login sans privilège, les migrations et un compte de sonde dont
+  le jeton porteur sert au fuzz ; `harness/cible-router.php` journalise le code de chaque réponse
+  (le serveur intégré de PHP ne le fait pas pour un routeur). Rouge sur toute réponse 500, sur un
+  adaptateur sans passage, ou sans rapport. Ajouté à `ci.sh` (environ deux minutes).
+  - **Mesuré** : vert, 12 opérations par adaptateur (1096 requêtes pour apiplatform, 813 pour
+    vanilla). QUERY et TRACE sont retirés des méthodes inattendues : le serveur intégré les refuse
+    lui-même en 501, avant l'application ; un hébergement réel les éprouve au DAST. Témoin : la
+    borne du libellé élargie au-delà de la colonne, une erreur 500 trouvée, rouge.
+  - **Zone** : code du projet (`run-fuzz.sh`, `cible-jetable.sh`, `cible-router.php`,
+    `harness/fuzz/`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre ces fichiers ; jouer le gate ; corriger chaque 500 à sa cause (une
+    borne, une validation), jamais en excluant l'opération.
+
 - ⚠️ **Mutants déclarés : gate `mutants` (`harness/run-mutants.sh`)**, version PHP de celui de
   kit-fastapi (skills/ADR-mutants-declares.md de Foyer). `tests/mutants/catalogue.toml` déclare
   onze mutants tirés de `SEC-K01`, `K02`, `K03`, `K07`, `K08`, `K11`, `K32` et d'une règle suivie

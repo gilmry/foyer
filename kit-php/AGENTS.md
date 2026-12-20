@@ -113,6 +113,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | non |
 | `unit` + `bdd` (domaine + application) | `bash harness/run-phpunit.sh` | non |
 | `contrat` (client typé api.ts à jour) | `bash harness/run-contract.sh` | non |
+| `fuzz` (Schemathesis depuis le contrat, apiplatform **et** vanilla, cible jetable (`harness/cible-jetable.sh` : réseau interne, MySQL en mémoire, login sans privilège, compte de sonde) ; méthodes inattendues sauf QUERY et TRACE, que le serveur intégré de PHP refuse lui-même en 501 (`harness/fuzz/schemathesis.toml`) ; **plancher** : rouge sur toute erreur 500, un adaptateur sans passage, ou sans rapport ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
 | `mutation` (Infection sur `src/Domain` et `src/Application`, PHPUnit du kit, PCOV (`harness/mutation/Dockerfile`), sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt` ou sans rapport ; environ une minute ; triage des survivants : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | non |
 | `integration` (login sans privilège, migrations, cloisonnement CQRS + Doctrine) | `bash harness/run-integration.sh` | **oui** |
 | `e2e` vanilla (jeton porteur) | `bash harness/e2e-smoke.sh` | **oui** |
