@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **`doc-vivante` devient bloquant** (`harness/run-demo.sh`, dans `ci.sh`), comme dans les deux
+  autres kits : le parcours de référence filmé et la vitrine doivent passer. Mesuré vert le
+  2026-12-20 (10 étapes narrées).
+  - **Conduite** : un projet dont l'îlot a changé met à jour `harness/demo/record-todo.mjs` avant
+    de reprendre `ci.sh`.
 - ➕ **Maquette cliquable** (foyer#82, reprise de kit-actix) : `bash atelier/lancer.sh --maquette`
   monte l'atelier sans base ni back ; `/api` est l'API simulée depuis le contrat (Prism 5.15.10,
   image épinglée), le relais de Vite tient une session fictive. Profils compose `complet` et

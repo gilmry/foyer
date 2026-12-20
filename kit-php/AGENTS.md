@@ -126,7 +126,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `e2e` API Platform (session + jeton, scénarios #31) | `bash harness/e2e-apiplatform.sh` | **oui** |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | **oui** |
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
-| `doc-vivante` (preuve de valeur, **non bloquant**) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
+| `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test (`tests/`, `harness/integration-todos.php`, les e2e) ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | non |

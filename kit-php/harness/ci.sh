@@ -42,6 +42,7 @@ run env DAST_HTTP=vanilla bash "$ROOT/harness/run-dast.sh"      # idem, second a
 # 6. Régression visuelle (Chromium, goldens). VISUAL_MODE=compare par défaut.
 run bash "$ROOT/harness/e2e-maquette.sh"     # maquette cliquable : front seul sur le contrat simulé (foyer#82)
 run bash "$ROOT/harness/run-visual.sh"
+run bash "$ROOT/harness/run-demo.sh"         # doc vivante : le parcours de référence filmé, vitrine assemblée (bloquant)
 
 # 7. Répétition locale du déploiement sur hébergement infogéré (cible jetable + MariaDB) :
 #    deployer.sh joué deux fois, puis les smokes pour chaque combinaison d'adaptateurs.
