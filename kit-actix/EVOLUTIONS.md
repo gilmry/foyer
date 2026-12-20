@@ -166,6 +166,15 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Conduite** : reprendre les deux changements ; la vitrine (`harness/demo/vitrine/`) est
     régénérée à chaque CI.
 
+- ➕ **Harnais : OpenBao dev relancé sans conflit de nom**. `ensure_openbao` (`harness/ensure-images.sh`)
+  attend que le conteneur `todo-openbao` arrêté soit supprimé avant d'en relancer un : la
+  suppression d'un conteneur `--rm` est asynchrone, et `restauration-cle` échouait par intermittence
+  juste après `chiffrement` (« container name already in use »). Les verdicts de `conformite`,
+  `fuzz` et `dast` nomment le dossier réel du rapport (`*-axum/` compris).
+  - **Zone** : code du projet (`harness/ensure-images.sh`, `harness/e2e-restauration-cle.sh`,
+    `harness/run-conformite.sh`, `harness/fuzz/verdict.py`, `harness/dast/verdict.py`).
+  - **Conduite** : reprendre si le projet a gardé ces harnais.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

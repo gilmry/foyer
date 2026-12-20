@@ -95,6 +95,12 @@ SQL
 ensure_openbao() {
   local base="http://127.0.0.1:$OPENBAO_PORT" i
   if ! docker ps --filter name=todo-openbao --format '{{.Names}}' | grep -qx todo-openbao; then
+    # Un conteneur arrêté (`--rm`) garde son nom jusqu'à sa suppression, qui est asynchrone :
+    # attendre qu'il soit parti, sinon `docker run` échoue sur un conflit de nom.
+    for i in $(seq 1 40); do
+      docker ps -a --filter name=todo-openbao --format '{{.Names}}' | grep -qx todo-openbao || break
+      sleep 0.5
+    done
     docker run -d --rm --name todo-openbao --cap-add IPC_LOCK -p "127.0.0.1:$OPENBAO_PORT:8200" "$OPENBAO_IMAGE" \
       server -dev -dev-root-token-id="$OPENBAO_JETON_DEV" -dev-listen-address=0.0.0.0:8200 >/dev/null
   fi

@@ -39,11 +39,11 @@ def main(sortie, mode, persistance, duree, acceptes_txt):
         texte = next((x.get("message", {}).get("text", "") for x in resultats if x.get("ruleId") == r), "")
         print("  ✗ règle %s hors du tri : %s" % (r, (texte.splitlines() or [""])[0][:100]))
     if erreurs or paniques:
-        print("  ✗ %d réponse(s) 5xx et %d panique(s) de la cible (harness/rapports/dast/cible.txt)" % (erreurs, paniques))
+        print("  ✗ %d réponse(s) 5xx et %d panique(s) de la cible (harness/rapports/%s/cible.txt)" % (erreurs, paniques, os.path.basename(sortie.rstrip("/"))))
     ok = not hors_tri and not erreurs and not paniques
-    print("dast : %s ZAP %s sur %s, %d constat(s) (%s), %d règle(s), %d réponse(s) 5xx — harness/rapports/dast/zap.sarif, %s s"
+    print("dast : %s ZAP %s sur %s, %d constat(s) (%s), %d règle(s), %d réponse(s) 5xx — harness/rapports/%s/zap.sarif, %s s"
           % ("🟢" if ok else "🔴", mode, persistance, sum(par_niveau.values()),
-             ", ".join("%s %d" % kv for kv in sorted(par_niveau.items())) or "aucun", len(regles), erreurs, duree))
+             ", ".join("%s %d" % kv for kv in sorted(par_niveau.items())) or "aucun", len(regles), erreurs, os.path.basename(sortie.rstrip("/")), duree))
     return 0 if ok else 1
 
 
