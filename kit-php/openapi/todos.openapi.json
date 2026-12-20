@@ -339,7 +339,23 @@
                   "items": {
                     "$ref": "#/components/schemas/TodoView"
                   }
-                }
+                },
+                "example": [
+                  {
+                    "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+                    "title": "Relire la proposition de la coopérative",
+                    "done": false,
+                    "createdAt": "2026-11-28T09:15:00+00:00",
+                    "updatedAt": "2026-11-28T09:15:00+00:00"
+                  },
+                  {
+                    "id": "6a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "title": "Appeler le fournisseur",
+                    "done": true,
+                    "createdAt": "2026-11-27T16:40:00+00:00",
+                    "updatedAt": "2026-11-28T08:02:00+00:00"
+                  }
+                ]
               }
             }
           },
@@ -568,6 +584,13 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+          "title": "Relire la proposition de la coopérative",
+          "done": false,
+          "createdAt": "2026-11-28T09:15:00+00:00",
+          "updatedAt": "2026-11-28T09:15:00+00:00"
         }
       },
       "TodoCreateInput": {
@@ -615,6 +638,10 @@
           "email": {
             "type": "string"
           }
+        },
+        "example": {
+          "id": "0b7c1e9a-2f4d-4c8e-9a1b-3d5e7f9a1c2e",
+          "email": "camille@exemple.invalid"
         }
       },
       "IssuedToken": {
@@ -631,6 +658,10 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "token": "jeton-fictif-de-maquette",
+          "expiresAt": "2026-12-28T09:15:00+00:00"
         }
       },
       "Health": {
@@ -681,6 +712,17 @@
               "closed"
             ]
           }
+        },
+        "example": {
+          "status": "ok",
+          "version": "1.0.0",
+          "http": "apiplatform",
+          "persistence": "cqrs",
+          "auth": [
+            "session",
+            "bearer"
+          ],
+          "registration": "open"
         }
       },
       "Violation": {
@@ -696,6 +738,10 @@
           "message": {
             "type": "string"
           }
+        },
+        "example": {
+          "propertyPath": "title",
+          "message": "Le titre est obligatoire."
         }
       },
       "Problem": {
@@ -724,6 +770,18 @@
               "$ref": "#/components/schemas/Violation"
             }
           }
+        },
+        "example": {
+          "type": "about:blank",
+          "title": "Requête invalide",
+          "status": 422,
+          "detail": "Le titre est obligatoire.",
+          "violations": [
+            {
+              "propertyPath": "title",
+              "message": "Le titre est obligatoire."
+            }
+          ]
         }
       },
       "Registration": {
@@ -738,6 +796,9 @@
               "accepted"
             ]
           }
+        },
+        "example": {
+          "status": "accepted"
         }
       }
     }

@@ -40,6 +40,7 @@ run env DAST_HTTP=apiplatform bash "$ROOT/harness/run-dast.sh"  # DAST actif (ZA
 run env DAST_HTTP=vanilla bash "$ROOT/harness/run-dast.sh"      # idem, second adaptateur HTTP
 
 # 6. Régression visuelle (Chromium, goldens). VISUAL_MODE=compare par défaut.
+run bash "$ROOT/harness/e2e-maquette.sh"     # maquette cliquable : front seul sur le contrat simulé (foyer#82)
 run bash "$ROOT/harness/run-visual.sh"
 
 # 7. Répétition locale du déploiement sur hébergement infogéré (cible jetable + MariaDB) :

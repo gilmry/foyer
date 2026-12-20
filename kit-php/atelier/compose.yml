@@ -11,6 +11,12 @@
 #              touchés = arbitrage)
 #   pilotage   la page qui réunit terminal, application, journaux et voyant
 #
+# Deux modes (profils compose, choisis par atelier/lancer.sh) :
+#   complet    base et back réels : la retouche UX d'un écran qui a émergé du domaine
+#   maquette   ni base ni back : « simulation » (Prism) sert le contrat OpenAPI et ses exemples,
+#              l'îlot devient une maquette cliquable, front seul. Le contrat vient de la conception
+#              (BMAD) ; la maquette ne le change pas, elle en fait une demande (périmètre).
+#
 # Mêmes standards que la production : login applicatif sans privilège, migrations jouées au
 # démarrage, API Platform (l'adaptateur HTTP de référence), identité et cloisonnement par
 # propriétaire. Différence assumée : sans adresse publique (KIT_PUBLIC_URL vide), le cookie de
@@ -28,6 +34,7 @@ x-durci: &durci
 
 services:
   base:
+    profiles: [complet]
     image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     command: ["--default-authentication-plugin=mysql_native_password"]
     environment:
@@ -43,6 +50,7 @@ services:
 
   back:
     <<: *durci
+    profiles: [complet]
     build: {context: images, dockerfile: back.Dockerfile}
     image: atelier-kit-php-back:local
     command: ["bash", "/workspace/atelier/images/back-lancer.sh"]
@@ -81,9 +89,26 @@ services:
       - front_modules:/workspace/frontend-todos/node_modules
     environment:
       HOME: /tmp
-      ATELIER_API: http://back:8080
+      ATELIER_API: ${ATELIER_API:-http://back:8080}
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
     ports:
       - "127.0.0.1:${ATELIER_PORT_APP:-4323}:4321"
+    networks: [application]
+
+  simulation:
+    <<: *durci
+    profiles: [maquette]
+    # L'API simulée depuis le contrat : réponses tirées des exemples, requête hors contrat refusée
+    # (404 sur un chemin absent ; sur un corps invalide, l'erreur que le contrat déclare). Sans
+    # état : une création ne s'ajoute pas à la liste. -m false : le mode multiprocessus de Prism
+    # 5.15 ne démarre pas. Même image que kit-actix.
+    image: stoplight/prism:5.15.10@sha256:586d1f0f94f8d0eaf20b26b8b41f985f2a2d494bea297bd3988c3de3eb87094e
+    command: ["mock", "/contrat/todos.openapi.json", "-h", "0.0.0.0", "-p", "4010", "-m", "false"]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ../openapi:/contrat:ro
     networks: [application]
 
   agent:
@@ -128,6 +153,8 @@ services:
     image: atelier-kit-php-back:local
     read_only: true
     command: ["bash", "/workspace/atelier/garde.sh"]
+    environment:
+      ATELIER_MODE: ${ATELIER_MODE:-complet}
     volumes:
       - ..:/workspace:ro     # il lit le code, il n'y écrit jamais
       - ./etat:/etat         # seul endroit où il écrit : le verdict

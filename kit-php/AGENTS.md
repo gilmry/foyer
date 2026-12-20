@@ -98,6 +98,8 @@ Le client **TypeScript typé** est **généré** par `frontend-todos/scripts/gen
 `securitySchemes` et `operationSecurity`. **Ne jamais éditer `api.ts` à la main** : le gate
 `contrat` le régénère et échoue s'il diverge. Le gate e2e vérifie que la documentation produite
 par API Platform couvre chaque chemin du contrat et déclare les deux schémas de sécurité.
+Chaque schéma de réponse porte un **exemple** fictif (la maquette les sert) ; ils ne changent pas
+le client généré.
 
 ## Commandes (gates — noms stables, exit 0 = 🟢)
 
@@ -126,6 +128,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur, **non bloquant**) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
+| `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test (`tests/`, `harness/integration-todos.php`, les e2e) ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | non |
 | `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-Kxx ou SEC-xxx ou d'une règle suivie, joués sur une copie, jugés par le PHPUnit du kit fichier par fichier, sans base ni réseau ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | non |
 | **tous** | `bash harness/ci.sh` | **oui** |
@@ -227,6 +230,14 @@ rechargement à chaud, le back par le serveur intégré de PHP (même contrôleu
 l'hébergeur, API Platform), sa propre base MySQL, les journaux, et une page de pilotage sur
 `127.0.0.1:3002` qui montre l'application au format mobile (application seule : `127.0.0.1:4323`).
 On y **retouche l'UX** d'un écran qui a émergé du domaine (`../skills/retouche-ux.md`).
+
+`bash atelier/lancer.sh --maquette` monte la **maquette cliquable** : le même atelier, sans base
+ni back. `/api` est l'API simulée depuis `openapi/todos.openapi.json` (Prism) : chaque réponse est
+un exemple du contrat, un chemin absent répond 404. On y construit et montre l'îlot avant que le
+back existe ; il servira tel quel sur le vrai back. Elle est sans état (une création ne s'ajoute
+pas à la liste), et le relais de Vite tient une seule session fictive, ouverte par une connexion
+réussie (`POST /api/login`), fermée par la déconnexion. Le contrat vient de la conception : la
+maquette ne le change pas (même périmètre).
 
 - **Périmètre** : l'îlot (`frontend-todos/` : composants, styles, libellés, enchaînement des
   écrans). Si la retouche demande de toucher `openapi/`, `src/Domain/`, `src/Application/` ou

@@ -13,6 +13,14 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Maquette cliquable** (foyer#82, reprise de kit-actix) : `bash atelier/lancer.sh --maquette`
+  monte l'atelier sans base ni back ; `/api` est l'API simulée depuis le contrat (Prism 5.15.10,
+  image épinglée), le relais de Vite tient une session fictive. Profils compose `complet` et
+  `maquette`, mode affiché par le voyant et la page de pilotage. Le contrat porte un exemple fictif
+  par schéma de réponse (client généré inchangé). Gate `maquette` (`harness/e2e-maquette.sh`), dans
+  `ci.sh` : vert ; témoin : le contrat sans l'exemple de la liste rougit (« /api/todos ne rend pas
+  l'exemple après connexion »). Zone : code du projet ; un projet dérivé ajoute les exemples de
+  ses propres schémas.
 - ⚠️ **Règle P1 « résidus du kit » dans `verify`** (aligné sur kit-fastapi :
   `harness/residus_kit.py` et son test, identiques à `PORTEE` près, qui ajoute `src`, `bin` et
   `composer.json`). Inopérante dans le kit ; armée dans un projet dérivé dès que son registre
