@@ -9,9 +9,10 @@
 # seulement : refus 403, déjà au contrat et joués par e2e-smoke).
 # Rouge sur toute opération en échec, sur un code de sortie non nul, ou sans rapport.
 # Rapport : harness/rapports/conformite/ (JUnit, sortie.txt, journal du serveur). CONFORMITE_EXEMPLES (40).
+# TODO_HTTP=axum : le même passage contre le second adaptateur HTTP (rapport conformite-axum/).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SORTIE="$ROOT/harness/rapports/conformite"
+SORTIE="$ROOT/harness/rapports/conformite$([ "${TODO_HTTP:-actix}" = actix ] || echo "-$TODO_HTTP")"
 ST="schemathesis/schemathesis:v4.34.4@sha256:1d25affc81d9ba08d6a6720ec645d6b95722b510d6ca69ff4395ef146d3270fe"
 PORT="${CONFORMITE_PORT:-18081}"
 BASE="http://127.0.0.1:$PORT"
@@ -30,7 +31,7 @@ docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local c
   || rouge "rapport non produit (le serveur ne compile pas)"
 reset_schema
 cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
-  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT="$PORT" -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open \
+  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT="$PORT" -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open -e TODO_HTTP="${TODO_HTTP:-actix}" \
   todo-kit-rust:local ./target/debug/server) || rouge "rapport non produit (le serveur ne démarre pas)"
 for _ in $(seq 1 60); do curl -s -f "$BASE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
 curl -s -f "$BASE/api/health" >/dev/null || rouge "rapport non produit (le serveur ne répond pas)"
@@ -73,7 +74,7 @@ m = re.search(r"Test cases:\s*\n\s*(.+)", txt)
 rouge = cas == 0 or echecs > 0 or code != "0"
 for n in noms:
     print("  ✗ %s" % n)
-print("conformite : %s %d opération(s), %d en échec, code %s%s — harness/rapports/conformite/, %s s" % (
-    "🔴" if rouge else "🟢", cas, echecs, code, (" (" + m.group(1).strip() + ")") if m else "", duree))
+print("conformite : %s %d opération(s), %d en échec, code %s%s — harness/rapports/%s/, %s s" % (
+    "🔴" if rouge else "🟢", cas, echecs, code, (" (" + m.group(1).strip() + ")") if m else "", os.path.basename(sortie.rstrip("/")), duree))
 sys.exit(1 if rouge else 0)
 PY

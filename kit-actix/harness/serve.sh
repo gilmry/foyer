@@ -13,7 +13,7 @@ reset_schema
 
 cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" \
   "${DB_ENV[@]}" \
-  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="${TODO_PERSISTENCE:-cqrs}" \
+  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="${TODO_PERSISTENCE:-cqrs}" -e TODO_HTTP="${TODO_HTTP:-actix}" \
   -e TODO_REGISTRATION=open -e TODO_ENV=development \
   todo-kit-rust:local ./target/debug/server)
 for i in $(seq 1 40); do curl -sf http://127.0.0.1:8080/api/health >/dev/null 2>&1 && break; sleep 0.5; done

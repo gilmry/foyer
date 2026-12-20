@@ -136,6 +136,27 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Conduite** : reprendre les fichiers et les dépendances (`npm install`) ; trier les constats
     en gate review ; les règles propres au projet s'ajoutent dans sa configuration.
 
+- ➕ **Second adaptateur HTTP : Axum (`TODO_HTTP=actix|axum`)**. Comme FastAPI ↔ Starlette et API
+  Platform ↔ vanilla dans les deux autres kits, le serveur choisit au démarrage entre Actix (défaut)
+  et Axum 0.8 (MIT), sans toucher au domaine ni à l'application. Chaque route a désormais un cœur
+  neutre (`*_n`) qui rend une `Reponse` (`src/http/reponse.rs`) ; la résolution de l'identité
+  (jeton porteur, session, double soumission) est commune (`auth::resoudre`) ; chaque adaptateur ne
+  fait que lire la requête et traduire la réponse (`src/http/axum.rs` pour Axum). Le journal de
+  démarrage nomme l'adaptateur (`http actix` ou `http axum`).
+  - **Mesuré** : `tests/contrat.rs` vérifie que chacun des deux sert exactement les routes du
+    contrat ; `e2e`, `conformite` et `fuzz` (deux persistances) verts sur Axum comme sur Actix ;
+    `architecture` sans nouvel écart, `sast` sans nouveau constat.
+    Témoin : les en-têtes de sécurité retirés de l'enveloppe Axum seule rougissent `e2e` sur Axum
+    (17 contrôles en échec, code 1).
+  - **Zone** : code du projet (`src/http/`, `src/main.rs`, `Cargo.toml` et son verrou : `axum`,
+    `tower-http` avec `fs`, `cookie`, `tokio` avec `net` ; `tests/contrat.rs` ; `TODO_HTTP` passé
+    par `e2e-smoke.sh`, `run-conformite.sh`, `cible-jetable.sh`, `serve.sh` ; trois lignes de
+    `ci.sh`). Les rapports sur Axum vont dans `harness/rapports/*-axum/`.
+  - **Conduite** : facultatif. Un projet qui a ajouté des routes les écrit en cœur neutre pour les
+    reprendre, puis ajoute la route Axum ; sans cela, `tests/contrat.rs` rougit
+    (`axum_sert_les_routes_du_contrat_et_elles_seules`). Un projet qui ne veut qu'Actix peut
+    retirer `src/http/axum.rs`, ce test et les trois lignes de `ci.sh`.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

@@ -1,5 +1,8 @@
-//! Adaptateur HTTP (actix-web) — seule couche qui traduit les erreurs du domaine en codes HTTP.
-//! Câble les routes REST du périmètre Todo vers les use-cases. actix ne fuit pas hors d'ici.
+//! Couche HTTP — deux adaptateurs interchangeables par `TODO_HTTP` : **actix-web** (défaut, ce
+//! module, `auth`, `mesure` ; source des annotations du contrat) et **Axum** (`axum`). Chaque route
+//! a un cœur NEUTRE (suffixe `_n`, rend une [`reponse::Reponse`]) qui appelle les cas d'usage ;
+//! chaque adaptateur ne fait que lire la requête et traduire la réponse. Ainsi les deux servent les
+//! mêmes codes, corps, cookies et en-têtes. actix et Axum ne fuient pas hors d'ici.
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use serde::{Deserialize, Serialize};
@@ -12,6 +15,10 @@ pub mod mesure;
 pub mod auth;
 /// Spec généré depuis les annotations, comparé au contrat écrit en conception (foyer#90).
 pub mod contrat;
+/// Réponse neutre, partagée par les deux adaptateurs.
+pub mod reponse;
+/// Second adaptateur HTTP : Axum (`TODO_HTTP=axum`).
+pub mod axum;
 
 use crate::adapter::identity::Argon2Hasher;
 use crate::adapter::oidc::OidcClient;
@@ -22,9 +29,10 @@ use crate::domain::comptes::AccountProtege;
 use crate::adapter::{Persistance, RealClock, RepoChoisi, UuidGenerator};
 use crate::domain::protection::Protecteur;
 use crate::domain::TodoProtege;
-use crate::application::{CreateTodo, DeleteTodo, Error, GetTodo, ListTodos, ToggleTodo};
+use crate::application::{CreateTodo, DeleteTodo, GetTodo, ListTodos, ToggleTodo};
 use crate::domain::Todo;
-use auth::{corps, Identity, IdentityConfig};
+use auth::{type_contenu, Identity, IdentityConfig};
+use reponse::{corps_json, depuis_erreur, Reponse, EN_TETES_SECURITE};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -75,7 +83,7 @@ pub(crate) struct Health {
     protection: &'static str,
 }
 
-/// Corps d'erreur ; décrit pour le contrat (les erreurs sont écrites par `err_response`).
+/// Corps d'erreur ; décrit pour le contrat (les erreurs sont écrites par `reponse::depuis_erreur`).
 #[derive(Serialize, ToSchema)]
 #[schema(as = Error)]
 pub(crate) struct ErrorBody {
@@ -108,27 +116,19 @@ pub(crate) struct CreateInput {
     title: String,
 }
 
-pub(crate) fn err_response(e: Error) -> HttpResponse {
-    match e {
-        Error::Validation(errors) => HttpResponse::BadRequest().json(serde_json::json!({ "errors": errors })),
-        // « Compte inconnu » et « mauvais mot de passe » : même code, même corps.
-        Error::Unauthenticated => {
-            HttpResponse::Unauthorized().json(serde_json::json!({ "error": "Authentification requise ou identifiants incorrects." }))
-        }
-        // Un todo d'autrui et un identifiant inexistant : même 404, même corps.
-        Error::NotFound(_) => HttpResponse::NotFound().json(serde_json::json!({ "error": "Tâche introuvable." })),
-        Error::Conflict(m) => HttpResponse::Conflict().json(serde_json::json!({ "error": m })),
-        Error::Locked(attente) => HttpResponse::TooManyRequests()
-            .insert_header(("Retry-After", attente.to_string()))
-            .json(serde_json::json!({ "error": "Trop d'essais : compte verrouillé pour un temps." })),
-        // Le service de clés ne répond pas : on refuse, sans aucun champ (foyer#28, @negative).
-        Error::Indisponible(_) => HttpResponse::ServiceUnavailable()
-            .json(serde_json::json!({ "error": "Service de clés indisponible." })),
-        // Erreur interne générique : ni message du pilote, ni trace (le détail va au journal).
-        Error::Repo(m) => {
-            eprintln!("erreur interne : {m}");
-            HttpResponse::InternalServerError().json(serde_json::json!({ "error": "Erreur interne." }))
-        }
+/// Traduction d'une réponse neutre en réponse actix.
+pub(crate) fn vers_actix(r: Reponse) -> HttpResponse {
+    let statut = actix_web::http::StatusCode::from_u16(r.statut).unwrap_or(actix_web::http::StatusCode::INTERNAL_SERVER_ERROR);
+    let mut rep = HttpResponse::build(statut);
+    for c in r.cookies {
+        rep.cookie(c);
+    }
+    for (nom, valeur) in r.entetes {
+        rep.insert_header((nom, valeur));
+    }
+    match r.corps {
+        Some(corps) => rep.content_type("application/json").body(corps),
+        None => rep.finish(),
     }
 }
 
@@ -152,9 +152,6 @@ fn repo<'a>(state: &'a AppState, s: &'a RepoChoisi) -> TodoProtege<'a, RepoChois
     TodoProtege { store: s, protecteur: protecteur(state) }
 }
 
-/// En-têtes de sécurité posés sur **toutes** les réponses (pages, fichiers, API, erreurs). Ils
-/// sont émis par l'application : sur un hébergement infogéré, rien ne garantit qu'un frontal les
-/// ajoute.
 /// Journal des réponses 5xx : une ligne `réponse 5xx <code> <méthode> <motif de route>` sur la
 /// sortie d'erreur, jamais le chemin réel ni la requête (identifiants, paramètres : CWE-532). Les
 /// contrôles dynamiques (`fuzz`, `dast`) comptent ces lignes : sans elles, une erreur du serveur
@@ -171,22 +168,15 @@ pub async fn journal_5xx(
     Ok(res)
 }
 
+/// En-têtes de sécurité ([`EN_TETES_SECURITE`]) posés sur **toutes** les réponses actix.
 pub fn en_tetes_securite() -> actix_web::middleware::DefaultHeaders {
-    actix_web::middleware::DefaultHeaders::new()
-        .add(("Strict-Transport-Security", "max-age=31536000"))
-        .add(("X-Content-Type-Options", "nosniff"))
-        .add(("X-Frame-Options", "DENY"))
-        // Ni inclusion en cadre, ni base détournée, ni envoi de formulaire ailleurs. Rien de plus
-        // strict ici : la page de démonstration charge son îlot depuis la même origine.
-        .add(("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"))
-        .add(("Referrer-Policy", "no-referrer"))
+    EN_TETES_SECURITE.iter().fold(actix_web::middleware::DefaultHeaders::new(), |d, (n, v)| d.add((*n, *v)))
 }
 
-/// Sonde de santé : 200 si la base répond, 503 sinon. Publique, sans détail.
-#[utoipa::path(get, path = "/api/health", operation_id = "health",
-    responses((status = 200, body = Health), (status = 503, body = Health)))]
+// --- Cœur neutre des routes santé et Todo, partagé par les deux adaptateurs ---
+
 /// Le coffre de clés compte : sans lui, les données protégées sont indisponibles.
-async fn health(state: web::Data<AppState>) -> HttpResponse {
+pub async fn sante_n(state: &AppState) -> Reponse {
     let base = sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&state.pool).await.is_ok();
     let coffre = match state.protection.pool() {
         Some(p) => sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(p).await.is_ok(),
@@ -197,21 +187,73 @@ async fn health(state: web::Data<AppState>) -> HttpResponse {
         identite: state.identity.mode.as_str(),
         protection: state.protection.niveau.as_str(),
     };
-    if base && coffre { HttpResponse::Ok().json(corps) } else { HttpResponse::ServiceUnavailable().json(corps) }
+    Reponse::json(if base && coffre { 200 } else { 503 }, &corps)
+}
+
+pub async fn lister_n(state: &AppState, id: &Identity) -> Reponse {
+    let s = store(state);
+    let r = repo(state, &s);
+    match (ListTodos { repo: &r }).execute(&id.user).await {
+        Ok(todos) => Reponse::json(200, &TodoList { items: todos.iter().map(TodoView::from).collect() }),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn creer_n(state: &AppState, id: &Identity, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    let input: CreateInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let s = store(state);
+    let r = repo(state, &s);
+    let uc = CreateTodo { repo: &r, clock: &RealClock, ids: &UuidGenerator };
+    match uc.execute(&id.user, &input.title).await {
+        Ok(todo) => Reponse::json(201, &TodoView::from(&todo)),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn lire_n(state: &AppState, id: &Identity, todo: &str) -> Reponse {
+    let s = store(state);
+    let r = repo(state, &s);
+    match (GetTodo { repo: &r }).execute(&id.user, todo).await {
+        Ok(todo) => Reponse::json(200, &TodoView::from(&todo)),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn basculer_n(state: &AppState, id: &Identity, todo: &str) -> Reponse {
+    let s = store(state);
+    let r = repo(state, &s);
+    let uc = ToggleTodo { repo: &r, clock: &RealClock };
+    match uc.execute(&id.user, todo).await {
+        Ok(todo) => Reponse::json(200, &TodoView::from(&todo)),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn supprimer_n(state: &AppState, id: &Identity, todo: &str) -> Reponse {
+    let s = store(state);
+    let r = repo(state, &s);
+    match (DeleteTodo { repo: &r }).execute(&id.user, todo).await {
+        Ok(()) => Reponse::json(200, &Deleted { deleted: true }),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+// --- Adaptateur actix : annotations du contrat et traduction ---
+
+/// Sonde de santé : 200 si la base répond, 503 sinon. Publique, sans détail.
+#[utoipa::path(get, path = "/api/health", operation_id = "health",
+    responses((status = 200, body = Health), (status = 503, body = Health)))]
+async fn health(state: web::Data<AppState>) -> HttpResponse {
+    vers_actix(sante_n(&state).await)
 }
 
 #[utoipa::path(get, path = "/api/todos", operation_id = "listTodos", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
     responses((status = 200, body = TodoList), (status = 401, body = ErrorBody)))]
 async fn list(state: web::Data<AppState>, id: Identity) -> HttpResponse {
-    let s = store(&state);
-    let r = repo(&state, &s);
-    match (ListTodos { repo: &r }).execute(&id.user).await {
-        Ok(todos) => {
-            let items: Vec<TodoView> = todos.iter().map(TodoView::from).collect();
-            HttpResponse::Ok().json(TodoList { items })
-        }
-        Err(e) => err_response(e),
-    }
+    vers_actix(lister_n(&state, &id).await)
 }
 
 #[utoipa::path(post, path = "/api/todos", operation_id = "createTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
@@ -219,53 +261,27 @@ async fn list(state: web::Data<AppState>, id: Identity) -> HttpResponse {
     responses((status = 201, body = TodoView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
         (status = 403, body = ErrorBody), (status = 413)))]
 async fn create(state: web::Data<AppState>, id: Identity, req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let input: CreateInput = match corps(&req, &body) {
-        Ok(i) => i,
-        Err(r) => return r,
-    };
-    let s = store(&state);
-    let r = repo(&state, &s);
-    let uc = CreateTodo { repo: &r, clock: &RealClock, ids: &UuidGenerator };
-    match uc.execute(&id.user, &input.title).await {
-        Ok(todo) => HttpResponse::Created().json(TodoView::from(&todo)),
-        Err(e) => err_response(e),
-    }
+    vers_actix(creer_n(&state, &id, type_contenu(&req), &body).await)
 }
 
 #[utoipa::path(get, path = "/api/todos/{id}", operation_id = "getTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
     responses((status = 200, body = TodoView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 async fn get(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
-    let s = store(&state);
-    let r = repo(&state, &s);
-    match (GetTodo { repo: &r }).execute(&id.user, &todo).await {
-        Ok(todo) => HttpResponse::Ok().json(TodoView::from(&todo)),
-        Err(e) => err_response(e),
-    }
+    vers_actix(lire_n(&state, &id, &todo).await)
 }
 
 #[utoipa::path(patch, path = "/api/todos/{id}", operation_id = "toggleTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
     responses((status = 200, body = TodoView), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 async fn toggle(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
-    let s = store(&state);
-    let r = repo(&state, &s);
-    let uc = ToggleTodo { repo: &r, clock: &RealClock };
-    match uc.execute(&id.user, &todo).await {
-        Ok(todo) => HttpResponse::Ok().json(TodoView::from(&todo)),
-        Err(e) => err_response(e),
-    }
+    vers_actix(basculer_n(&state, &id, &todo).await)
 }
 
 #[utoipa::path(delete, path = "/api/todos/{id}", operation_id = "deleteTodo", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])), params(("id" = String, Path)),
     responses((status = 200, body = Deleted), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 async fn delete(state: web::Data<AppState>, id: Identity, todo: web::Path<String>) -> HttpResponse {
-    let s = store(&state);
-    let r = repo(&state, &s);
-    match (DeleteTodo { repo: &r }).execute(&id.user, &todo).await {
-        Ok(()) => HttpResponse::Ok().json(Deleted { deleted: true }),
-        Err(e) => err_response(e),
-    }
+    vers_actix(supprimer_n(&state, &id, &todo).await)
 }
 
 /// Enregistre les routes REST : santé, identité, périmètre Todo. Corps limités à 16 Kio (413).

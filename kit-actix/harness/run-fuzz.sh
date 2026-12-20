@@ -9,10 +9,11 @@
 # Verdict : harness/fuzz/verdict.py (échoue fermé : opération en échec, persistance sans passage,
 # réponse 5xx ou panique au journal du serveur, rapport absent).
 # Rapport : harness/rapports/fuzz/<persistance>/ (JUnit, sortie.txt, cible.txt).
-# FUZZ_EXEMPLES (60), FUZZ_PERSISTANCES ("cqrs orm").
+# FUZZ_EXEMPLES (60), FUZZ_PERSISTANCES ("cqrs orm") ; TODO_HTTP=axum : contre le second adaptateur
+# HTTP (rapport fuzz-axum/).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SORTIE="$ROOT/harness/rapports/fuzz"
+SORTIE="$ROOT/harness/rapports/fuzz$([ "${TODO_HTTP:-actix}" = actix ] || echo "-$TODO_HTTP")"
 ST="schemathesis/schemathesis:v4.34.4@sha256:1d25affc81d9ba08d6a6720ec645d6b95722b510d6ca69ff4395ef146d3270fe"
 PERSISTANCES="${FUZZ_PERSISTANCES:-cqrs orm}"
 source "$ROOT/harness/ensure-images.sh"; source "$ROOT/harness/cible-jetable.sh"

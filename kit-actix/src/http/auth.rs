@@ -17,13 +17,14 @@ use std::pin::Pin;
 use actix_web::cookie::{time::Duration as CookieDuration, Cookie, SameSite};
 use actix_web::dev::Payload;
 use actix_web::http::header::{self, AUTHORIZATION};
-use actix_web::{web, FromRequest, HttpRequest, HttpResponse, HttpResponseBuilder};
+use actix_web::{web, FromRequest, HttpRequest, HttpResponse};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{ErrorBody, ErrorList};
 
-use super::{err_response, AppState};
+use super::reponse::{ascii_visible, corps_json, depuis_erreur, egaux_temps_constant, Reponse};
+use super::{vers_actix, AppState};
 use crate::adapter::identity::{iso_de_unix, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
 use crate::adapter::oidc::OidcError;
 use crate::adapter::{RealClock, UuidGenerator};
@@ -90,32 +91,69 @@ pub struct Identity {
     pub via: Via,
 }
 
-fn erreur(statut: actix_web::http::StatusCode, message: &str) -> actix_web::Error {
-    actix_web::error::InternalError::from_response("", HttpResponse::build(statut).json(serde_json::json!({ "error": message })))
-        .into()
+/// Ce qu'un adaptateur HTTP lit de la requête pour établir l'identité ; rien d'autre.
+pub struct EntreesIdentite<'a> {
+    pub methode: &'a str,
+    /// En-tête `Authorization`, brut ; présent mais illisible : refus, jamais repli sur le cookie.
+    pub authorization: Option<&'a [u8]>,
+    pub cookie_session: Option<String>,
+    pub cookie_csrf: Option<String>,
+    pub entete_csrf: Option<&'a [u8]>,
 }
 
-fn non_authentifie() -> actix_web::Error {
-    erreur(actix_web::http::StatusCode::UNAUTHORIZED, "Authentification requise.")
+/// Pourquoi l'identité n'est pas établie.
+pub enum Refus {
+    NonAuthentifie,
+    Csrf,
+    Erreur(Error),
 }
 
-fn methode_sure(req: &HttpRequest) -> bool {
-    matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
+impl From<Refus> for Reponse {
+    fn from(r: Refus) -> Self {
+        match r {
+            Refus::NonAuthentifie => Reponse::erreur(401, "Authentification requise."),
+            Refus::Csrf => Reponse::erreur(403, "Jeton anti-falsification absent ou invalide."),
+            Refus::Erreur(e) => depuis_erreur(e),
+        }
+    }
+}
+
+fn methode_sure(methode: &str) -> bool {
+    matches!(methode, "GET" | "HEAD" | "OPTIONS")
 }
 
 /// Double soumission : en-tête égal au cookie, comparé en temps constant.
-fn csrf_valide(req: &HttpRequest, cfg: &IdentityConfig) -> bool {
-    if methode_sure(req) {
+fn csrf_valide(e: &EntreesIdentite) -> bool {
+    if methode_sure(e.methode) {
         return true;
     }
-    let cookie = req.cookie(cfg.cookie_csrf()).map(|c| c.value().to_string());
-    let entete = req.headers().get(ENTETE_CSRF).and_then(|v| v.to_str().ok()).map(str::to_string);
-    match (cookie, entete) {
-        (Some(c), Some(e)) if !c.is_empty() && c.len() == e.len() => {
-            c.bytes().zip(e.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
-        }
+    match (&e.cookie_csrf, e.entete_csrf.and_then(ascii_visible)) {
+        (Some(c), Some(h)) => egaux_temps_constant(c, h),
         _ => false,
     }
+}
+
+/// Établit l'identité, pour les deux adaptateurs HTTP : jeton porteur, sinon cookie de session
+/// (et alors double soumission sur une méthode non sûre).
+pub async fn resoudre(state: &AppState, e: EntreesIdentite<'_>) -> Result<Identity, Refus> {
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let resolve = ResolveIdentity { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    if let Some(valeur) = e.authorization {
+        let secret = ascii_visible(valeur)
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(|s| s.trim().to_string())
+            .ok_or(Refus::NonAuthentifie)?;
+        return match resolve.execute(&secret, TokenKind::Bearer).await.map_err(Refus::Erreur)? {
+            Some(user) => Ok(Identity { user, via: Via::Bearer(secret) }),
+            None => Err(Refus::NonAuthentifie),
+        };
+    }
+    let secret = e.cookie_session.clone().ok_or(Refus::NonAuthentifie)?;
+    let user = resolve.execute(&secret, TokenKind::Session).await.map_err(Refus::Erreur)?.ok_or(Refus::NonAuthentifie)?;
+    if !csrf_valide(&e) {
+        return Err(Refus::Csrf);
+    }
+    Ok(Identity { user, via: Via::Session(secret) })
 }
 
 impl FromRequest for Identity {
@@ -125,46 +163,30 @@ impl FromRequest for Identity {
     fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
         let req = req.clone();
         Box::pin(async move {
-            let state = req.app_data::<web::Data<AppState>>().cloned().ok_or_else(non_authentifie)?;
-            let tokens = SqlxTokenRepository::new(state.pool.clone());
-            let resolve = ResolveIdentity { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
-            let ko = |e: Error| -> actix_web::Error { actix_web::error::InternalError::from_response("", err_response(e)).into() };
-
-            if let Some(valeur) = req.headers().get(AUTHORIZATION) {
-                let secret = valeur
-                    .to_str()
-                    .ok()
-                    .and_then(|v| v.strip_prefix("Bearer "))
-                    .map(|s| s.trim().to_string())
-                    .ok_or_else(non_authentifie)?;
-                return match resolve.execute(&secret, TokenKind::Bearer).await.map_err(ko)? {
-                    Some(user) => Ok(Identity { user, via: Via::Bearer(secret) }),
-                    None => Err(non_authentifie()),
-                };
-            }
-            let secret = req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()).ok_or_else(non_authentifie)?;
-            let user = resolve.execute(&secret, TokenKind::Session).await.map_err(ko)?.ok_or_else(non_authentifie)?;
-            if !csrf_valide(&req, &state.identity) {
-                return Err(erreur(actix_web::http::StatusCode::FORBIDDEN, "Jeton anti-falsification absent ou invalide."));
-            }
-            Ok(Identity { user, via: Via::Session(secret) })
+            let refus = |r: Refus| -> actix_web::Error {
+                actix_web::error::InternalError::from_response("", vers_actix(r.into())).into()
+            };
+            let state = req.app_data::<web::Data<AppState>>().cloned().ok_or_else(|| refus(Refus::NonAuthentifie))?;
+            let entrees = EntreesIdentite {
+                methode: req.method().as_str(),
+                authorization: req.headers().get(AUTHORIZATION).map(|v| v.as_bytes()),
+                cookie_session: req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()),
+                cookie_csrf: req.cookie(state.identity.cookie_csrf()).map(|c| c.value().to_string()),
+                entete_csrf: req.headers().get(ENTETE_CSRF).map(|v| v.as_bytes()),
+            };
+            resoudre(&state, entrees).await.map_err(refus)
         })
     }
 }
 
-/// Corps JSON strict : annoncé en `application/json`, champs inconnus refusés. Le message ne
-/// recopie jamais le corps reçu (un mot de passe ne doit pas revenir dans une erreur).
+/// Type de contenu annoncé par une requête actix.
+pub(crate) fn type_contenu(req: &HttpRequest) -> Option<&str> {
+    req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok())
+}
+
+/// Corps JSON strict (voir [`corps_json`]), pour une requête actix.
 pub fn corps<T: DeserializeOwned>(req: &HttpRequest, body: &[u8]) -> Result<T, HttpResponse> {
-    let json = req
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
-    let invalide = || HttpResponse::BadRequest().json(serde_json::json!({ "errors": ["Corps JSON invalide ou champ inconnu."] }));
-    if !json {
-        return Err(invalide());
-    }
-    serde_json::from_slice(body).map_err(|_| invalide())
+    corps_json(type_contenu(req), body).map_err(vers_actix)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -189,7 +211,7 @@ impl<'a> From<&'a Account> for AccountView<'a> {
 }
 
 /// Pose les cookies d'une nouvelle session ; le jeton anti-falsification est tiré pour l'occasion.
-fn poser_session(rep: &mut HttpResponseBuilder, cfg: &IdentityConfig, session: &IssuedToken) {
+fn poser_session(rep: Reponse, cfg: &IdentityConfig, session: &IssuedToken) -> Reponse {
     use crate::domain::identity::TokenGenerator as _;
     let duree = CookieDuration::seconds(SESSION_TTL_S);
     rep.cookie(
@@ -200,8 +222,8 @@ fn poser_session(rep: &mut HttpResponseBuilder, cfg: &IdentityConfig, session: &
             .same_site(SameSite::Strict)
             .max_age(duree)
             .finish(),
-    );
-    rep.cookie(
+    )
+    .cookie(
         Cookie::build(cfg.cookie_csrf(), RandomTokenGenerator.new_secret())
             .path("/")
             .http_only(false)
@@ -209,21 +231,20 @@ fn poser_session(rep: &mut HttpResponseBuilder, cfg: &IdentityConfig, session: &
             .same_site(SameSite::Strict)
             .max_age(duree)
             .finish(),
-    );
+    )
 }
 
-fn effacer_session(rep: &mut HttpResponseBuilder, cfg: &IdentityConfig) {
+fn effacer_session(mut rep: Reponse, cfg: &IdentityConfig) -> Reponse {
     for nom in [cfg.cookie_session(), cfg.cookie_csrf()] {
         let mut c = Cookie::build(nom, "").path("/").secure(cfg.cookie_secure).same_site(SameSite::Strict).finish();
         c.make_removal();
-        rep.cookie(c);
+        rep = rep.cookie(c);
     }
+    rep
 }
 
-fn par_mot_de_passe_refuse() -> HttpResponse {
-    HttpResponse::Forbidden().json(serde_json::json!({
-        "error": "Connexion par mot de passe désactivée : l'authentification est déléguée au fournisseur d'identité."
-    }))
+fn par_mot_de_passe_refuse() -> Reponse {
+    Reponse::erreur(403, "Connexion par mot de passe désactivée : l'authentification est déléguée au fournisseur d'identité.")
 }
 
 /// Chaîne à valeurs fermées, décrite en ligne dans le contrat.
@@ -268,35 +289,171 @@ pub(crate) struct Erased {
     erased: bool,
 }
 
-#[utoipa::path(get, path = "/api/auth/config", operation_id = "authConfig", responses((status = 200, body = AuthConfig)))]
-async fn config(state: web::Data<AppState>) -> HttpResponse {
-    HttpResponse::Ok().json(AuthConfig {
+// --- Cœur neutre des routes `/api/auth/*`, partagé par les deux adaptateurs HTTP ---
+
+pub async fn config_n(state: &AppState) -> Reponse {
+    Reponse::json(200, &AuthConfig {
         mode: state.identity.mode.as_str(),
         registration: state.identity.mode == IdentityMode::Internal && state.identity.registration_open,
     })
+}
+
+pub async fn register_n(state: &AppState, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    if state.identity.mode != IdentityMode::Internal {
+        return par_mot_de_passe_refuse();
+    }
+    if !state.identity.registration_open {
+        return Reponse::erreur(403, "L'inscription est fermée sur ce déploiement.");
+    }
+    let input: CredentialsInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let uc = RegisterAccount { accounts: &accounts, hasher: &state.hasher, ids: &UuidGenerator, clock: &RealClock };
+    match uc.execute(&input.email, &input.password).await {
+        Ok(a) => Reponse::json(201, &AccountView::from(&a)),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn login_n(state: &AppState, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    if state.identity.mode != IdentityMode::Internal {
+        return par_mot_de_passe_refuse();
+    }
+    let input: CredentialsInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let uc = LogIn { accounts: &accounts, hasher: &state.hasher, tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    match uc.execute(&input.email, &input.password).await {
+        Ok((account, session)) => poser_session(Reponse::json(200, &AccountView::from(&account)), &state.identity, &session),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn token_n(state: &AppState, id: &Identity) -> Reponse {
+    if !matches!(id.via, Via::Session(_)) {
+        return Reponse::erreur(403, "Un jeton porteur s'obtient depuis une session.");
+    }
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let uc = IssueBearerToken { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    match uc.execute(&id.user).await {
+        Ok(t) => Reponse::json(200, &TokenView { token: t.secret, token_type: "Bearer", expires_at: iso_de_unix(t.expires_at) }),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn logout_n(state: &AppState, id: &Identity) -> Reponse {
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let secret = match &id.via {
+        Via::Session(s) | Via::Bearer(s) => s.clone(),
+    };
+    if let Err(e) = (LogOut { tokens: &tokens, generator: &RandomTokenGenerator }).execute(&secret).await {
+        return depuis_erreur(e);
+    }
+    let fin_chez_le_fournisseur = match (&state.oidc, &id.via) {
+        (Some(oidc), Via::Session(_)) => oidc.end_session_url().await,
+        _ => None,
+    };
+    let rep = Reponse::json(200, &LogoutResult { logged_out: true, end_session_url: fin_chez_le_fournisseur });
+    if matches!(id.via, Via::Session(_)) { effacer_session(rep, &state.identity) } else { rep }
+}
+
+pub async fn effacer_n(state: &AppState, id: &Identity, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    if !matches!(id.via, Via::Session(_)) {
+        return Reponse::erreur(403, "L'effacement se demande depuis une session.");
+    }
+    let input: EffacementInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    if input.confirmation.trim() != PHRASE_EFFACEMENT {
+        return depuis_erreur(Error::Validation(vec![format!("Recopiez « {PHRASE_EFFACEMENT} » pour confirmer.")]));
+    }
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let uc = crate::application::protection::EffacerPersonne {
+        accounts: &accounts,
+        protecteur: super::protecteur(state),
+        retention_s: crate::application::protection::RETENTION_JOURNAL_S,
+    };
+    match uc.execute(id.user.id()).await {
+        Ok(_) => effacer_session(Reponse::json(200, &Erased { erased: true }), &state.identity),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn me_n(state: &AppState, id: &Identity) -> Reponse {
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    match (GetAccount { accounts: &accounts }).execute(&id.user).await {
+        Ok(a) => Reponse::json(200, &AccountView::from(&a)),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn oidc_start_n(state: &AppState) -> Reponse {
+    let Some(oidc) = &state.oidc else {
+        return Reponse::erreur(404, "Authentification déléguée non configurée.");
+    };
+    use crate::domain::Clock as _;
+    match oidc.start(&state.pool, RealClock.unix()).await {
+        Ok(url) => Reponse::redirection(&url),
+        Err(e) => {
+            eprintln!("oidc : démarrage impossible : {e:?}");
+            Reponse::erreur(503, "Fournisseur d'identité injoignable.")
+        }
+    }
+}
+
+/// Retour du fournisseur. Succès : session posée, retour à l'accueil. Échec : retour à l'accueil
+/// avec un marqueur dans le fragment (jamais dans le journal d'accès), sans détail.
+pub async fn oidc_callback_n(state: &AppState, code: &str, etat: &str) -> Reponse {
+    let Some(oidc) = &state.oidc else {
+        return Reponse::erreur(404, "Authentification déléguée non configurée.");
+    };
+    use crate::domain::Clock as _;
+    let identite = match oidc.finish(&state.pool, code, etat, RealClock.unix()).await {
+        Ok(i) => i,
+        Err(OidcError::Unavailable(m)) => {
+            eprintln!("oidc : fournisseur ou base indisponible : {m}");
+            return Reponse::redirection("/#connexion-indisponible");
+        }
+        Err(e) => {
+            eprintln!("oidc : retour refusé : {e:?}");
+            return Reponse::redirection("/#connexion-refusee");
+        }
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let uc = LogInExternal { accounts: &accounts, tokens: &tokens, generator: &RandomTokenGenerator, ids: &UuidGenerator, clock: &RealClock };
+    match uc.execute(&identite).await {
+        Ok((_, session)) => poser_session(Reponse::redirection("/"), &state.identity, &session),
+        Err(e) => {
+            eprintln!("oidc : ouverture de session impossible : {e:?}");
+            Reponse::redirection("/#connexion-indisponible")
+        }
+    }
+}
+
+// --- Adaptateur actix : annotations du contrat et traduction ---
+
+#[utoipa::path(get, path = "/api/auth/config", operation_id = "authConfig", responses((status = 200, body = AuthConfig)))]
+async fn config(state: web::Data<AppState>) -> HttpResponse {
+    vers_actix(config_n(&state).await)
 }
 
 #[utoipa::path(post, path = "/api/auth/register", operation_id = "register", request_body = CredentialsInput,
     responses((status = 201, body = AccountView), (status = 400, body = ErrorList), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody), (status = 413)))]
 async fn register(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if state.identity.mode != IdentityMode::Internal {
-        return par_mot_de_passe_refuse();
-    }
-    if !state.identity.registration_open {
-        return HttpResponse::Forbidden().json(serde_json::json!({ "error": "L'inscription est fermée sur ce déploiement." }));
-    }
-    let input: CredentialsInput = match corps(&req, &body) {
-        Ok(i) => i,
-        Err(r) => return r,
-    };
-    let store = SqlxAccountRepository::new(state.pool.clone());
-    let accounts = super::comptes(&state, &store);
-    let uc = RegisterAccount { accounts: &accounts, hasher: &state.hasher, ids: &UuidGenerator, clock: &RealClock };
-    match uc.execute(&input.email, &input.password).await {
-        Ok(a) => HttpResponse::Created().json(AccountView::from(&a)),
-        Err(e) => err_response(e),
-    }
+    vers_actix(register_n(&state, type_contenu(&req), &body).await)
 }
 
 #[utoipa::path(post, path = "/api/auth/login", operation_id = "login", request_body = CredentialsInput,
@@ -304,25 +461,7 @@ async fn register(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes
         (status = 403, body = ErrorBody),
         (status = 429, body = ErrorBody, headers(("Retry-After" = i64, description = "Secondes avant le prochain essai")))))]
 async fn login(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if state.identity.mode != IdentityMode::Internal {
-        return par_mot_de_passe_refuse();
-    }
-    let input: CredentialsInput = match corps(&req, &body) {
-        Ok(i) => i,
-        Err(r) => return r,
-    };
-    let store = SqlxAccountRepository::new(state.pool.clone());
-    let accounts = super::comptes(&state, &store);
-    let tokens = SqlxTokenRepository::new(state.pool.clone());
-    let uc = LogIn { accounts: &accounts, hasher: &state.hasher, tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
-    match uc.execute(&input.email, &input.password).await {
-        Ok((account, session)) => {
-            let mut rep = HttpResponse::Ok();
-            poser_session(&mut rep, &state.identity, &session);
-            rep.json(AccountView::from(&account))
-        }
-        Err(e) => err_response(e),
-    }
+    vers_actix(login_n(&state, type_contenu(&req), &body).await)
 }
 
 /// Jeton porteur pour un client d'API : **seulement depuis une session** (cookie et en-tête
@@ -331,38 +470,13 @@ async fn login(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -
     security(("sessionCookie" = [], "csrfHeader" = [])),
     responses((status = 200, body = TokenView), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 async fn token(state: web::Data<AppState>, id: Identity) -> HttpResponse {
-    if !matches!(id.via, Via::Session(_)) {
-        return HttpResponse::Forbidden().json(serde_json::json!({ "error": "Un jeton porteur s'obtient depuis une session." }));
-    }
-    let tokens = SqlxTokenRepository::new(state.pool.clone());
-    let uc = IssueBearerToken { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
-    match uc.execute(&id.user).await {
-        Ok(t) => HttpResponse::Ok().json(TokenView {
-            token: t.secret, token_type: "Bearer", expires_at: iso_de_unix(t.expires_at),
-        }),
-        Err(e) => err_response(e),
-    }
+    vers_actix(token_n(&state, &id).await)
 }
 
 #[utoipa::path(post, path = "/api/auth/logout", operation_id = "logout", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
     responses((status = 200, body = LogoutResult), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 async fn logout(state: web::Data<AppState>, id: Identity) -> HttpResponse {
-    let tokens = SqlxTokenRepository::new(state.pool.clone());
-    let secret = match &id.via {
-        Via::Session(s) | Via::Bearer(s) => s.clone(),
-    };
-    if let Err(e) = (LogOut { tokens: &tokens, generator: &RandomTokenGenerator }).execute(&secret).await {
-        return err_response(e);
-    }
-    let fin_chez_le_fournisseur = match (&state.oidc, &id.via) {
-        (Some(oidc), Via::Session(_)) => oidc.end_session_url().await,
-        _ => None,
-    };
-    let mut rep = HttpResponse::Ok();
-    if matches!(id.via, Via::Session(_)) {
-        effacer_session(&mut rep, &state.identity);
-    }
-    rep.json(LogoutResult { logged_out: true, end_session_url: fin_chez_le_fournisseur })
+    vers_actix(logout_n(&state, &id).await)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -382,109 +496,33 @@ pub const PHRASE_EFFACEMENT: &str = "effacer mon compte";
     responses((status = 200, body = Erased), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
         (status = 403, body = ErrorBody), (status = 413)))]
 async fn effacer(state: web::Data<AppState>, id: Identity, req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if !matches!(id.via, Via::Session(_)) {
-        return HttpResponse::Forbidden().json(serde_json::json!({ "error": "L'effacement se demande depuis une session." }));
-    }
-    let input: EffacementInput = match corps(&req, &body) {
-        Ok(i) => i,
-        Err(r) => return r,
-    };
-    if input.confirmation.trim() != PHRASE_EFFACEMENT {
-        return err_response(Error::Validation(vec![format!("Recopiez « {PHRASE_EFFACEMENT} » pour confirmer.")]));
-    }
-    let store = SqlxAccountRepository::new(state.pool.clone());
-    let accounts = super::comptes(&state, &store);
-    let uc = crate::application::protection::EffacerPersonne {
-        accounts: &accounts,
-        protecteur: super::protecteur(&state),
-        retention_s: crate::application::protection::RETENTION_JOURNAL_S,
-    };
-    match uc.execute(id.user.id()).await {
-        Ok(_) => {
-            let mut rep = HttpResponse::Ok();
-            effacer_session(&mut rep, &state.identity);
-            rep.json(Erased { erased: true })
-        }
-        Err(e) => err_response(e),
-    }
+    vers_actix(effacer_n(&state, &id, type_contenu(&req), &body).await)
 }
 
 #[utoipa::path(get, path = "/api/auth/me", operation_id = "me", security(("bearerAuth" = []), ("sessionCookie" = [], "csrfHeader" = [])),
     responses((status = 200, body = AccountView), (status = 401, body = ErrorBody)))]
 async fn me(state: web::Data<AppState>, id: Identity) -> HttpResponse {
-    let store = SqlxAccountRepository::new(state.pool.clone());
-    let accounts = super::comptes(&state, &store);
-    match (GetAccount { accounts: &accounts }).execute(&id.user).await {
-        Ok(a) => HttpResponse::Ok().json(AccountView::from(&a)),
-        Err(e) => err_response(e),
-    }
-}
-
-// --- Authentification déléguée (OpenID Connect) ---
-
-fn redirection(vers: &str) -> HttpResponse {
-    HttpResponse::SeeOther().insert_header((header::LOCATION, vers.to_string())).finish()
+    vers_actix(me_n(&state, &id).await)
 }
 
 #[utoipa::path(get, path = "/api/auth/oidc/start", operation_id = "oidcStart",
     responses((status = 303), (status = 404, body = ErrorBody), (status = 503, body = ErrorBody)))]
 async fn oidc_start(state: web::Data<AppState>) -> HttpResponse {
-    let Some(oidc) = &state.oidc else {
-        return HttpResponse::NotFound().json(serde_json::json!({ "error": "Authentification déléguée non configurée." }));
-    };
-    use crate::domain::Clock as _;
-    match oidc.start(&state.pool, RealClock.unix()).await {
-        Ok(url) => redirection(&url),
-        Err(e) => {
-            eprintln!("oidc : démarrage impossible : {e:?}");
-            HttpResponse::ServiceUnavailable().json(serde_json::json!({ "error": "Fournisseur d'identité injoignable." }))
-        }
-    }
+    vers_actix(oidc_start_n(&state).await)
 }
 
 #[derive(Deserialize)]
-struct Retour {
-    code: Option<String>,
-    state: Option<String>,
+pub struct Retour {
+    pub code: Option<String>,
+    pub state: Option<String>,
 }
 
-/// Retour du fournisseur. Succès : session posée, retour à l'accueil. Échec : retour à l'accueil
-/// avec un marqueur dans le fragment (jamais dans le journal d'accès), sans détail.
 #[utoipa::path(get, path = "/api/auth/oidc/callback", operation_id = "oidcCallback",
     params(("code" = Option<String>, Query), ("state" = Option<String>, Query)),
     responses((status = 303), (status = 404, body = ErrorBody)))]
 async fn oidc_callback(state: web::Data<AppState>, q: web::Query<Retour>) -> HttpResponse {
-    let Some(oidc) = &state.oidc else {
-        return HttpResponse::NotFound().json(serde_json::json!({ "error": "Authentification déléguée non configurée." }));
-    };
-    use crate::domain::Clock as _;
     let (code, etat) = (q.code.clone().unwrap_or_default(), q.state.clone().unwrap_or_default());
-    let identite = match oidc.finish(&state.pool, &code, &etat, RealClock.unix()).await {
-        Ok(i) => i,
-        Err(OidcError::Unavailable(m)) => {
-            eprintln!("oidc : fournisseur ou base indisponible : {m}");
-            return redirection("/#connexion-indisponible");
-        }
-        Err(e) => {
-            eprintln!("oidc : retour refusé : {e:?}");
-            return redirection("/#connexion-refusee");
-        }
-    };
-    let store = SqlxAccountRepository::new(state.pool.clone());
-    let accounts = super::comptes(&state, &store);
-    let tokens = SqlxTokenRepository::new(state.pool.clone());
-    let uc = LogInExternal { accounts: &accounts, tokens: &tokens, generator: &RandomTokenGenerator, ids: &UuidGenerator, clock: &RealClock };
-    match uc.execute(&identite).await {
-        Ok((_, session)) => {
-            let mut rep = HttpResponse::SeeOther();
-            poser_session(&mut rep, &state.identity, &session);
-            rep.insert_header((header::LOCATION, "/")).finish()
-        }
-        Err(e) => {
-            eprintln!("oidc : ouverture de session impossible : {e:?}");
-            redirection("/#connexion-indisponible")
-        }
-    }
+    vers_actix(oidc_callback_n(&state, &code, &etat).await)
 }
 
 /// Routes `/api/auth/*`.

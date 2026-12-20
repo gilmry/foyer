@@ -3,6 +3,7 @@
 #
 # Sans variable : serveur actix réel + PostgreSQL du harnais (base vide, migrations jouées par le
 #   serveur à son démarrage), login sans privilège, mode production (cookies Secure, `__Host-`).
+#   TODO_HTTP=actix|axum choisit l'adaptateur HTTP (défaut actix).
 #   TODO_PERSISTENCE=cqrs|orm choisit l'adaptateur. Les deux comptes sont créés par la route
 #   d'inscription (ouverte pour l'occasion), avec des mots de passe tirés à chaque exécution.
 # Avec E2E_BASE_URL=https://… : le même parcours contre une adresse déjà en service (un déploiement
@@ -40,12 +41,12 @@ else
   source "$ROOT/harness/ensure-images.sh"; ensure_rust_image; ensure_postgres
   BASE="http://127.0.0.1:8080"
   LOCAL=1
-  cible="local, persistance=$PERSISTENCE"
+  cible="local, persistance=$PERSISTENCE, http=${TODO_HTTP:-actix}"
   docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server
   reset_schema
   demarrer() {  # $1… : réglages supplémentaires du conteneur
     docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
-      -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="$PERSISTENCE" \
+      -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="$PERSISTENCE" -e TODO_HTTP="${TODO_HTTP:-actix}" \
       -e TODO_REGISTRATION=open "$@" \
       todo-kit-rust:local ./target/debug/server
   }
@@ -304,6 +305,7 @@ if [ "$LOCAL" = 1 ]; then
   } > "$T/secrets"
   verifier "ni mot de passe ni jeton en clair dans la base" "! grep -qFf '$T/secrets' '$T/base'"
   verifier "ni mot de passe ni jeton dans le journal du serveur" "[ -s '$T/journal' ] && ! grep -qFf '$T/secrets' '$T/journal'"
+  verifier "adaptateur HTTP servi : ${TODO_HTTP:-actix}" "grep -q 'écoute sur .*, http ${TODO_HTTP:-actix},' '$T/journal'"
   verifier "les essais de connexion ne gardent aucun courriel" "! kit_sql 'SELECT subject FROM login_attempts' | grep -q '@'"
 
   echo "— erreur de base de données : réponse générique (local)"

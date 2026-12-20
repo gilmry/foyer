@@ -39,7 +39,7 @@ SQL
   docker run -d --name "$CIBLE_ID-cible" --network "$CIBLE_ID" --network-alias cible \
     -v "$ROOT":/app:ro -v todo_actix_target:/app/target:ro -w /app "${db[@]}" \
     -e HTTP_HOST=0.0.0.0 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open \
-    -e TODO_PERSISTENCE="$persistance" todo-kit-rust:local ./target/debug/server >/dev/null || return 1
+    -e TODO_PERSISTENCE="$persistance" -e TODO_HTTP="${TODO_HTTP:-actix}" todo-kit-rust:local ./target/debug/server >/dev/null || return 1
   # Un compte, une session, puis un jeton porteur (délivré seulement depuis une session), par les
   # routes publiques, depuis un conteneur du même réseau interne.
   CIBLE_JETON="$(docker run --rm -i --network "$CIBLE_ID" -e MDP="$(cible_alea 16)" --entrypoint python "$CIBLE_OUTIL" - <<'PY'

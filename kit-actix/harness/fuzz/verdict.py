@@ -48,7 +48,7 @@ def main(sortie, duree, attendus):
     rouge = rouge or bool(manquants) or not lignes
     for p in manquants:
         print("  ✗ %s : aucun passage" % p)
-    print("fuzz : %s %s — harness/rapports/fuzz/, %s s" % ("🔴" if rouge else "🟢", " ; ".join(lignes) or "aucun passage", duree))
+    print("fuzz : %s %s — harness/rapports/%s/, %s s" % ("🔴" if rouge else "🟢", " ; ".join(lignes) or "aucun passage", os.path.basename(sortie.rstrip("/")), duree))
     return 1 if rouge else 0
 
 

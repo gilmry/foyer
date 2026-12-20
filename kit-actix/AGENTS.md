@@ -19,8 +19,9 @@ Domain (pur)  →  Application (use-cases + ports)  →  Adapter (HTTP Actix / p
 - `src/application/` — `CreateTodo`, `ListTodos`, `ToggleTodo`, `DeleteTodo`, génériques sur le port.
   Ne dépend **que** du domaine.
 - `src/adapter/` — `CqrsTodoRepository` (sqlx, lecture/écriture séparées), `RealClock`, `UuidGenerator`.
-- `src/http/` — **adaptateur HTTP Actix** : routes → use-cases, erreurs domaine → codes HTTP
-  (400/404), désérialisation stricte (`deny_unknown_fields`). Seule couche qui connaît Actix.
+- `src/http/` — **deux adaptateurs HTTP interchangeables** (`TODO_HTTP`, voir plus bas) : routes →
+  use-cases, erreurs domaine → codes HTTP (400/404), désérialisation stricte
+  (`deny_unknown_fields`). Seule couche qui connaît Actix et Axum.
 - `src/main.rs` (serveur) · `src/bin/migrate.rs` (outil de migration) · `src/bin/integration.rs` (gate integration).
 - `frontend-todos/` — îlot Svelte ; **n'écrit jamais d'URL en dur**, passe par le client **typé**
   `frontend-todos/src/generated/api.ts` (généré depuis `openapi/todos.openapi.json`).
@@ -41,7 +42,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `unit`+`bdd` (domaine+application, protection par personne ; **le code tient le contrat** : `tests/contrat.rs`) | `bash harness/run-tests.sh` | — |
 | `conformite` (Schemathesis joue le contrat contre le serveur réel : codes documentés, corps conformes, aucune 5xx ; `harness/rapports/conformite/`) | `bash harness/run-conformite.sh` | PostgreSQL (auto) |
 | `integration` (sqlx CQRS **et** sea-orm, **login sans privilège**) | `bash harness/run-integration.sh` | PostgreSQL (auto) |
-| `e2e` (serveur Actix réel) | `bash harness/e2e-smoke.sh` (`TODO_PERSISTENCE=orm` pour sea-orm ; `E2E_BASE_URL=https://…` pour viser une adresse en service, sans Docker ; contre un hébergeur réel, ajouter `E2E_PROFIL=public` et ne faire qu'un passage) | PostgreSQL (auto) |
+| `e2e` (serveur réel) | `bash harness/e2e-smoke.sh` (`TODO_HTTP=axum` pour le second adaptateur HTTP ; `TODO_PERSISTENCE=orm` pour sea-orm ; `E2E_BASE_URL=https://…` pour viser une adresse en service, sans Docker ; contre un hébergeur réel, ajouter `E2E_PROFIL=public` et ne faire qu'un passage) | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `doc-vivante` (preuve de valeur) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `chiffrement` (port `Chiffreur`, foyer#28) | `bash harness/e2e-chiffrement.sh` | PostgreSQL + OpenBao dev (auto) |
@@ -103,6 +104,34 @@ Deux adaptateurs du **même port** `TodoRepository`, prouvés interchangeables p
 > `dyn` dans le domaine). La permutabilité est prouvée par `integration`, par `e2e` rejoué sur les
 > deux, et par `deploiement`.
 
+## Adaptateur HTTP — choix enfichable : Actix ↔ Axum
+
+Deux adaptateurs HTTP des **mêmes cas d'usage**, choisis au démarrage par `TODO_HTTP` (`actix` par
+défaut, ou `axum`), comme FastAPI ↔ Starlette et API Platform ↔ vanilla dans les deux autres kits.
+Domaine et application n'en savent rien.
+
+- **Cœur neutre** : chaque route a une fonction `*_n` (`src/http/mod.rs`, `auth.rs`, `mesure.rs`)
+  qui lit des entrées déjà extraites, appelle les cas d'usage et rend une `Reponse`
+  (`src/http/reponse.rs` : statut, corps JSON, cookies, en-têtes ; correspondance des erreurs du
+  domaine ; liste des en-têtes de sécurité). L'identité (jeton porteur, cookie de session, double
+  soumission anti-falsification) est établie par le même `auth::resoudre`. Les deux adaptateurs
+  servent donc les mêmes codes, corps, cookies et en-têtes, protection par personne comprise.
+- **Actix** (`mod.rs`, `auth.rs`, `mesure.rs`) porte les annotations `#[utoipa::path]` : c'est de
+  lui que le spec généré sort.
+- **Axum** (`src/http/axum.rs`) : mêmes routes, corps limités à 16 Kio (413), en-têtes de sécurité
+  et journal `réponse 5xx` par une enveloppe, front statique par `tower-http`, fichiers cachés
+  jamais servis. Les cas d'usage d'identité prennent l'horloge par `&dyn Clock`, dont les futurs ne
+  sont pas `Send` : Axum exécute donc chaque cœur neutre sur le réservoir bloquant de tokio, sans
+  rien changer au domaine ni à l'application.
+- **Preuves** : `tests/contrat.rs` exige que **chacun** des deux serve exactement les routes du
+  contrat (C1) ; `ci.sh` rejoue `e2e`, `conformite` et `fuzz` sur Axum (rapports `*-axum/`), et
+  `e2e` vérifie au journal quel adaptateur a servi. Restent sur Actix seul dans `ci.sh` :
+  `integration` (sans HTTP), `dast`, `visuel`, `doc-vivante`, `chiffrement`, `oidc`, `effacement`,
+  `k8s`, `deploiement`. `dast`, `visuel` et `doc-vivante` se rejouent sur Axum en préfixant
+  `TODO_HTTP=axum` (par exemple `TODO_HTTP=axum bash harness/run-dast.sh`, rapport `dast-axum/`) ;
+  `chiffrement`, `oidc`, `effacement`, `k8s` et `deploiement` démarrent leur serveur eux-mêmes et
+  ne servent qu'Actix.
+
 ## Migrations — embarquées, tracées, jamais rejouées
 
 Les fichiers restent `database/migrations/pending/NNNN_nom.up.sql` et `.down.sql`. Ils sont
@@ -129,6 +158,7 @@ créer ce login (`harness/ensure-images.sh`).
 | `DATABASE_URL` (ou `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) | base PostgreSQL | **aucun** : sans elle, le serveur refuse de démarrer et nomme la variable |
 | `HTTP_HOST`, `HTTP_PORT` | adresse d'écoute, IPv4 ou IPv6 | `127.0.0.1`, `8080` |
 | `TODO_PERSISTENCE` | `cqrs` ou `orm` | `cqrs` |
+| `TODO_HTTP` | adaptateur HTTP : `actix` ou `axum` (autre valeur : refus de démarrer, code 78) | `actix` |
 | `PUBLIC_DIR` | dossier du front statique, le seul servi | `./public` |
 | `TODO_MIGRER` | `1` : appliquer les migrations manquantes avant d'écouter | absent |
 

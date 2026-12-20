@@ -15,7 +15,7 @@
 # DAST_PERSISTANCE=cqrs (défaut) | orm. Durée : environ 4 min en actif. Dans ci.sh.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SORTIE="$ROOT/harness/rapports/dast"
+SORTIE="$ROOT/harness/rapports/dast$([ "${TODO_HTTP:-actix}" = actix ] || echo "-$TODO_HTTP")"
 ZAP="ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
 MODE="${DAST_MODE:-actif}"
 PERSISTANCE="${DAST_PERSISTANCE:-cqrs}"
