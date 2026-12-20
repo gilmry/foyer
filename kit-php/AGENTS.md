@@ -59,7 +59,10 @@ JSON borné, `DELETE` → 204, erreurs au format problème, champ inconnu → 40
   Documentation OpenAPI : `GET /api/docs.jsonopenapi`. Gate : `bash harness/e2e-apiplatform.sh`.
 - `vanilla` : routeur maison (`src/Application.php`), sans Composer. **Jeton porteur seulement**,
   vérifié contre la même table ; ni session, ni connexion par mot de passe, ni inscription, ni
-  émission de jeton (ADR-001 dit pourquoi). Gate : `bash harness/e2e-smoke.sh`.
+  émission de jeton (ADR-001 dit pourquoi). Les opérations qu'il sert sont listées dans
+  `Application::OPERATIONS` (avec le schéma de sécurité de chacune) ; le routeur refuse toute autre
+  en 404, et le gate `verify` (C1) vérifie qu'elles sont au contrat sans y être plus ouvertes.
+  Gate : `bash harness/e2e-smoke.sh`.
 
 ### Persistance — choix enfichable (clé `persistence`, variable `TODO_PERSISTENCE`)
 
@@ -106,15 +109,15 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 
 | Gate | Commande | DB requise |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/D1/K1) | `bash harness/run-verify.sh` | non |
+| `verify` (G1/G2/H1/C1/D1/K1 ; C1 par opération servie : chaque opération de `Application::OPERATIONS` (vanilla) est au contrat sans y être plus ouverte, `harness/contrat_servi.py`, les opérations du contrat que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; apiplatform est jugé par la même règle au démarrage de chaque cible jetable, sur la documentation qu'il produit) | `bash harness/run-verify.sh` | non |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | non (Docker ; réseau pour la base de Trivy) |
 | `lint` (PHPStan niveau 5 (JSON), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `sast` (Opengrep sans réseau, règles locales `harness/sast/*.yml` (SARIF) sur `src/`, `bin/` et `frontend-todos/src` (`front.yml`, le même que kit-fastapi) ; **plancher, échec fermé** (`harness/sast_verdict.py`) : rouge sur tout constat absent de `harness/sast/acceptes.txt`, un tri périmé ou sans raison, une ligne au tri pour une règle `sans_exception`, une règle déclarée non chargée, une erreur ou une notification d'Opengrep (règle illisible), un fichier du produit non analysé, un `.semgrepignore`, ou sans rapport ; `nosemgrep` désactivé ; `harness/rapports/sast/` ; raisons : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` (le gate lui-même : `bash harness/sast-autotest.sh`, témoins `harness/sast/temoins/` ; tests du harnais : `python3 -I harness/tests_harnais.py`) | non |
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | non |
 | `unit` + `bdd` (domaine + application) | `bash harness/run-phpunit.sh` | non |
 | `contrat` (client `api.ts` = celui que le contrat génère, octet pour octet ; rouge aussi si le client n'est pas générable, s'il lui manque une opération du contrat ou un schéma de sécurité ; arbre monté en lecture seule) | `bash harness/run-contract.sh` (le gate lui-même : `bash harness/front-autotest.sh`) | non |
-| `dast` (OWASP ZAP depuis le contrat, même cible jetable que le fuzz ; **actif par défaut, contre la cible jetable seulement** (`DAST_MODE=passif` pour un diagnostic) ; `DAST_HTTP=apiplatform|vanilla` ; SARIF ; **plancher** : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx, ou sans rapport ; environ 5 min par adaptateur, les deux dans `ci.sh` ; triage : `harness/dast/TRIAGE.md`) | `bash harness/run-dast.sh` | Docker |
-| `fuzz` (Schemathesis depuis le contrat, apiplatform **et** vanilla, cible jetable (`harness/cible-jetable.sh` : réseau interne, MySQL en mémoire, login sans privilège, compte de sonde) ; méthodes inattendues sauf QUERY et TRACE, que le serveur intégré de PHP refuse lui-même en 501 (`harness/fuzz/schemathesis.toml`) ; **plancher** : rouge sur toute erreur 500, un adaptateur sans passage, ou sans rapport ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
+| `dast` (OWASP ZAP depuis le contrat, même cible jetable que le fuzz ; **actif par défaut, contre la cible jetable seulement** (`DAST_MODE=passif` pour un diagnostic) ; `DAST_HTTP=apiplatform|vanilla` ; SARIF ; contrat réduit aux opérations servies ; **plancher** : rouge sur une règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx, sur un journal de la cible où aucune réponse n'est lisible (échec fermé, `harness/dast_verdict.py`), ou sans rapport ; environ 5 min par adaptateur, les deux dans `ci.sh` ; triage : `harness/dast/TRIAGE.md`) | `bash harness/run-dast.sh` | Docker |
+| `fuzz` (Schemathesis depuis le contrat réduit aux opérations servies (`harness/contrat_servi.py`, écrit par la cible ; un écart C1 empêche la cible de démarrer), apiplatform **et** vanilla, cible jetable (`harness/cible-jetable.sh` : réseau interne, MySQL en mémoire, login sans privilège, compte de sonde) ; méthodes inattendues sauf QUERY et TRACE, que le serveur intégré de PHP refuse lui-même en 501 (`harness/fuzz/schemathesis.toml`) ; **plancher** : rouge sur toute erreur 500, un adaptateur sans passage, ou sans rapport ; `harness/rapports/fuzz/`) | `bash harness/run-fuzz.sh` | Docker |
 | `mutation` (Infection sur `src/Domain` et `src/Application`, PHPUnit du kit, PCOV (`harness/mutation/Dockerfile`), sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt` ou sans rapport ; environ une minute ; triage des survivants : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | non |
 | `integration` (login sans privilège, migrations, cloisonnement CQRS + Doctrine) | `bash harness/run-integration.sh` | **oui** |
 | `e2e` vanilla (jeton porteur) | `bash harness/e2e-smoke.sh` | **oui** |

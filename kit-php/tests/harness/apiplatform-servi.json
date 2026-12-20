@@ -1,0 +1,108 @@
+{
+ "paths": {
+  "/api/health": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/login": {
+   "post": {
+    "security": []
+   }
+  },
+  "/api/logout": {
+   "post": {
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/me": {
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  },
+  "/api/register": {
+   "post": {
+    "security": []
+   }
+  },
+  "/api/todos": {
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "post": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  },
+  "/api/todos/{id}": {
+   "delete": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "patch": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  },
+  "/api/tokens": {
+   "post": {
+    "security": []
+   }
+  },
+  "/api/tokens/current": {
+   "delete": {
+    "security": [
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  }
+ }
+}

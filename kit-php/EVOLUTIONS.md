@@ -13,6 +13,27 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **C1 par opération servie, contrat servi pour le fuzz et le DAST** (aligné sur kit-fastapi).
+  L'adaptateur vanilla déclare les opérations qu'il sert (`Application::OPERATIONS`, avec leur
+  schéma de sécurité) et son routeur refuse toute autre en 404 avant de chercher le code. Le gate
+  `verify` vérifie, par `harness/verify_c1_p1.py` et `harness/contrat_servi.py` (bibliothèque
+  standard, joués sur le poste), que chacune est au contrat sans y être plus ouverte, et écrit les
+  opérations que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; il vérifie aussi
+  que le contrat déclare les deux schémas de sécurité et que toute opération sur les todos exige une
+  identité et documente le 401. La cible jetable relève le spec servi (vanilla :
+  `Application::openapiServi()` ; apiplatform : `/api/docs.jsonopenapi`), y joue la même règle (un
+  écart empêche la cible de démarrer) et écrit `contrat-servi.json`, que le fuzz et le DAST
+  importent au lieu du contrat entier (fonction `reduire` identique à kit-fastapi). Mesuré :
+  apiplatform sert 12 opérations sur 12, vanilla 8 ; fuzz et DAST verts sur les deux.
+  - **Conduite** : un projet qui ajoute une route à vanilla l'ajoute aussi à `OPERATIONS`, sinon
+    elle répond 404 ; une route servie hors contrat, ou plus ouverte qu'au contrat, rougit `verify`.
+    `python3` est désormais requis sur le poste pour `verify`, `fuzz` et `dast`.
+- ⚠️ **DAST en échec fermé** : le verdict passe par `harness/dast_verdict.py` (identique à
+  kit-fastapi), qui rougit aussi quand aucune réponse n'est lisible dans le journal de la cible ;
+  `harness/cible-router.php` écrit désormais chaque réponse au format d'accès habituel
+  (`[cible] "GET /chemin HTTP/1.1" 200`). Témoin : le même journal à l'ancien format rend
+  « aucune réponse de la cible lue dans son journal ».
+  - **Conduite** : un projet qui a modifié `cible-router.php` reprend ce format de ligne.
 - ➕ **Gate `contrat` durci** (aligné sur kit-fastapi) : arbre monté en lecture seule, client
   régénéré hors de l'arbre et comparé octet pour octet, nombre d'opérations et schémas de sécurité
   du contrat vérifiés dans le client. `harness/front-autotest.sh` (identique à kit-fastapi) le

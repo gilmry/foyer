@@ -1,0 +1,72 @@
+"""Règles C1 (par opération servie) du gate `verify` de kit-php, jouées sur le poste par
+harness/run-verify.sh après harness/verify.php. Bibliothèque standard seule.
+
+- C1, contrat : il décrit les schémas de sécurité `sessionCookie` (cookie) et `bearerToken`
+  (porteur) ; toute opération sur les todos exige une identité et documente le refus 401.
+- C1, adaptateur vanilla : chaque opération de `TodoApp\\Application::OPERATIONS` (relevée par
+  run-verify.sh, `servi-vanilla.json`) est au contrat, sans y être plus ouverte
+  (harness/contrat_servi.py, `ecarts`). L'adaptateur apiplatform est jugé par la même fonction au
+  démarrage de chaque cible jetable, sur la documentation qu'il produit (fuzz, DAST). Les
+  opérations du contrat que vanilla ne sert pas sont écrites dans
+  `harness/rapports/contrat/a-servir.txt` (connexion, inscription, émission de jeton : par décision,
+  ADR-001 §6 ; il n'y a donc pas de `CONTRAT_COMPLET` ici, apiplatform sert tout le contrat).
+
+    python3 -I harness/verify_c1_p1.py <servi-vanilla.json>
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from harness.contrat_servi import VERBES, _securite, ecarts, reduire  # noqa: E402
+
+
+def regles_du_contrat(contrat: dict) -> list[str]:
+    sortie = []
+    schemes = contrat.get("components", {}).get("securitySchemes", {})
+    if schemes.get("bearerToken", {}).get("scheme") != "bearer" or schemes.get("sessionCookie", {}).get("in") != "cookie":
+        sortie.append("C1: schémas de sécurité bearerToken / sessionCookie absents du contrat")
+    for chemin, entree in sorted(contrat.get("paths", {}).items()):
+        if not chemin.startswith("/api/todos"):
+            continue
+        for verbe in [v for v in entree if v in VERBES]:
+            if not _securite(contrat, entree[verbe]):
+                sortie.append(f"C1: {verbe.upper()} {chemin} n'exige pas d'identité dans le contrat")
+            if "401" not in entree[verbe].get("responses", {}):
+                sortie.append(f"C1: {verbe.upper()} {chemin} ne documente pas le refus 401")
+    return sortie
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1:
+        sys.exit(__doc__.rsplit("\n", 2)[-2])
+    contrat = json.loads((ROOT / "openapi" / "todos.openapi.json").read_text(encoding="utf-8"))
+    try:
+        servi = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        servi = None
+    echecs = regles_du_contrat(contrat)
+    if not servi or not servi.get("paths"):
+        echecs.append("C1: opérations servies par vanilla illisibles (Application::OPERATIONS)")
+    else:
+        echecs += ["C1: vanilla, " + e for e in ecarts(contrat, servi)]
+        _, gardees, total = reduire(contrat, servi)
+        servies = {(v, c) for c, e in servi["paths"].items() for v in e}
+        a_servir = sorted(f"{v.upper()} {c}" for c, e in contrat.get("paths", {}).items()
+                          for v in e if v in VERBES and (v, c) not in servies)
+        sortie = ROOT / "harness" / "rapports" / "contrat"
+        sortie.mkdir(parents=True, exist_ok=True)
+        (sortie / "a-servir.txt").write_text("".join(o + "\n" for o in a_servir), encoding="utf-8")
+        print(f"  vanilla sert {gardees} opération(s) sur {total} ; les autres : harness/rapports/contrat/a-servir.txt")
+    for e in echecs:
+        print("  ✗ " + e)
+    print("verify (C1 par opération servie) : " + ("🔴" if echecs else "🟢"))
+    return 1 if echecs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

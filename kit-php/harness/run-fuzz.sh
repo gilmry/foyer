@@ -3,12 +3,12 @@
 # d'entrée : revue humaine faible ; décision du PO du 2026-12-02, étendue à kit-php le 2026-12-20).
 # Rouge sur toute opération en échec, sur un adaptateur sans passage, et quand le rapport n'est pas
 # produit. Cible : « aucune erreur 500 déclenchable par l'appelant », sur les DEUX adaptateurs HTTP
-# (API Platform, vanilla), à partir du contrat versionné openapi/todos.openapi.json.
+# (API Platform, vanilla), à partir du contrat versionné openapi/todos.openapi.json RÉDUIT aux
+# opérations que l'adaptateur sert (harness/contrat_servi.py, écrit par la cible : les autres
+# rendraient 404 ; C1 par opération servie y est jouée, un écart empêche la cible de démarrer).
 # Schemathesis (image épinglée par empreinte), déterministe (graine fixe). Cible JETABLE et
 # ISOLÉE (harness/cible-jetable.sh : réseau Docker interne, base à elle, aucun port publié).
-# `DELETE /api/tokens/current` (revokeToken) est exclu : il révoquerait le jeton du fuzz. Les
-# opérations que vanilla ne sert pas (connexion, inscription, émission de jeton) y rendent 404 :
-# ce n'est pas un échec pour ce contrôle, qui ne cherche que les 5xx.
+# `DELETE /api/tokens/current` (revokeToken) est exclu : il révoquerait le jeton du fuzz.
 # Méthodes inattendues éprouvées : get, put, post, delete, options, patch (harness/fuzz/schemathesis.toml).
 # QUERY et TRACE n'y sont pas : le serveur intégré de PHP, qui sert la cible jetable, les refuse
 # lui-même (501 « Request method not supported ») AVANT le contrôleur frontal ; ce 501 ne dit rien
@@ -31,8 +31,8 @@ un_passage() {  # $1 : adaptateur HTTP
   cible_demarrer "kit-fuzz-$$" "$1" "$d" || return 1
   # Le jeton passe par un fichier d'en-têtes monté, pas par la ligne de commande.
   printf 'Authorization: Bearer %s\n' "$CIBLE_JETON" > "$d/.entete"; chmod 600 "$d/.entete"
-  nice -n 19 docker run --rm --network "$CIBLE_ID" -u "$(id -u):$(id -g)" -v "$ROOT/openapi":/contrat:ro -v "$ROOT/harness/fuzz":/reglage:ro -v "$d":/rapport \
-    --entrypoint sh "$ST" -c 'exec schemathesis --config-file /reglage/schemathesis.toml run /contrat/todos.openapi.json --url http://cible:8080 \
+  nice -n 19 docker run --rm --network "$CIBLE_ID" -u "$(id -u):$(id -g)" -v "$ROOT/harness/fuzz":/reglage:ro -v "$d":/rapport \
+    --entrypoint sh "$ST" -c 'exec schemathesis --config-file /reglage/schemathesis.toml run /rapport/contrat-servi.json --url http://cible:8080 \
       -H "$(cat /rapport/.entete)" --checks not_a_server_error --exclude-operation-id revokeToken \
       --max-examples "$0" --seed 1 --generation-deterministic --continue-on-failure \
       --report junit --report-dir /rapport' "${FUZZ_EXEMPLES:-60}" > "$d/sortie.txt" 2>&1

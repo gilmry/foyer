@@ -5,7 +5,9 @@
 # sur l'hébergeur), aucun port publié : ni la cible ni l'outil ne joignent l'extérieur, et la base
 # partagée des gates (`todo-mysql`) n'est pas touchée. Le code est monté en lecture seule ; `var/`
 # est un tmpfs. Les secrets passent par un fichier d'environnement (droits 600), jamais en argument.
-#   cible_demarrer <nom> <apiplatform|vanilla> <dossier des journaux>  → écrit $CIBLE_JETON, 0 si prête
+#   cible_demarrer <nom> <apiplatform|vanilla> <dossier des journaux>  → écrit $CIBLE_JETON, 0 si prête ;
+#                    écrit aussi <dossier>/contrat-servi.json : le contrat RÉDUIT aux opérations que
+#                    l'adaptateur sert (harness/contrat_servi.py, qui y joue C1 par opération servie)
 #   cible_nettoyer                                                      → retire conteneurs et réseau
 # Le journal de la cible (`docker logs <nom>-cible`) porte une ligne « [cible] <code> <méthode> <chemin> »
 # par réponse (harness/cible-router.php).
@@ -51,4 +53,19 @@ cible_demarrer() {
     sleep 0.5
   done
   [ -n "$CIBLE_JETON" ] || { docker logs "$CIBLE_ID-cible" > "$d/cible.txt" 2>&1; return 1; }
+  # Le spec que l'adaptateur SERT, relevé sur lui-même, puis le contrat réduit à ces opérations
+  # (harness/contrat_servi.py, qui y joue aussi C1 par opération servie) : $d/contrat-servi.json.
+  if [ "$http" = vanilla ]; then
+    docker exec "$CIBLE_ID-cible" php -r 'require "src/bootstrap.php"; echo json_encode(TodoApp\Application::openapiServi());' \
+      > "$d/servi.json" 2>"$d/contrat-servi.txt" || return 1
+  else
+    # Le jeton passe par l'entrée standard, jamais en argument.
+    printf '%s' "$CIBLE_JETON" | docker exec -i "$CIBLE_ID-cible" php -r '
+      $j = trim(stream_get_contents(STDIN));
+      $c = stream_context_create(["http" => ["header" => "Authorization: Bearer $j\r\nAccept: application/vnd.openapi+json", "ignore_errors" => true]]);
+      $s = file_get_contents("http://127.0.0.1:8080/api/docs.jsonopenapi", false, $c);
+      if ($s === false || !str_contains($http_response_header[0] ?? "", " 200")) { fwrite(STDERR, "documentation OpenAPI injoignable\n"); exit(1); }
+      echo $s;' > "$d/servi.json" 2>"$d/contrat-servi.txt" || return 1
+  fi
+  python3 -I "$ROOT/harness/contrat_servi.py" "$d/servi.json" "$d/contrat-servi.json" http://cible:8080 >> "$d/contrat-servi.txt" 2>&1 || return 1
 }

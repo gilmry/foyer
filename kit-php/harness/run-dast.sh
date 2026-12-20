@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # DAST : PLANCHER (skills/gates.md, second motif d'entrée : revue humaine faible ; décision du PO
 # du 2026-12-02, étendue à kit-php le 2026-12-20). Rouge sur toute règle absente de
-# harness/dast/acceptes.txt, sur toute réponse 5xx de la cible, et quand le rapport n'est pas produit.
+# harness/dast/acceptes.txt, sur toute réponse 5xx de la cible, quand aucune réponse n'est lisible
+# dans le journal de la cible (échec fermé, harness/dast_verdict.py), et quand le rapport n'est pas
+# produit.
 # OWASP ZAP (image épinglée par empreinte, tools/gates/ADR-outillage.md) importe le contrat
 # versionné, appelle chaque opération avec un jeton porteur, et lit les réponses.
 #   DAST_MODE=actif (défaut)  : ZAP attaque. Permis ICI parce que la cible est jetable et isolée
@@ -31,11 +33,11 @@ rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 DEBUT=$(date +%s)
 CIBLE_JOURNAL=info cible_demarrer "kit-dast-$$" "${DAST_HTTP:-apiplatform}" "$SORTIE" || non_produit "la cible n'a pas démarré"
 
-python3 -I - "$ROOT/openapi/todos.openapi.json" "$W/contrat.json" <<'PY'
+# Le contrat RÉDUIT aux opérations servies (écrit par cible_demarrer, harness/contrat_servi.py).
+python3 -I - "$SORTIE/contrat-servi.json" "$W/contrat.json" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1], encoding="utf-8"))
 c["paths"].pop("/api/tokens/current", None)
-c["servers"] = [{"url": "http://cible:8080"}]
 json.dump(c, open(sys.argv[2], "w", encoding="utf-8"))
 PY
 {
@@ -70,18 +72,22 @@ code=$?; rm -f "$W/.env"
 docker logs "$CIBLE_ID-cible" > "$SORTIE/cible.txt" 2>&1
 cp "$W/zap.sarif.json" "$SORTIE/zap.sarif" 2>/dev/null   # le gabarit de ZAP ajoute .json
 [ -s "$SORTIE/zap.sarif" ] || non_produit "ZAP n'a pas écrit son rapport, code $code ; voir harness/rapports/dast/zap.txt"
-python3 -I - "$SORTIE" "$MODE" "${DAST_HTTP:-apiplatform}" "$(( $(date +%s) - DEBUT ))" "$ROOT/harness/dast/acceptes.txt" <<'PY'
-import collections, json, os, re, sys
+python3 -I - "$ROOT/harness" "$SORTIE" "$MODE" "${DAST_HTTP:-apiplatform}" "$(( $(date +%s) - DEBUT ))" "$ROOT/harness/dast/acceptes.txt" <<'PY'
+import collections, json, os, sys
+sys.path.insert(0, sys.argv.pop(1))
+import dast_verdict
 sortie, mode, http, duree = sys.argv[1:5]
 runs = json.load(open(os.path.join(sortie, "zap.sarif"), encoding="utf-8")).get("runs", [])
 par_niveau = collections.Counter(r.get("level", "?") for run in runs for r in run.get("results", []))
 regles = sorted({r.get("ruleId", "?") for run in runs for r in run.get("results", [])})
 journal = open(os.path.join(sortie, "cible.txt"), encoding="utf-8", errors="replace").read()
-codes = collections.Counter(re.findall(r'^\[cible\] (\d)\d\d ', journal, re.M))
+codes = dast_verdict.codes(journal)
 acceptes = {l.split()[0] for l in open(sys.argv[5], encoding="utf-8") if l.strip() and not l.startswith("#")}
 hors_tri = [r for r in regles if r not in acceptes]
 erreurs = codes.get("5", 0)
-ok = not hors_tri and not erreurs
+ok = not dast_verdict.raisons_du_rouge(codes, hors_tri)
+if not codes:
+    print("  ✗ aucune réponse de la cible lue dans harness/rapports/dast/cible.txt : échec fermé")
 for r in hors_tri:
     print("  ✗ règle %s hors du tri : %s" % (r, next((x["message"]["text"].splitlines()[0][:100] for run in runs for x in run.get("results", []) if x.get("ruleId") == r), "")))
 if erreurs:
