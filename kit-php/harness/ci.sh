@@ -28,6 +28,9 @@ run bash "$ROOT/harness/run-integration.sh"
 run bash "$ROOT/harness/e2e-smoke.sh"        # adaptateur HTTP vanilla (jeton porteur)
 run bash "$ROOT/harness/e2e-apiplatform.sh"  # adaptateur HTTP de référence : API Platform (session + jeton)
 
+# 5 bis. Sécurité outillée au plancher (décision du PO du 2026-12-02, étendue à kit-php le 2026-12-20).
+run bash "$ROOT/harness/run-mutation.sh"     # mutation (Infection) : rouge sous harness/mutation/seuil.txt
+
 # 6. Régression visuelle (Chromium, goldens). VISUAL_MODE=compare par défaut.
 run bash "$ROOT/harness/run-visual.sh"
 

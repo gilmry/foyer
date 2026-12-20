@@ -13,6 +13,21 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Test de mutation au plancher : `harness/run-mutation.sh`**. Infection 0.35.16 (phar à
+  empreinte vérifiée) mute `src/Domain/` et `src/Application/`, jugés par le PHPUnit du kit, dans
+  l'image du kit augmentée de PCOV (`harness/mutation/Dockerfile`, construite à la volée), sans
+  réseau, sur une copie. Rouge sous `harness/mutation/seuil.txt` (97 %) ou sans rapport. Ajouté à
+  `ci.sh` (environ une minute).
+  - **Mesuré** : 77,2 % au premier passage (28 survivants sur 123), 97,6 % après les tests ajoutés
+    (`tests/Unit/AccountRulesTest.php`, cinq tests dans `AccountTest`, `CreateTodoTest`,
+    `ListTodosTest`, `TodoRulesTest`, `TodoTest`) ; trois survivants acceptés avec leur raison
+    (`harness/mutation/TRIAGE.md`). Cinq survivants tenaient à la sécurité, dont un jeton réduit à
+    son préfixe que rien ne voyait. `AccountRulesTest` retiré d'une copie : 87,8 %, rouge.
+  - **Zone** : code du projet (le script, `harness/mutation/`, les tests, une ligne de `ci.sh`).
+  - **Conduite** : reprendre le script et le Dockerfile ; jouer le gate ; trier chaque survivant
+    (un test, ou une raison dans `TRIAGE.md`) ; écrire le score mesuré du projet comme seuil.
+    Reprendre aussi les tests ajoutés, ils valent pour tout projet qui garde le socle d'identité.
+
 - ⚠️ **SAST au plancher : `harness/run-sast.sh`** (décision du PO du 2026-12-20 : niveler les kits sur
   la sécurité outillée de kit-fastapi). Opengrep v2.1.0 (binaire à empreinte vérifiée, exécuté sans
   réseau dans l'image du kit), huit règles PHP locales (`harness/sast/regles.yml`, mêmes

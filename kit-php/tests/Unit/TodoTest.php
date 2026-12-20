@@ -28,15 +28,23 @@ final class TodoTest extends TestCase
     /** @negative — libellé vide rejeté par le constructeur (invariant) */
     public function testConstructEmptyTitleThrows(): void
     {
-        $this->expectException(TodoValidationException::class);
-        new Todo('id-1', 'compte-a', '   ', false, $this->now(), $this->now());
+        try {
+            new Todo('id-1', 'compte-a', '   ', false, $this->now(), $this->now());
+            self::fail('TodoValidationException attendue');
+        } catch (TodoValidationException $e) {
+            self::assertNotSame([], $e->errors(), 'l\'erreur dit ce qui manque');
+        }
     }
 
     /** @negative — une tâche sans propriétaire n'existe pas (invariant) */
     public function testConstructWithoutOwnerThrows(): void
     {
-        $this->expectException(TodoValidationException::class);
-        new Todo('id-1', '', 'tâche', false, $this->now(), $this->now());
+        try {
+            new Todo('id-1', '', 'tâche', false, $this->now(), $this->now());
+            self::fail('TodoValidationException attendue');
+        } catch (TodoValidationException $e) {
+            self::assertNotSame([], $e->errors(), 'l\'erreur dit ce qui manque');
+        }
     }
 
     /** @edge — bascule idempotente de transition (open→done→open) */

@@ -112,4 +112,59 @@ final class AccountTest extends TestCase
         $this->expectException(\RuntimeException::class);
         new TokenFingerprint(str_repeat('a', 31));
     }
+
+    /** @security — chaque jeton porte le tirage du générateur : deux jetons émis diffèrent */
+    public function testIssuedTokensCarryTheGeneratedSecret(): void
+    {
+        $tokens = new FakeTokenStore();
+        $account = $this->register->execute('alice@exemple.test', 'un-mot-de-passe-long');
+        $issue = new IssueAccessToken($tokens, $this->store, $this->clock, new TokenFingerprint(self::SECRET));
+        $a = $issue->execute($account->id())['token'];
+        $b = $issue->execute($account->id())['token'];
+        self::assertNotSame($a, $b);
+        self::assertGreaterThan(strlen(IssueAccessToken::PREFIX), strlen($a));
+        self::assertCount(2, $tokens->tokens);
+    }
+
+    /** @edge — émettre un jeton purge les jetons échus */
+    public function testIssuingPurgesExpiredTokens(): void
+    {
+        $tokens = new FakeTokenStore();
+        $fingerprint = new TokenFingerprint(self::SECRET);
+        $account = $this->register->execute('alice@exemple.test', 'un-mot-de-passe-long');
+        $issue = new IssueAccessToken($tokens, $this->store, $this->clock, $fingerprint);
+        $vieux = $issue->execute($account->id())['token'];
+        $this->clock->advance('+31 days');
+        $issue->execute($account->id());
+        self::assertArrayNotHasKey($fingerprint->of($vieux), $tokens->tokens);
+        self::assertCount(1, $tokens->tokens);
+    }
+
+    /** @security — un jeton sans le préfixe du kit, ou démesuré, n'est jamais cherché */
+    public function testResolveRefusesForeignOrOversizedTokensBeforeLookup(): void
+    {
+        $tokens = new FakeTokenStore();
+        $fingerprint = new TokenFingerprint(self::SECRET);
+        $now = $this->clock->now();
+        $later = $now->add(new \DateInterval('P1D'));
+        $etranger = 'autre_' . str_repeat('a', 40);
+        $auMax = IssueAccessToken::PREFIX . str_repeat('a', 256 - strlen(IssueAccessToken::PREFIX));
+        $tropLong = $auMax . 'a';
+        foreach ([$etranger, $auMax, $tropLong] as $jeton) {
+            $tokens->add($fingerprint->of($jeton), 'compte-a', $now, $later);
+        }
+        $resolve = new ResolveAccessToken($tokens, $this->clock, $fingerprint);
+        self::assertNull($resolve->execute($etranger), 'sans le préfixe du kit');
+        self::assertSame('compte-a', $resolve->execute($auMax), '256 octets : admis');
+        self::assertNull($resolve->execute($tropLong), '257 octets : refusé');
+    }
+
+    /** @security — l'empreinte est un HMAC-SHA-256 sous une clé de 32 octets dérivée par HKDF (vecteur figé) */
+    public function testFingerprintMatchesAFrozenVector(): void
+    {
+        self::assertSame(
+            '37f4c3f68c9b4ef006b6df20ea6346f75b12e71807a2ba47ee56473cbed3e879',
+            (new TokenFingerprint(self::SECRET))->of('kit_vecteur'),
+        );
+    }
 }

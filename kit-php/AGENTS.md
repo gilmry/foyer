@@ -113,6 +113,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `architecture` (sens des dépendances entre couches, un test par cas d'usage, cliquet) | `bash harness/run-architecture.sh` | non |
 | `unit` + `bdd` (domaine + application) | `bash harness/run-phpunit.sh` | non |
 | `contrat` (client typé api.ts à jour) | `bash harness/run-contract.sh` | non |
+| `mutation` (Infection sur `src/Domain` et `src/Application`, PHPUnit du kit, PCOV (`harness/mutation/Dockerfile`), sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt` ou sans rapport ; environ une minute ; triage des survivants : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | non |
 | `integration` (login sans privilège, migrations, cloisonnement CQRS + Doctrine) | `bash harness/run-integration.sh` | **oui** |
 | `e2e` vanilla (jeton porteur) | `bash harness/e2e-smoke.sh` | **oui** |
 | `e2e` API Platform (session + jeton, scénarios #31) | `bash harness/e2e-apiplatform.sh` | **oui** |

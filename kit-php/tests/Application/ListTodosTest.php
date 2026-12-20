@@ -71,6 +71,22 @@ final class ListTodosTest extends TestCase
         self::assertCount(5, $uc->execute(100, ListTodos::MAX_LIMIT));
     }
 
+    /** @edge — un décalage négatif vaut zéro ; par défaut, la liste part du début */
+    public function testNegativeOffsetStartsAtTheBeginning(): void
+    {
+        $repo = new FakeTodoRepository();
+        $user = new FakeCurrentUser();
+        $clock = new FakeClock();
+        $create = new CreateTodo($repo, $clock, new FakeIdGenerator(), $user);
+        foreach (['première', 'seconde', 'troisième'] as $titre) {
+            $create->execute(['title' => $titre]);
+            $clock->advance('+1 second');
+        }
+        $uc = new ListTodos($repo, $user);
+        self::assertSame(['première', 'seconde', 'troisième'], array_column($uc->execute(ListTodos::DEFAULT_LIMIT, -5), 'title'));
+        self::assertSame('première', $uc->execute()[0]['title']);
+    }
+
     /** @negative — sans identité : refus */
     public function testListWithoutIdentityThrows(): void
     {
