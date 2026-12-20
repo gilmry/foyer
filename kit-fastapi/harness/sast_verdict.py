@@ -28,7 +28,7 @@ import re
 import sys
 from pathlib import Path
 
-ANALYSEES = frozenset({".py", ".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".svelte", ".astro",
+ANALYSEES = frozenset({".py", ".php", ".rs", ".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".svelte", ".astro",
                        ".md", ".mdx", ".html", ".htm"})
 INERTES = frozenset({".css", ".gitkeep", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
                      ".woff", ".woff2", ".txt", ".pyc", ".typed"})

@@ -13,6 +13,15 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Trois fichiers du harnais identiques dans les trois kits** : `harness/sast_verdict.py` (une
+  seule liste d'extensions analysées, `.py`, `.php` et `.rs` compris), `harness/residus_kit.py`
+  (`PORTEE` réunit les dossiers des trois kits : `src`, `bin` et `composer.json` en plus) et
+  `harness/run-contract.sh` (les schémas de sécurité contrôlés dans le client sont lus dans le
+  contrat, au mot entier, au lieu d'une liste écrite dans le script ; rouge si le contrat n'en
+  déclare aucun). Mesuré : sast, sast-autotest, verify, contrat, front-autotest et pytest verts.
+  - **Zone** : code du projet. **Conduite** : reprendre les trois fichiers tels quels ; un projet
+    dont le contrat déclare un nouveau schéma de sécurité le voit contrôlé sans toucher au script.
+
 - 🔒 **Seconde barrière du cloisonnement en base : politique de ligne PostgreSQL forcée** (ADR-004,
   SEC-K39). Migration `0004_row_level_security` : `todos` sous `ENABLE` + `FORCE ROW LEVEL
   SECURITY`, politique unique `owner_id = todo_proprietaire()` en lecture et en écriture,

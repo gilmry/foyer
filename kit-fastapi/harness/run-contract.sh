@@ -15,8 +15,10 @@ docker run --rm -v "$ROOT":/app:ro -w /app/frontend-todos todo-kit-visual:local 
   n=$(grep -c "transport(" /tmp/api.ts || true)
   attendu=$(node -e "const s=require(\"/app/openapi/todos.openapi.json\");let n=0;for(const p of Object.values(s.paths))for(const v of [\"get\",\"post\",\"put\",\"patch\",\"delete\"])if(p[v])n++;console.log(n)")
   if [ "$n" != "$attendu" ]; then echo "contrat: 🔴 $n opération(s) générée(s) sur $attendu"; exit 1; fi
-  for s in bearerAuth sessionCookie; do
-    grep -q "\"$s\"" /tmp/api.ts || { echo "contrat: 🔴 schéma de sécurité $s absent du client"; exit 1; }
+  schemas=$(node -e "console.log(Object.keys(require(\"/app/openapi/todos.openapi.json\").components.securitySchemes||{}).join(\" \"))")
+  [ -n "$schemas" ] || { echo "contrat: 🔴 aucun schéma de sécurité au contrat"; exit 1; }
+  for s in $schemas; do
+    grep -qw -- "$s" /tmp/api.ts || { echo "contrat: 🔴 schéma de sécurité $s absent du client"; exit 1; }
   done
   [ -f src/generated/api.ts ] || { echo "contrat: 🔴 src/generated/api.ts absent (npm run gen:api)"; exit 1; }
   if ! cmp -s /tmp/api.ts src/generated/api.ts; then

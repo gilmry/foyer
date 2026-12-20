@@ -19,8 +19,9 @@ from pathlib import Path
 
 ANCIEN = "TO" + "DO_"  # en deux morceaux : ce fichier ne se signale pas lui-même
 MOTIF = re.compile(r"\b" + ANCIEN + r"[A-Z][A-Z0-9_]*")
-PORTEE = ("app", "harness", "tests", "deploiement", "docker", "atelier", "database", "public", "frontend",
-          "frontend-todos", "wsgi.py", "requirements.txt", "requirements-dev.txt", "requirements-agents.txt")
+PORTEE = ("app", "src", "bin", "harness", "tests", "deploiement", "docker", "atelier", "database", "public",
+          "frontend", "frontend-todos", "wsgi.py", "requirements.txt", "requirements-dev.txt",
+          "requirements-agents.txt", "composer.json")
 EXCLUS = {"node_modules", ".astro", "__pycache__", "rapports", ".outils", "vitrine", "goldens", "test-results", "dist"}
 REGISTRES = ("PROJET.md", "RETROFIT.md", "RELEASE.md")
 _ORIGINE = re.compile(r"^\s*(?:kit-origine:|-\s*\*\*Kit d'origine\*\*\s*:)\s*(kit-[a-z0-9-]+\s*@\s*[0-9a-f]{7,40})",
