@@ -38,3 +38,4 @@
 
 # Rapports du gate plancher (SBOM, SCA, secrets masqués) : archivés par la CI, jamais commités.
 /harness/rapports/
+/harness/.outils/

@@ -1,0 +1,144 @@
+# Règles Opengrep du kit, versionnées avec lui : aucune règle n'est téléchargée à l'exécution
+# (tools/gates/ADR-outillage.md : `--config auto` interroge un registre tiers). Elles disent les
+# conventions de CE kit ; un constat est une question de triage, pas un verdict. Un projet dérivé
+# ajoute les siennes à côté (harness/sast/*.yml). Mêmes identifiants que dans kit-fastapi quand la
+# faiblesse est la même : le tri se lit pareil d'un kit à l'autre.
+rules:
+  - id: sql-construit-par-interpolation
+    languages: [php]
+    severity: ERROR
+    message: Requête SQL construite par concaténation ou interpolation. Passer les valeurs en paramètres (prepare + execute).
+    metadata: {cwe: "CWE-89", owasp: "A03:2021 Injection"}
+    patterns:
+      - pattern-either:
+          - pattern: $DB->$M($A . $B, ...)
+          - pattern: $DB->$M("...$X...", ...)
+          - pattern: |
+              $SQL = $A . $B;
+              ...
+              $DB->$M($SQL, ...);
+          - pattern: |
+              $SQL = "...$X...";
+              ...
+              $DB->$M($SQL, ...);
+          - pattern: $DB->$M(sprintf(...), ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(query|prepare|exec|executeQuery|executeStatement|createQuery|createNativeQuery)$
+  - id: execution-de-code-ou-de-commande
+    languages: [php]
+    severity: ERROR
+    message: Exécution de code ou de commande à partir d'une valeur. Vérifier qu'aucune entrée de l'appelant n'y arrive.
+    metadata: {cwe: "CWE-78", owasp: "A03:2021 Injection"}
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: system(...)
+      - pattern: shell_exec(...)
+      - pattern: passthru(...)
+      - pattern: proc_open(...)
+      - pattern: popen(...)
+      - pattern: pcntl_exec(...)
+      - pattern: create_function(...)
+      - pattern: assert($X)
+      - pattern: preg_replace("=~/e[a-zA-Z]*$/", ...)
+  - id: deserialisation-non-sure
+    languages: [php]
+    severity: ERROR
+    message: unserialize peut instancier n'importe quelle classe (objet piégé). Préférer json_decode, ou allowed_classes à false.
+    metadata: {cwe: "CWE-502", owasp: "A08:2021 Software and Data Integrity Failures"}
+    patterns:
+      - pattern: unserialize(...)
+      - pattern-not: "unserialize($X, ['allowed_classes' => false])"
+  - id: hachage-faible
+    languages: [php]
+    severity: WARNING
+    message: MD5 ou SHA-1. Acceptable pour une empreinte sans enjeu de sécurité ; jamais pour un mot de passe ou un jeton.
+    metadata: {cwe: "CWE-328", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: md5(...)
+      - pattern: sha1(...)
+      - pattern: md5_file(...)
+      - pattern: sha1_file(...)
+      - pattern: hash("=~/^(md5|sha1)$/i", ...)
+      - pattern: hash_hmac("=~/^(md5|sha1)$/i", ...)
+  - id: alea-non-cryptographique
+    languages: [php]
+    severity: WARNING
+    message: Générateur non cryptographique. Un jeton, un code ou un identifiant imprévisible se tire avec random_bytes ou random_int.
+    metadata: {cwe: "CWE-330", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: rand(...)
+      - pattern: mt_rand(...)
+      - pattern: lcg_value(...)
+      - pattern: uniqid(...)
+      - pattern: str_shuffle(...)
+      - pattern: shuffle(...)
+      - pattern: array_rand(...)
+  - id: verification-tls-desactivee
+    languages: [php]
+    severity: ERROR
+    message: Vérification du certificat désactivée.
+    metadata: {cwe: "CWE-295", owasp: "A02:2021 Cryptographic Failures"}
+    pattern-either:
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYPEER, 0)
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYHOST, 0)
+      - pattern: curl_setopt($C, CURLOPT_SSL_VERIFYHOST, false)
+      - pattern: "['verify_peer' => false, ...]"
+      - pattern: "['verify_peer_name' => false, ...]"
+  - id: comparaison-de-secret-non-constante
+    languages: [php]
+    severity: WARNING
+    message: Secret comparé par == ou === . Utiliser hash_equals (temps constant).
+    metadata: {cwe: "CWE-208", owasp: "A02:2021 Cryptographic Failures"}
+    patterns:
+      - pattern-either:
+          - pattern: $A == $B
+          - pattern: $A === $B
+          - pattern: $A != $B
+          - pattern: $A !== $B
+      - metavariable-regex:
+          metavariable: $A
+          regex: (?i).*(secret|password|digest|signature|hmac|token_?hash|tokenHash|fingerprint|checksum)
+      - pattern-not: $A === null
+      - pattern-not: $A !== null
+      - pattern-not: $A == null
+      - pattern-not: $A != null
+      - pattern-not: $A === ''
+      - pattern-not: $A !== ''
+  - id: entree-brute-vers-un-puits
+    languages: [php]
+    severity: ERROR
+    message: Valeur d'un superglobal ($_GET, $_POST, $_COOKIE, $_REQUEST, $_SERVER, $_FILES) qui atteint une inclusion, une sortie HTML, un en-tête ou un chemin de fichier sans passer par la validation du kit.
+    metadata: {cwe: "CWE-20", owasp: "A03:2021 Injection"}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $_GET
+          - pattern: $_POST
+          - pattern: $_COOKIE
+          - pattern: $_REQUEST
+          - pattern: $_FILES
+          - pattern: $_SERVER['QUERY_STRING']
+          - pattern: $_SERVER['REQUEST_URI']
+          - pattern: $_SERVER['HTTP_REFERER']
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: htmlspecialchars(...)
+          - pattern: (int) $X
+          - pattern: intval(...)
+          - pattern: json_encode(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: include $X;
+          - pattern: include_once $X;
+          - pattern: require $X;
+          - pattern: require_once $X;
+          - pattern: echo $X;
+          - pattern: print $X;
+          - pattern: header($X, ...)
+          - pattern: file_get_contents($X, ...)
+          - pattern: fopen($X, ...)
+          - pattern: readfile($X, ...)
+          - pattern: unlink($X, ...)

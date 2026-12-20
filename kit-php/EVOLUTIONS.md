@@ -11,6 +11,24 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-20 (nivellement des kits : sécurité outillée)
+
+- ⚠️ **SAST au plancher : `harness/run-sast.sh`** (décision du PO du 2026-12-20 : niveler les kits sur
+  la sécurité outillée de kit-fastapi). Opengrep v2.1.0 (binaire à empreinte vérifiée, exécuté sans
+  réseau dans l'image du kit), huit règles PHP locales (`harness/sast/regles.yml`, mêmes
+  identifiants que kit-fastapi, plus une analyse de flux des superglobaux), SARIF. Rouge sur un
+  constat absent de `harness/sast/acceptes.txt`, sur une règle illisible (Opengrep la saute sans
+  changer son code de sortie), ou sans rapport. Ajouté à `ci.sh` (quelques secondes).
+  - **Mesuré** : 4 constats au premier passage, tous acceptés (`self::TABLE` concaténé dans
+    `Migrator.php`) ; une requête construite avec l'identifiant reçu, posée exprès dans
+    `TodoQueries.php`, fait rougir le gate, comme une règle illisible.
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh` et de
+    `.gitignore`).
+  - **Conduite** : reprendre le script, les règles et les deux fichiers de tri ; jouer le gate ;
+    pour chaque constat, corriger ou accepter avec sa raison (ligne dans `acceptes.txt`, raison dans
+    `TRIAGE.md`). Un projet dont la revue humaine est réelle peut garder ce contrôle au jalon :
+    c'est une décision tracée en ADR.
+
 ## 2026-11-30 (dans `main` par #72 et #84)
 
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais

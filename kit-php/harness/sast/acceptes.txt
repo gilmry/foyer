@@ -1,0 +1,5 @@
+# Constats ACCEPTÉS de l'analyse statique (harness/run-sast.sh), avec leur raison dans
+# harness/sast/TRIAGE.md. Une ligne par règle et par fichier : « règle fichier nombre ».
+# Le gate est rouge sur toute règle ou tout fichier absent d'ici, et sur un nombre qui dépasse
+# celui écrit ici. Accepter un constat, c'est changer ce fichier : le diff le montre au relecteur.
+sql-construit-par-interpolation src/Adapter/Migration/Migrator.php 4

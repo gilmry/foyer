@@ -11,6 +11,7 @@ run() { echo ""; echo "▶ $*"; "$@"; }
 run bash "$ROOT/harness/run-verify.sh"
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
+run bash "$ROOT/harness/run-sast.sh"         # SAST Opengrep, plancher : rouge sur tout constat hors du tri
 run bash "$ROOT/harness/run-architecture.sh"   # sens des dépendances entre couches, cliquet des écarts hérités
 
 # 2. Contrat : client TYPÉ api.ts à jour vs OpenAPI (anti-drift, image node).
