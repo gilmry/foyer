@@ -19,7 +19,6 @@ final class ReenvelopperCles
     public function __construct(
         private readonly Chiffreur $chiffreur,
         private readonly CoffreDeCles $coffre,
-        private readonly int $taille = 100,
     ) {
     }
 
@@ -28,7 +27,7 @@ final class ReenvelopperCles
     {
         $bilan = ['cles' => 0, 'reenveloppees' => 0, 'min' => null, 'max' => null];
         $apres = null;
-        while (($lot = $this->coffre->lot($apres, max(1, $this->taille))) !== []) {
+        while (($lot = $this->coffre->lot($apres, ProtectedTodoRepository::LOT)) !== []) {
             foreach ($lot as [$personne, $cle]) {
                 $apres = $cle->id;
                 $bilan['cles']++;

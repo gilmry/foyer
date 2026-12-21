@@ -254,7 +254,7 @@ final class ProtectionTest extends TestCase
         $this->creer('compte-b', 'b1');
         $this->chiffreur->tourner();
 
-        $bilan = (new ReenvelopperCles($this->chiffreur, $this->coffre, 1))->execute();
+        $bilan = (new ReenvelopperCles($this->chiffreur, $this->coffre))->execute();
         self::assertSame(['cles' => 2, 'reenveloppees' => 2, 'min' => 2, 'max' => 2], $bilan);
         self::assertSame('a1', $this->proteger()->find('compte-a', $a)?->title());
 

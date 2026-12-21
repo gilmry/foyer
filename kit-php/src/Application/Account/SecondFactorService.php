@@ -114,7 +114,7 @@ final class SecondFactorService
         $cle = self::cleEssais($account->email());
         $this->reserver($cle);
         $facteur = $this->store->find($accountId);
-        if ($facteur === null || $facteur->actif || ($facteur->enAttenteJusqua ?? 0) < $this->now()) {
+        if ($facteur === null || $facteur->actif || ($facteur->enAttenteJusqua ?? PHP_INT_MIN) < $this->now()) {
             $this->attempts->release($cle);
             throw new SecondFactorConflictException('Aucun enrôlement en attente.');
         }
