@@ -13,6 +13,11 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Maquette : chaque réponse de succès du contrat porte son exemple** (`harness/exemples_contrat.py`,
+  étape 0 du gate `maquette`, avec son témoin : le contrat privé de ses exemples est refusé). Sans
+  exemple, Prism inventait une réponse depuis le schéma.
+  - **Zone** : contrat du projet. **Conduite** : donner un `example` à chaque réponse 2xx (sur le
+    média ou sur le schéma cité) avant de jouer la maquette.
 - ➕ **Restauration de la sauvegarde métier après perte totale** (ADR-005 §13) : le gate
   `effacement` joue OpenBao en mode serveur, l'application par AppRole, la rotation née dans le
   dépôt, puis une étape 6 : OpenBao, base métier et coffre perdus, tout se reconstruit depuis les

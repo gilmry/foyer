@@ -4,6 +4,8 @@
 # Joué sur une COPIE jetable du kit, sous un projet compose à lui, détruit à la fin, volumes compris.
 #
 # Prouve :
+#   0. chaque réponse de succès du contrat porte son exemple (`harness/exemples_contrat.py`) ;
+#      témoin : le même contrat privé de ses exemples est refusé ;
 #   1. ni base ni back ne tournent ; la page de pilotage annonce le mode maquette, voyant vert ;
 #   2. l'îlot est servi par Vite, et /api est l'API simulée : les réponses sont les exemples du
 #      contrat (openapi/todos.openapi.json) ;
@@ -41,6 +43,24 @@ attendre() {  # secondes, description, commande…
 
 ( cd "$ROOT" && git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "$COPIE" )
 mkdir -p "$COPIE/atelier/etat"
+
+# 0. La maquette ne sert que les exemples écrits en conception : une réponse nue est refusée.
+python3 -I "$ROOT/harness/exemples_contrat.py" "$COPIE/openapi/todos.openapi.json" || echec "une réponse du contrat n'a pas d'exemple"
+python3 -I - "$COPIE/openapi/todos.openapi.json" "$COPIE/nu.openapi.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8"))
+for s in c.get("components", {}).get("schemas", {}).values():
+    s.pop("example", None); s.pop("examples", None)
+for ops in c["paths"].values():
+    for op in ops.values():
+        for r in op.get("responses", {}).values():
+            for m in (r.get("content") or {}).values():
+                m.pop("example", None); m.pop("examples", None)
+json.dump(c, open(sys.argv[2], "w", encoding="utf-8"))
+PY
+python3 -I "$ROOT/harness/exemples_contrat.py" "$COPIE/nu.openapi.json" >/dev/null && echec "témoin : un contrat sans exemple est accepté"
+rm -f "$COPIE/nu.openapi.json"
+echo "  ✓ chaque réponse de succès a son exemple ; témoin : un contrat sans exemple est refusé"
 
 echo "▶ démarrage ($PROJET, pilotage :$PORT_PILOTAGE, application :$PORT_APP)"
 dc up --build -d --quiet-pull >"$COPIE/demarrage.log" 2>&1 || { tail -20 "$COPIE/demarrage.log"; echec "la composition ne démarre pas"; }
