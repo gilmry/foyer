@@ -13,6 +13,15 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Restauration de la sauvegarde métier après perte totale** (ADR-005 §13) : le gate
+  `effacement` joue OpenBao en mode serveur, l'application par AppRole, la rotation née dans le
+  dépôt, puis une étape 6 : OpenBao, base métier et coffre perdus, tout se reconstruit depuis les
+  deux sauvegardes, le dépôt et une seule clé age de secours (`coffre-serveur.sh reconstruire`,
+  `relever-version`) ; les personnes se reconnectent par leur courriel, une personne effacée le
+  reste.
+  - **Zone** : exploitation du projet. **Conduite** : sauvegarder le coffre de clés avec son
+    journal, à part de la base métier ; ne jamais restaurer la base métier sans un coffre au moins
+    aussi récent (ou corrigé par `replay-journal`).
 - ➕ **OpenBao serveur et AppRole de bout en bout** (ADR-005 §11, gate `coffre-serveur`, dans
   `ci.sh`) : amorçage depuis le dépôt, politique de moindre privilège, accès coupé → 503 dès la
   requête suivante, redémarrage scellé → 503. L'adaptateur OpenBao se reconnecte seul quand son

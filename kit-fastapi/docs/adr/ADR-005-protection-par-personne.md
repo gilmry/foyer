@@ -73,7 +73,8 @@ son journal, ou l'on rejoue le journal le plus récent.
 `harness/e2e-chiffrement.sh` (les quatre variantes, rien en clair en base, 503 sans OpenBao, cache
 pendant le TTL puis 503) ; `harness/e2e-effacement.sh` (deux bases, chiffré seul, rotation et
 `rewrap`, enveloppe v1 refusée, effacement journalisé, sauvegarde métier illisible, sauvegarde du
-coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K45` du modèle de menaces.
+coffre corrigée par le journal, reconstruction totale, §13) ; `harness/e2e-coffre-serveur.sh` (§11) ;
+`harness/e2e-restauration-cle.sh` (§12). Exigences `SEC-K40` à `SEC-K45` du modèle de menaces.
 
 **9. Index aveugle du courriel** (repris du point 11 de l'ADR-002 de `kit-actix`). Le courriel est
 chiffré sous la clé de sa personne (contexte `compte:<id>:email`) comme tout autre champ, et
@@ -126,6 +127,15 @@ gates jouent sur des **clés age temporaires** (`cles-temporaires.sh`), refusée
 (versionné) ; les clés de production sont posées au premier déploiement protégé. L'image
 `todo-kit-secrets:local` porte `sops`, `age` et le client d'OpenBao ; `harness/secrets/` est
 identique dans les trois kits, au nom de la clé près.
+
+**13. Restauration de la sauvegarde métier** (gate `harness/e2e-effacement.sh`, étape 6). Après une
+perte totale (OpenBao, base métier, coffre de clés), on reconstruit depuis la sauvegarde de la base
+métier, celle du coffre de clés **avec** son journal, le dépôt et **une seule** clé age d'un
+détenteur : `coffre-serveur.sh reconstruire` (l'ancienne clé de descellement est archivée, pas
+écrasée), puis `relever-version N` au minimum du dernier `rewrap`. Les personnes se reconnectent
+par leur courriel (même clé d'index, du dépôt), une personne effacée reste effacée. Règle : la
+sauvegarde métier ne se restaure jamais sans le coffre de clés qui lui correspond ou un coffre plus
+récent corrigé par `replay-journal` ; restaurée seule, elle ne rend que du chiffré.
 
 ## Alternatives écartées
 
