@@ -13,6 +13,18 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-22
 
+- ➕ **Gate `k8s` : le kit sur un k3s jetable monté comme Sluis** (ADR-007, reprise de l'ADR-004 de
+  `kit-actix`) : `deploiement/k8s/` (zones Kustomize `kit-production` et `kit-confiance`, CNPG et
+  OpenBao raft par Helm, versions épinglées) et `harness/e2e-k8s.sh`. Image d'exécution distroless
+  Python (Debian 12, Python 3.11 des paquets, uid 65532, sans shell), dépendances installées depuis
+  le verrou par `construire.sh` ; scan Trivy sans exception (`trivyignore.yaml` vide). Le gate
+  vérifie la seconde barrière sous CNPG (login ni superutilisateur ni `BYPASSRLS`, politique forcée,
+  rien sans propriétaire), au déploiement et après la reconstruction totale. `harness/ci.sh` le joue ;
+  `KIT_K8S=0` le saute et l'écrit « non joué ». Le gate `oidc` entre aussi dans `ci.sh`.
+  - **Zone** : code du projet (`deploiement/k8s/`, `harness/e2e-k8s.sh`, `harness/ci.sh`).
+    **Conduite** : facultatif ; obligatoire si le projet vise Sluis. Le poste demande k3d, kubectl,
+    helm, jq et environ 2,5 Go de mémoire ; sinon `KIT_K8S=0`.
+
 - ➕ **Identité déléguée par OpenID Connect** (ADR-006, comme `kit-actix`) : `TODO_IDENTITE=oidc`
   confie la connexion à un fournisseur (code d'autorisation, PKCE S256, état en empreinte à usage
   unique, nonce, jeton d'identité vérifié par joserfc 1.8.0, BSD-3-Clause), sur FastAPI **et**

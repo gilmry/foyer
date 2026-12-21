@@ -91,6 +91,12 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   `<OPENBAO_CLE>-index`, qui ne quitte pas OpenBao ; migration `0006`) : tout s'efface
   avec la clé.
   Un champ personnel nouveau passe par le `Protecteur`, avec son contexte (`<objet>:<id>:<champ>`).
+- **Identité déléguée** (ADR-006, `docs/adr/ADR-006-identite-deleguee.md`) : sous
+  `TODO_IDENTITE=oidc`, `GET /api/auth/oidc/start` → fournisseur (code d'autorisation, PKCE S256,
+  état en empreinte, nonce, dix minutes, usage unique, table `oidc_requests`) →
+  `GET /api/auth/oidc/callback` → la même session qu'en mode interne. Jeton d'identité vérifié par
+  joserfc (BSD-3-Clause ; clé publique du fournisseur, asymétrique seulement). Le compte délégué est
+  désigné par (émetteur, sujet), sans mot de passe ni index : jamais rattaché par son courriel.
 - **L'identité est résolue dans `app/http/common.py`**, puis passée aux cas d'usage : pas de
   `Depends`/`Security` dans l'application.
 - **Aucun compte posé par migration.** `python -m app.accounts create <courriel>` (mot de passe
@@ -126,6 +132,9 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 | `OPENBAO_CLE_INDEX` | clé hmac de l'index aveugle du courriel | `<OPENBAO_CLE>-index` |
 | `OPENBAO_ROLE_ID` + `OPENBAO_SECRET_ID` | accès AppRole de l'application (`OPENBAO_JETON` : mode dev seulement, jamais avec l'AppRole) | — |
 | `CLES_DATABASE_URL` | le coffre de clés, base **séparée** de la base métier | — |
+| `TODO_IDENTITE` | `interne` \| `oidc` (ADR-006 : connexion par le fournisseur OpenID Connect seulement ; mot de passe, inscription et second facteur répondent 403, `secondFactor: delegue` ; `TODO_MFA_KEY` non exigée) | `interne` |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | fournisseur et client confidentiel, **exigés sous `oidc`**, en `https://` hors développement | — |
+| `OIDC_URL_INTERNE` | base par laquelle le serveur joint le fournisseur, si elle diffère de celle du navigateur | — |
 
 ## Adaptateurs enfichables (le cœur ne change jamais)
 
@@ -180,11 +189,13 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `effacement` (OpenBao serveur, AppRole, deux bases ; chiffré seul, courriel compris ; second facteur de la personne effacée supprimé avec son compte ; rotation née dans le dépôt, `rewrap`, `relever-version`, enveloppe ancienne refusée même avec l'accès de l'application ; effacement journalisé sans donnée personnelle ; sauvegarde métier illisible, A ne se connecte plus ; sauvegarde du coffre corrigée par `replay-journal` ; perte totale reconstruite depuis les sauvegardes, le dépôt et une seule clé age, ADR-005 §13) | `bash harness/e2e-effacement.sh` | PostgreSQL, OpenBao serveur, image `todo-kit-secrets:local` (auto) |
 | `coffre-serveur` (OpenBao serveur scellé, amorcé depuis le dépôt ; AppRole de moindre privilège ; jeton expiré, reconnexion seule ; accès coupé → 503 dès la requête suivante, nouvel accès ; redémarrage scellé → 503, descellé → relu ; aucun secret dans les journaux ; ADR-005 §11 ; témoin : `TEMOIN_ROUGE=1`, cache de clés, doit rougir) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL, OpenBao serveur, image `todo-kit-secrets:local` (auto) |
 | `restauration-cle` (clé maîtresse née dans le dépôt, SOPS pour deux détenteurs age ; OpenBao perdu, tout se rouvre ; rotation dans le dépôt ; identité de secours par phrase de passe ; refus : une seule clé age, clé née hors dépôt, secret en clair ; ADR-005 §12 ; clés age temporaires) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev, image `todo-kit-secrets:local` (auto) |
+| `oidc` (identité déléguée, ADR-006 : Keycloak de dev, royaume et secrets tirés à chaque passage, FastAPI **et** Starlette ; code + PKCE S256, session locale, retour rejoué, état forgé, courriel non vérifié, aucun rattachement par courriel à un compte interne, routes du mot de passe et du second facteur à 403, `secondFactor: delegue`, fin de session chez le fournisseur ; fournisseur suspendu : retour → `#connexion-indisponible`, départ d'un processus neuf → 503 ; aucun secret en base ni au journal) | `bash harness/e2e-oidc.sh` | PostgreSQL + Keycloak dev (auto) |
+| `k8s` (k3s jetable monté comme Sluis, ADR-007 : CNPG et OpenBao raft par Helm, zones Kustomize, image distroless Python non-root scannée par Trivy sans exception, seconde barrière vérifiée sous CNPG (login ni superutilisateur ni `BYPASSRLS`, politique forcée, rien sans propriétaire), smoke HTTPS avec second facteur, réseau fermé, Pod Security, effacement, reconstruction totale depuis une clé age) | `bash harness/e2e-k8s.sh` (k3d, kubectl, helm, jq sur le poste). Sauté par `KIT_K8S=0 bash harness/ci.sh`, alors écrit « non joué » ; **obligatoire si le projet vise Sluis** | k3d (auto, détruit en fin) |
 | `doc-vivante` (preuve de valeur ; **bloquant**, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `maquette` (chaque réponse de succès du contrat a son exemple, `harness/exemples_contrat.py`, témoin : un contrat sans exemple est refusé ; la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette en deux temps (mot de passe, puis code), voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | Docker (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
 | `trace-sec` (chaque exigence du kit, `SEC-Kxx` dans `docs/modele-de-menaces.md`, et du projet, `SEC-xxx` dans `docs/conception/04-architecture.md`, citée par un test ; aucune citation inconnue ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion ; dispenses motivées : `docs/sec-hors-test.md`) | `bash harness/run-trace-sec.sh` | — |
-| **tous** | `bash harness/ci.sh` | PostgreSQL (auto) |
+| **tous** | `bash harness/ci.sh` (`KIT_K8S=0` : sans le gate `k8s`) | PostgreSQL, OpenBao, Keycloak dev, k3d (auto) |
 
 Un seul test : `bash harness/run-pytest.sh -k test_toggle`.
 Cloisonnement : `tests/http/test_cloisonnement_contrat.py` lit les opérations dans le contrat. Une route nouvelle à identifiant y déclare son **fabricant** (comment un compte crée l'objet visé), une route ouverte s'ajoute à `PUBLIQUES` : sans cela le gate `unit` est rouge.
@@ -276,7 +287,8 @@ s'écrit à la main dans le fichier et se trace (ADR ou amendement du PRD).
 `frontend-todos/scripts/gen-api.mjs` génère du contrat le client **TypeScript typé** `api.ts`
 (tous les verbes, tous les paramètres de chemin, les paramètres de requête ; il échoue si une
 opération ne peut pas être générée), qui porte les **schémas de sécurité** (`securitySchemes`,
-`operationSecurity`). Le gate `contrat` (`run-contract.sh`) vérifie qu'`api.ts` est à jour.
+`operationSecurity`) et, pour une opération qui redirige (succès en 3xx), son chemin dans
+`navigations` (`location.assign`, jamais un fetch). Le gate `contrat` (`run-contract.sh`) vérifie qu'`api.ts` est à jour.
 **Ne jamais éditer `api.ts` à la main.** `harness/dump_openapi.py` écrit seulement un relevé du
 spec généré (`harness/rapports/contrat/genere.openapi.json`), pour comparer ou amorcer.
 

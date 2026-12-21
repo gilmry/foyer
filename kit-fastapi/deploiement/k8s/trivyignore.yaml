@@ -1,0 +1,7 @@
+# Exceptions du scan d'image (plancher « vulnérabilités conteneur », harness/e2e-k8s.sh).
+# Une exception = un tri du plan de gestion des vulnérabilités, jamais un silence : identifiant,
+# raison vérifiable, et date d'expiration dans le délai du plan (Haute : 30 jours). À l'expiration,
+# Trivy la réapplique et le gate repasse au rouge. L'étendre au-delà du délai est un point
+# d'arbitrage (« Risque accepté au-delà du délai du plan », pilote/arbitrage.md).
+# Aucune exception à ce jour.
+vulnerabilities: []
