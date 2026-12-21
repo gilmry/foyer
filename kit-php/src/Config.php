@@ -57,6 +57,8 @@ final class Config
             // Sessions : durée d'inactivité et durée de vie maximales, en secondes.
             'session_idle' => 7200,
             'session_max' => 43200,
+            // Second facteur (ADR-003) : `exige` (défaut), `facultatif` ou `suspendu` (incident).
+            'second_factor' => 'exige',
             // Protection par personne (ADR-002) : `clair` (anciens standards) ou `par-personne`.
             'protection' => [
                 'mode' => 'clair',
@@ -93,6 +95,7 @@ final class Config
             ['public_url', 'KIT_PUBLIC_URL'], ['registration', 'KIT_REGISTRATION'],
             ['var_dir', 'KIT_VAR_DIR'], ['log_level', 'KIT_LOG_LEVEL'], ['login_ip_limit', 'KIT_LOGIN_IP_LIMIT'],
             ['session_idle', 'KIT_SESSION_IDLE'], ['session_max', 'KIT_SESSION_MAX'],
+            ['second_factor', 'KIT_SECOND_FACTEUR'],
         ];
         foreach ($env as [$key, $name]) {
             $config[$key] = self::env($name) ?? $config[$key];
@@ -120,7 +123,8 @@ final class Config
         }
         $config['public_url'] = rtrim((string) $config['public_url'], '/');
 
-        foreach (['http' => self::HTTP, 'persistence' => self::PERSISTENCE, 'registration' => self::REGISTRATION] as $key => $allowed) {
+        foreach (['http' => self::HTTP, 'persistence' => self::PERSISTENCE, 'registration' => self::REGISTRATION,
+            'second_factor' => \TodoApp\Domain\Account\SecondFactorRules::MODES] as $key => $allowed) {
             if (!in_array($config[$key], $allowed, true)) {
                 throw new RuntimeException(sprintf('Configuration : « %s » doit valoir %s.', $key, implode(' ou ', $allowed)));
             }

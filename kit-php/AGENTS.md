@@ -49,12 +49,15 @@ JSON borné, `DELETE` → 204, erreurs au format problème, champ inconnu → 40
 - `apiplatform` (**référence, défaut**) : API Platform + `symfony/security-bundle`. Ressource DTO
   (`Resource/TodoResource`, entrée `Resource/TodoInput` validée par `symfony/validator`,
   désérialisation stricte), **State Provider/Processor** délégant aux cas d'usage. Authentification
-  par **session** (`POST /api/login`, cookie `HttpOnly`, `SameSite=Strict`, `Secure` en https) **et**
-  par **jeton porteur** (`POST /api/tokens`, `Authorization: Bearer`). `access_control` ferme tout
-  `/api` sauf connexion, inscription, émission de jeton et sonde ; chaque opération déclare en plus
-  sa sécurité. Limitation des essais par un limiteur du kit branché sur `login_throttling` (clé =
-  courriel normalisé, un seul compteur pour les deux points d'entrée, essai réservé en base avant
-  la vérification), inscription sans oracle (202), sessions expirées par l'application, contrôle de
+  par **session** en deux temps (`POST /api/login` puis le **second facteur** TOTP,
+  `/api/auth/second-factor/…`, session partielle `kit_preauth` ; cookie `HttpOnly`,
+  `SameSite=Strict`, `Secure` en https ; ADR-003) **et** par **jeton porteur** (`POST /api/tokens`
+  **depuis une session de moins de cinq minutes**, jamais sur le mot de passe ;
+  `Authorization: Bearer`). `access_control` ferme tout `/api` sauf connexion, inscription, routes
+  du second facteur et sonde ; chaque opération déclare en plus sa sécurité. Limitation des essais
+  par un limiteur du kit branché sur `login_throttling` (clé = courriel normalisé, un seul compteur
+  pour le mot de passe et le code, essai réservé en base avant la vérification, verrou croissant
+  de 60 s à 1 h), inscription sans oracle (202), sessions expirées par l'application, contrôle de
   l'en-tête `Origin` (CSRF).
   Documentation OpenAPI : `GET /api/docs.jsonopenapi`. Gate : `bash harness/e2e-apiplatform.sh`.
 - `vanilla` : routeur maison (`src/Application.php`), sans Composer. **Jeton porteur seulement**,
@@ -76,7 +79,7 @@ deux. Comptes et jetons sont en PDO seul (ADR-001). Choix = point d'ADR, pas une
 `src/Config.php` assemble trois couches : défauts sûrs (inscription fermée) ← **fichier**
 `src/config.php` (droits 600, jamais versionné ; gabarit : `src/config.example.php`) ← **variables
 d'environnement** (`TODO_HTTP`, `TODO_PERSISTENCE`, `DB_*`, `KIT_SECRET`, `KIT_PUBLIC_URL`,
-`KIT_REGISTRATION`, `KIT_VAR_DIR`, `KIT_LOG_LEVEL`, `KIT_LOGIN_IP_LIMIT`, `KIT_SESSION_IDLE`,
+`KIT_REGISTRATION`, `KIT_SECOND_FACTEUR`, `KIT_VAR_DIR`, `KIT_LOG_LEVEL`, `KIT_LOGIN_IP_LIMIT`, `KIT_SESSION_IDLE`,
 `KIT_SESSION_MAX`), prioritaires. Sur un hébergeur, le fichier
 fait foi ; le harnais passe par les variables.
 
@@ -86,6 +89,9 @@ fait foi ; le harnais passe par les variables.
   par le harnais (`var/harness/kit.env`) et par `deployer.sh` sur le serveur.
 - `public_url` : fixe l'origine admise (CSRF), le drapeau `Secure` et HSTS, sans regarder la requête.
 - `registration` : `open` | `closed` (défaut `closed`).
+- `second_factor` : `exige` (défaut) | `facultatif` | `suspendu` (ADR-003 §6 ; crochet par compte
+  `requisPour` dans `Adapter/Services`). La clé du secret TOTP est dérivée de `secret` : changer
+  `secret` ferme aussi tous les seconds facteurs.
 - `var_dir` : journaux (`log/kit.log`), sessions. Jamais le répertoire temporaire du système.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).
@@ -149,7 +155,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `mutation` (Infection sur `src/Domain` et `src/Application`, PHPUnit du kit, PCOV (`harness/mutation/Dockerfile`), sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt` ou sans rapport ; environ une minute ; triage des survivants : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | non |
 | `integration` (login sans privilège, migrations, cloisonnement CQRS + Doctrine) | `bash harness/run-integration.sh` | **oui** |
 | `e2e` vanilla (jeton porteur) | `bash harness/e2e-smoke.sh` | **oui** |
-| `e2e` API Platform (session + jeton, scénarios #31) | `bash harness/e2e-apiplatform.sh` | **oui** |
+| `e2e` API Platform (session en deux temps, second facteur, jeton depuis la session, scénarios #31) | `bash harness/e2e-apiplatform.sh` | **oui** |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | **oui** |
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
@@ -165,6 +171,10 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 
 Un seul test : `bash harness/run-phpunit.sh --filter TodoTest`.
 E2E sur Doctrine : `TODO_PERSISTENCE=doctrine bash harness/e2e-apiplatform.sh`.
+Le harnais se connecte comme un navigateur, en deux temps : `harness/connexion.py`
+(`session`, `jeton`, `code`) et `e2e_session` (`harness/lib-e2e.sh`) enrôlent un compte neuf et
+calculent les codes ; la clé TOTP et le dernier pas accepté sont gardés à côté des identifiants
+(`<fichier>.2fa`, droits 600 ; `E2E_ETAT_2FA` pour les garder d'un passage à l'autre).
 E2E contre une adresse existante (ni Docker ni remise à zéro, nettoie ce qu'il crée) :
 `E2E_BASE_URL=https://… E2E_A_EMAIL=… E2E_A_PASSWORD=… E2E_B_EMAIL=… E2E_B_PASSWORD=… bash harness/e2e-apiplatform.sh`
 et `E2E_BASE_URL=https://… E2E_A_TOKEN=… E2E_B_TOKEN=… bash harness/e2e-smoke.sh`.
@@ -186,6 +196,7 @@ est couverte par le gate `deploiement`, qui y rejoue aussi `integration`.
 php bin/migrate.php up|down|status     # applique les migrations manquantes / annule la dernière / liste
 php bin/account.php create <courriel>  # mot de passe lu sur l'entrée standard, ou tiré et affiché une fois
 php bin/account.php token <courriel>   # émet un jeton porteur, affiché une fois
+php bin/account.php reset-second-factor <courriel>  # facteur perdu : la connexion suivante réenrôle
 php bin/account.php erase <courriel>   # droit à l'effacement : clés de la personne d'abord, puis tâches et compte
 php bin/account.php rewrap             # après une rotation de la clé maîtresse (ADR-002, point 6)
 php bin/account.php replay-journal     # après la restauration d'une sauvegarde du coffre de clés
@@ -203,7 +214,8 @@ cd frontend-todos && npm install && npm run build   # → public/todos-island/in
 ```
 
 L'îlot **n'écrit jamais d'URL d'endpoint en dur** : il passe par le client généré. Quand l'API
-répond 401 il montre le formulaire de connexion (et d'inscription si elle est ouverte) ; avec
+répond 401 il montre le formulaire de connexion (et d'inscription si elle est ouverte), puis selon
+l'étape rendue l'écran du code ou celui de l'enrôlement et des codes de récupération ; avec
 l'adaptateur vanilla, un champ de jeton. Le jeton n'est gardé qu'en mémoire.
 
 ### Servir l'app en local
@@ -332,7 +344,9 @@ maquette ne le change pas (même périmètre).
 ## Gate `visuel` — outillé
 
 - Harnais dans `harness/visual/` : Chromium Playwright, parcours rejoué **sur l'adaptateur de
-  référence** : formulaire de connexion (golden `todo-login`), connexion par l'UI, liste (goldens
+  référence** : formulaire de connexion (golden `todo-login`), un compte neuf enrôle son second
+  facteur par l'UI (goldens `todo-enrolement`, `todo-codes-recuperation`, clé et codes masqués),
+  puis le compte de démonstration se connecte en deux temps (golden `todo-code`), liste (goldens
   `todo-page`, `todo-island`), déconnexion. Comparaison par `pixelmatch` (tolérance 0,5 %).
 - Puis le même îlot **sur l'adaptateur vanilla** : champ de jeton, jeton collé, liste, bascule,
   oubli du jeton. Parcours fonctionnel, sans golden : il prouve que le front marche sur les deux.

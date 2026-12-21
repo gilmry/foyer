@@ -77,16 +77,45 @@ if e2e_complet; then
   assert "POST /api/login sans origine → 403 (CSRF)" 403 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" --data-binary @-)"
 fi
 assert "SEC-K10 POST /api/login, origine étrangère → 403 (CSRF)" 403 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" -H 'Origin: https://pirate.exemple' --data-binary @-)"
+echo "▶ SEC-K36 connexion en deux temps : le mot de passe juste n'ouvre qu'une session partielle"
 assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$JA" -D "$E2E_TMP/login.h")"
-assert "B : POST /api/login → 200" 200 "$(connexion "$B_EMAIL" "$B_PASS" "$f" login -c "$JB")"
-verifier "SEC-K10 cookie de session : HttpOnly" grep -qiE '^set-cookie: .*; *httponly' "$E2E_TMP/login.h"
-verifier "cookie de session : SameSite=Strict" grep -qiE '^set-cookie: .*; *samesite=strict' "$E2E_TMP/login.h"
+verifier "A : le mot de passe seul n'ouvre pas la session (étape « enrolement » ou « mfa »)" grep -qE '"step":"(enrolement|mfa)"' "$f"
+verifier "SEC-K10 cookie de session partielle : HttpOnly" grep -qiE '^set-cookie: kit_preauth=.*; *httponly' "$E2E_TMP/login.h"
+verifier "cookie de session partielle : SameSite=Strict, cantonné à /api/auth/second-factor" \
+  grep -qiE '^set-cookie: kit_preauth=.*path=/api/auth/second-factor.*samesite=strict' "$E2E_TMP/login.h"
 case "$BASE" in
-  https://*) verifier "cookie de session : Secure" grep -qiE '^set-cookie: .*; *secure' "$E2E_TMP/login.h" ;;
+  https://*) verifier "cookie de session partielle : Secure" grep -qiE '^set-cookie: kit_preauth=.*; *secure' "$E2E_TMP/login.h" ;;
   *) echo "  · drapeau Secure non vérifié : adresse en http" ;;
 esac
+assert "@negative la session partielle n'ouvre pas /api/me → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
+assert "@negative la session partielle ne délivre pas de jeton → 401" 401 "$(code -X POST "$BASE/api/tokens" -b "$JA" "${ORIGINE[@]}")"
+assert "@negative code d'enrôlement sans session partielle → 401" 401 \
+  "$(code -X POST "$BASE/api/auth/second-factor/enrolment/confirm" "${JSON[@]}" "${ORIGINE[@]}" -d '{"code":"123456"}')"
+rm -f "$JA"
+e2e_session a "$A_EMAIL" "$A_PASS" "$JA"
+e2e_session b "$B_EMAIL" "$B_PASS" "$JB"
+verifier "SEC-K10 cookie de session complète : HttpOnly" grep -qiE '^set-cookie: kit_session=[^;]+;.*httponly' "$E2E_TMP/session.a.ouverte.h"
+verifier "cookie de session complète : SameSite=Strict" grep -qiE '^set-cookie: kit_session=[^;]+;.*samesite=strict' "$E2E_TMP/session.a.ouverte.h"
+verifier "la session partielle est effacée à l'ouverture de la session" grep -qiE '^set-cookie: kit_preauth=(deleted)?;' "$E2E_TMP/session.a.ouverte.h"
 assert "A : GET /api/me → 200" 200 "$(corps "$f" "$BASE/api/me" -b "$JA")"
 verifier "A : /api/me rend son courriel" grep -qF "\"$A_EMAIL\"" "$f"
+
+echo "▶ SEC-K36 SEC-K37 second passage : code TOTP, code de récupération à usage unique"
+J2="$E2E_TMP/a2.jar"; E2E_SESSIONS+=("$J2")
+assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$J2")"
+verifier "A, enrôlé : étape rendue « mfa »" grep -qF '"step":"mfa"' "$f"
+assert "@negative code faux → 401" 401 "$(code -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$J2" -d '{"code":"000000"}')"
+RECUP="$(head -1 "${E2E_ETAT_2FA:-$E2E_TMP}/a.json.recuperation" 2>/dev/null || true)"
+# Un code de récupération ne sert qu'une fois : on le retire de l'état gardé (passages suivants).
+[ -z "$RECUP" ] || sed -i 1d "${E2E_ETAT_2FA:-$E2E_TMP}/a.json.recuperation"
+if [ -n "$RECUP" ]; then
+  assert "code de récupération → 200" 200 "$(code -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$J2" -c "$J2" -d "{\"code\":\"$RECUP\"}")"
+  assert "la session partielle consommée ne sert plus → 401" 401 "$(code -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$J2" -d "{\"code\":\"$RECUP\"}")"
+  rm -f "$J2"
+  assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$J2")"
+  assert "@negative le même code de récupération, rejoué → 401" 401 "$(code -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$J2" -d "{\"code\":\"$RECUP\"}")"
+fi
+rm -f "$J2"
 
 echo "▶ parcours de référence et cloisonnement — session"
 A=(-b "$JA" "${ORIGINE[@]}"); B=(-b "$JB" "${ORIGINE[@]}")
@@ -94,13 +123,14 @@ e2e_parcours A B
 assert "SEC-K10 A : POST avec sa session mais sans origine → 403 (CSRF)" 403 "$(code -X POST "$BASE/api/todos" -b "$JA" "${JSON[@]}" -d '{"title":"csrf"}')"
 assert "A : DELETE avec sa session, origine étrangère → 403 (CSRF)" 403 "$(code -X DELETE "$BASE/api/todos/x" -b "$JA" -H 'Origin: https://pirate.exemple')"
 
-echo "▶ jeton porteur"
-if e2e_complet; then assert "POST /api/tokens, mauvais mot de passe → 401" 401 "$(identifiants "$A_EMAIL" "pas-le-bon" | code -X POST "$BASE/api/tokens" "${JSON[@]}" --data-binary @-)"; fi
-assert "A : POST /api/tokens → 201" 201 "$(identifiants "$A_EMAIL" "$A_PASS" | corps "$f" -X POST "$BASE/api/tokens" "${JSON[@]}" --data-binary @- -D "$E2E_TMP/tok.h")"
+echo "▶ SEC-K35 jeton porteur : depuis une session récente seulement, jamais sur le seul mot de passe"
+assert "@negative POST /api/tokens avec identifiants, sans session → 401" 401 "$(identifiants "$A_EMAIL" "$A_PASS" | code -X POST "$BASE/api/tokens" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-)"
+assert "SEC-K10 POST /api/tokens avec la session, sans origine → 403 (CSRF)" 403 "$(code -X POST "$BASE/api/tokens" -b "$JA")"
+assert "A : POST /api/tokens depuis sa session → 201" 201 "$(corps "$f" -X POST "$BASE/api/tokens" -b "$JA" "${ORIGINE[@]}")"
 TA="$(champ token < "$f")"; printf 'Authorization: Bearer %s' "$TA" > "$E2E_TMP/a.hdr"
-assert "B : POST /api/tokens → 201" 201 "$(identifiants "$B_EMAIL" "$B_PASS" | corps "$f" -X POST "$BASE/api/tokens" "${JSON[@]}" --data-binary @-)"
+assert "B : POST /api/tokens depuis sa session → 201" 201 "$(corps "$f" -X POST "$BASE/api/tokens" -b "$JB" "${ORIGINE[@]}")"
 TB="$(champ token < "$f")"; printf 'Authorization: Bearer %s' "$TB" > "$E2E_TMP/b.hdr"
-if grep -qi '^set-cookie:' "$E2E_TMP/tok.h"; then ko "l'émission d'un jeton pose un cookie"; else ok "l'émission d'un jeton ne pose aucun cookie"; fi
+assert "@negative un jeton porteur n'en fabrique pas d'autre → 401" 401 "$(code -X POST "$BASE/api/tokens" -H "@$E2E_TMP/a.hdr")"
 curl -s -o /dev/null -D "$f" "$BASE/api/todos" -H "@$E2E_TMP/a.hdr"
 if grep -qi '^set-cookie:' "$f"; then ko "SEC-K04 un client à jeton reçoit un cookie de session"; else ok "SEC-K04 un client à jeton ne reçoit aucun cookie de session"; fi
 assert "SEC-K02 jeton altéré → 401" 401 "$(code "$BASE/api/todos" -H "Authorization: Bearer kit_$(openssl rand -hex 16)")"
@@ -130,16 +160,17 @@ for chemin in $(grep -o '"/api/[^"]*"' "$ROOT/openapi/todos.openapi.json" | sort
 done
 
 if e2e_complet; then
-echo "▶ SEC-K06 limitation des essais : un seul compteur par compte (variantes du courriel, deux pare-feu), essais simultanés"
-essai() { printf '{"email":"%s","password":"mauvais-%s"}' "$1" "$RANDOM" | code -X POST "$BASE/api/$2" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-; }
+echo "▶ SEC-K06 SEC-K38 limitation des essais : un seul compteur par compte (variantes du courriel), verrou croissant, essais simultanés"
+essai() { printf '{"email":"%s","password":"mauvais-%s"}' "$1" "$RANDOM" | code -X POST "$BASE/api/$2" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @- "${@:3}"; }
 jetable="jetable-$RANDOM-$(date +%s)@exemple.test"
-# Cinq essais ratés sur LE MÊME compte, écrits de cinq façons (espace, tabulation, casse) et par
-# les deux points d'entrée à mot de passe : ils doivent tomber dans le même compteur.
-for forme in "$jetable:login" " $jetable:tokens" "$jetable\\t:login" "${jetable^^}:tokens" "$jetable :login"; do
-  assert "essai raté « ${forme%:*} » par /api/${forme##*:} → 401" 401 "$(essai "${forme%:*}" "${forme##*:}")"
+# Cinq essais ratés sur LE MÊME compte, écrits de cinq façons (espace, tabulation, casse) : ils
+# tombent dans le même compteur. /api/login est le seul point d'entrée à mot de passe.
+for forme in "$jetable" " $jetable" "$jetable\\t" "${jetable^^}" "$jetable "; do
+  assert "essai raté « $forme » → 401" 401 "$(essai "$forme" login)"
 done
-assert "6e essai en une minute, autre variante, autre point d'entrée → 429" 429 "$(essai "  $jetable" tokens)"
-assert "… et par /api/login aussi → 429" 429 "$(essai "$jetable" login)"
+assert "6e essai, autre variante → 429" 429 "$(essai "  $jetable" login -D "$E2E_TMP/429.h")"
+verifier "SEC-K06 verrou d'une minute au cinquième échec (Retry-After de 55 à 60 s)" grep -qiE '^retry-after: *(5[5-9]|60)\b' "$E2E_TMP/429.h"
+assert "… et sous sa forme exacte aussi → 429" 429 "$(essai "$jetable" login)"
 # Accents : la base compare sans accent par défaut. « é » pour « e » ne doit PAS désigner le compte de A.
 accentue="$(printf '%s' "$A_EMAIL" | sed 's/e/é/; t; s/a/á/')"
 if [ "$accentue" != "$A_EMAIL" ]; then
@@ -173,12 +204,16 @@ if [ "$E2E_REMOTE" = 0 ]; then
 
   echo "▶ SEC-K24 expiration des sessions côté application (inactivité ramenée à 2 s pour l'essai)"
   kit_serve apiplatform "$PERSISTENCE" -e KIT_SESSION_IDLE=2
-  assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login -c "$JA")"
+  rm -f "$JA"; e2e_session a "$A_EMAIL" "$A_PASS" "$JA"
   assert "A : session fraîche → 200" 200 "$(code "$BASE/api/me" -b "$JA")"
   sleep 3
   assert "A : session inactive depuis plus longtemps que la limite → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
   assert "A : la session expirée ne revit pas → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
 
+  echo "▶ SEC-K36 facteur perdu : php bin/account.php reset-second-factor, puis réenrôlement"
+  if kit_php php bin/account.php reset-second-factor "$A_EMAIL" 2>/dev/null | grep -q 'remis à zéro'; then ok "outil : second facteur de A remis à zéro"; else ko "outil : reset-second-factor"; fi
+  assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login)"
+  verifier "A, facteur remis à zéro : étape rendue « enrolement »" grep -qF '"step":"enrolement"' "$f"
   echo "▶ @security SEC-K01 SEC-K02 — mots de passe et jetons jamais en clair (base, journaux)"
   e2e_fuites "$ROOT" "$A_PASS" "$B_PASS" "$TA" "$TB"
   echo "▶ @security SEC-K13 — base injoignable"

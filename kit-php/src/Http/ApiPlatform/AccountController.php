@@ -10,12 +10,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use TodoApp\Adapter\Services;
+use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\RevokeAccessToken;
 use TodoApp\Domain\Account\AuthenticationRequiredException;
 use TodoApp\Domain\Account\EmailAlreadyUsedException;
+use TodoApp\Domain\Account\SecondFactorConflictException;
+use TodoApp\Domain\Account\SecondFactorException;
+use TodoApp\Domain\Account\SecondFactorRules;
+use TodoApp\Domain\Account\TooManyAttemptsException;
+use TodoApp\Http\ApiPlatform\Security\AccountUserProvider;
+use TodoApp\Http\ApiPlatform\Security\AuthenticationResponder;
 use TodoApp\Http\ApiPlatform\Security\SecurityUser;
 
 /** Routes de compte hors ressource API Platform : sonde, identité, inscription, révocation. */
@@ -38,6 +47,7 @@ final class AccountController
             'persistence' => $config['persistence'],
             'auth' => ['session', 'bearer'],
             'registration' => $config['registration'],
+            'secondFactor' => $config['second_factor'],
         ]);
     }
 
@@ -88,6 +98,124 @@ final class AccountController
         $revoke->execute($m[1]);
 
         return new Response('', 204);
+    }
+
+    /**
+     * Jeton porteur (ADR-001 amendé, ADR-003 point 7) : seulement depuis la session du navigateur,
+     * ouverte il y a moins de cinq minutes (second facteur compris). Jamais sur le seul mot de
+     * passe, jamais depuis un autre jeton porteur.
+     */
+    public function issueToken(Request $request, Security $security, IssueAccessToken $issue): JsonResponse
+    {
+        $user = $security->getUser();
+        if (!$user instanceof SecurityUser || $security->getFirewallConfig($request)?->getName() !== 'main') {
+            throw new AuthenticationRequiredException();
+        }
+        $depuis = $request->getSession()->get(AuthenticationResponder::AUTH_AT);
+        if (!is_int($depuis) || time() - $depuis > SecondFactorRules::SESSION_RECENTE) {
+            throw new AuthenticationRequiredException();
+        }
+        $issued = $issue->execute($user->id);
+
+        return new JsonResponse(['token' => $issued['token'], 'expiresAt' => $issued['expiresAt']->format(DATE_ATOM)], 201);
+    }
+
+    /** Second temps de la connexion : code TOTP ou code de récupération ; consomme la session partielle. */
+    public function verifySecondFactor(Request $request, Security $security, AccountUserProvider $users): Response
+    {
+        $jeton = $request->cookies->get(AuthenticationResponder::PREAUTH_COOKIE);
+        $pre = $this->services->secondFactor()->preauth(is_string($jeton) ? $jeton : null);
+        if ($pre === null || $pre['etape'] !== SecondFactorRules::MFA) {
+            throw new AuthenticationRequiredException();
+        }
+        $code = self::code($request);
+        $this->secondFactor(fn () => $this->services->secondFactor()->verifier($pre['accountId'], $code));
+        if (!$this->services->secondFactor()->consommerPreauth((string) $jeton)) {
+            throw new AuthenticationRequiredException();
+        }
+
+        return $this->ouvrirSession($request, $security, $users, $pre['accountId']);
+    }
+
+    /** Tire un secret TOTP (montré une fois) ; depuis une session partielle d'enrôlement, ou la session. */
+    public function startSecondFactorEnrolment(Request $request, Security $security): JsonResponse
+    {
+        [$accountId] = $this->enrolable($request, $security);
+
+        return new JsonResponse($this->secondFactor(fn () => $this->services->secondFactor()->demarrerEnrolement($accountId)));
+    }
+
+    /** Active le facteur sur son premier code juste, remet dix codes de récupération (une fois). */
+    public function confirmSecondFactorEnrolment(Request $request, Security $security, AccountUserProvider $users): Response
+    {
+        [$accountId, $jeton] = $this->enrolable($request, $security);
+        $code = self::code($request);
+        $codes = $this->secondFactor(fn () => $this->services->secondFactor()->confirmerEnrolement($accountId, $code));
+        if ($jeton !== null) {
+            if (!$this->services->secondFactor()->consommerPreauth($jeton)) {
+                throw new AuthenticationRequiredException();
+            }
+            $this->ouvrirSession($request, $security, $users, $accountId);
+        }
+        $reponse = new JsonResponse(['recoveryCodes' => $codes]);
+        $reponse->headers->setCookie(AuthenticationResponder::preauthCookie($request, '', 0));
+
+        return $reponse;
+    }
+
+    /** @return array{0:string,1:?string} le compte, et le jeton de la session partielle s'il y en a une */
+    private function enrolable(Request $request, Security $security): array
+    {
+        $jeton = $request->cookies->get(AuthenticationResponder::PREAUTH_COOKIE);
+        $pre = $this->services->secondFactor()->preauth(is_string($jeton) ? $jeton : null);
+        if ($pre !== null && $pre['etape'] === SecondFactorRules::ENROLEMENT) {
+            return [$pre['accountId'], (string) $jeton];
+        }
+        $user = $security->getUser();
+        if ($user instanceof SecurityUser && $security->getFirewallConfig($request)?->getName() === 'main') {
+            return [$user->id, null];
+        }
+        throw new AuthenticationRequiredException();
+    }
+
+    private function ouvrirSession(Request $request, Security $security, AccountUserProvider $users, string $accountId): Response
+    {
+        $account = $this->services->accounts()->findById($accountId) ?? throw new AuthenticationRequiredException();
+        $request->attributes->set(AuthenticationResponder::LOGIN_COMPLET, true);
+        $security->login($users->loadUserByIdentifier($account->email()), 'json_login', 'main');
+        $reponse = new JsonResponse(['id' => $account->id(), 'email' => $account->email()]);
+        $reponse->headers->setCookie(AuthenticationResponder::preauthCookie($request, '', 0));
+
+        return $reponse;
+    }
+
+    /**
+     * @template T
+     * @param callable():T $geste
+     * @return T
+     */
+    private function secondFactor(callable $geste): mixed
+    {
+        try {
+            return $geste();
+        } catch (TooManyAttemptsException $e) {
+            throw new TooManyRequestsHttpException($e->retryAfter, 'Trop d\'essais.');
+        } catch (SecondFactorConflictException) {
+            throw new ConflictHttpException('Conflit.');
+        } catch (SecondFactorException) {
+            throw new AuthenticationRequiredException();
+        }
+    }
+
+    private static function code(Request $request): string
+    {
+        $data = self::strictJson($request, ['code']);
+        $code = $data['code'] ?? null;
+        if (!is_string($code) || $code === '' || strlen($code) > 32) {
+            throw new UnprocessableEntityHttpException('Code attendu.');
+        }
+
+        return $code;
     }
 
     /** Atteint seulement quand la requête de connexion n'a pas la forme JSON attendue. */

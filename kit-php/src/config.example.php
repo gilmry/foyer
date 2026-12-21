@@ -33,6 +33,8 @@ return [
     'public_url' => '',
     // Inscription par l'API : `closed` en production (comptes créés par `php bin/account.php create`).
     'registration' => 'closed',
+    // Second facteur (ADR-003) : `exige` (défaut), `facultatif` ou `suspendu` (incident seulement).
+    'second_factor' => 'exige',
     // Journaux, sessions, compteurs : un dossier de l'instance, hors de public/.
     // 'var_dir' => '/home/<compte>/<instance>/var',
     'log_level' => 'notice',

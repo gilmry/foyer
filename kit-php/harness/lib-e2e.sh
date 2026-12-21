@@ -245,12 +245,42 @@ e2e_base_injoignable() {
 # aucun cas d'usage (rien n'a été écrit).
 e2e_compte_todos() { kit_php php harness/dump-auth.php todos 2>/dev/null | sed -n 's/^TODOS=//p'; }
 
+# Connexion en deux temps (ADR-003), comme un navigateur : mot de passe, puis enrôlement du second
+# facteur (premier passage) ou code TOTP (passages suivants). Le secret et le dernier pas accepté
+# sont gardés dans <dossier>/<qui>.json.2fa (droits 600 ; E2E_ETAT_2FA, sinon le dossier
+# temporaire) ; harness/connexion.py calcule le code. La session complète est écrite dans <jar>.
+#   e2e_session <qui> <courriel> <mot de passe> <jar>
+e2e_session() {
+  local qui="$1" ids="${E2E_ETAT_2FA:-$E2E_TMP}/$1.json" r="$E2E_TMP/session.$1" etape c n
+  ( umask 077; identifiants "$2" "$3" > "$ids" )
+  n="$(curl -s -o "$r" --max-time 30 -w '%{http_code}' -X POST "$BASE/api/login" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @"$ids" -c "$4" -D "$r.h")"
+  assert "$qui : POST /api/login → 200" 200 "$n"
+  etape="$(champ step < "$r")"
+  case "$etape" in
+    complete) ok "$qui : session complète dès le mot de passe (second facteur non exigé)" ;;
+    enrolement)
+      assert "$qui : session partielle → POST /api/auth/second-factor/enrolment → 200" 200 \
+        "$(corps "$r" -X POST "$BASE/api/auth/second-factor/enrolment" "${ORIGINE[@]}" -b "$4" -c "$4")"
+      ( umask 077; printf '{"totp":"%s","dernier_pas":null}' "$(champ secret < "$r")" > "$ids.2fa" )
+      c="$(python3 -I "$ROOT/harness/connexion.py" code "$ids")"
+      assert "$qui : premier code juste → enrôlé, session ouverte (200)" 200 \
+        "$(printf '{"code":"%s"}' "$c" | corps "$r" -X POST "$BASE/api/auth/second-factor/enrolment/confirm" "${JSON[@]}" "${ORIGINE[@]}" -b "$4" -c "$4" --data-binary @- -D "$r.ouverte.h")"
+      assert "$qui : dix codes de récupération, montrés une fois" 10 "$(grep -oE '"[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}"' "$r" | wc -l | tr -d ' ')"
+      sed -n 's/.*"recoveryCodes":\[\([^]]*\)\].*/\1/p' "$r" | tr -d '"' | tr ',' '\n' > "$ids.recuperation" ;;
+    mfa)
+      c="$(python3 -I "$ROOT/harness/connexion.py" code "$ids")"
+      assert "$qui : code TOTP → session ouverte (200)" 200 \
+        "$(printf '{"code":"%s"}' "$c" | corps "$r" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$4" -c "$4" --data-binary @- -D "$r.ouverte.h")" ;;
+    *) ko "$qui : étape de connexion inconnue « $etape »" ;;
+  esac
+}
+
 # Temps de réponse (en ms, le plus court de deux essais) d'une tentative de connexion ratée.
 #   e2e_temps_connexion <courriel>
 e2e_temps_connexion() {
   local t min=999999 i
   for i in 1 2; do
-    t="$(identifiants "$1" "pas-le-bon-$RANDOM" | curl -s -o /dev/null --max-time 30 -w '%{time_total}' -X POST "$BASE/api/tokens" "${JSON[@]}" --data-binary @-)"
+    t="$(identifiants "$1" "pas-le-bon-$RANDOM" | curl -s -o /dev/null --max-time 30 -w '%{time_total}' -X POST "$BASE/api/login" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-)"
     t="$(printf '%s' "$t" | awk '{printf "%d", $1 * 1000}')"
     [ "$t" -lt "$min" ] && min="$t"
   done

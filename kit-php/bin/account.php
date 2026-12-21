@@ -33,9 +33,9 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 [$command, $email] = [$argv[1] ?? '', $argv[2] ?? ''];
 $sansCourriel = in_array($command, ['rewrap', 'replay-journal'], true);
-$avecCourriel = in_array($command, ['create', 'token', 'erase'], true);
+$avecCourriel = in_array($command, ['create', 'token', 'erase', 'reset-second-factor'], true);
 if (!($sansCourriel && $email === '') && !($avecCourriel && $email !== '') || isset($argv[3])) {
-    fwrite(STDERR, "usage : php bin/account.php create|token|erase <courriel>\n"
+    fwrite(STDERR, "usage : php bin/account.php create|token|erase|reset-second-factor <courriel>\n"
         . "        php bin/account.php rewrap|replay-journal\n");
     exit(2);
 }
@@ -52,6 +52,19 @@ try {
     }
     if ($command === 'replay-journal') {
         printf("replay-journal : %d ligne(s)\n", $services->coffre()->rejouerJournal());
+        exit(0);
+    }
+    if ($command === 'reset-second-factor') {
+        // Facteur perdu, codes de récupération épuisés (ADR-003) : après vérification de l'identité
+        // HORS de l'application, on efface le facteur et ses codes ; la prochaine connexion
+        // réenrôle. Les sessions et jetons en cours ne sont pas touchés (révoquer à part).
+        $account = $services->accounts()->findByEmail(AccountRules::normalizeEmail($email));
+        if ($account === null) {
+            fwrite(STDERR, "compte inconnu\n");
+            exit(1);
+        }
+        $services->secondFactor()->remettreAZero($account->id());
+        echo "second facteur remis à zéro : il sera réenrôlé à la prochaine connexion\n";
         exit(0);
     }
     if ($command === 'erase') {

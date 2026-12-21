@@ -43,6 +43,11 @@ liste : il ne porte que le contrôleur frontal (deux lignes, `src/bootstrap.php`
 (`frontend-todos/src`) est analysée. Premier passage des cinq règles du front sur
 `frontend-todos/src` : aucun constat. Les quatre acceptations ci-dessus restent les seules.
 
+`hachage-faible src/Domain/Account/Totp.php` (1) : HMAC-SHA-1 est l'algorithme du TOTP (RFC 6238,
+annexe B), le seul que calculent toutes les applications d'authentification. SHA-1 n'y sert pas
+d'empreinte résistante aux collisions mais de HMAC sous une clé secrète, usage que les collisions
+connues de SHA-1 n'atteignent pas ; c'est aussi le choix de kit-fastapi (ADR-003 §2).
+
 Chaque règle a ses témoins (`harness/sast/temoins/<règle>/`, une ligne marquée `SAST-ROUGE` par
 constat attendu, et des lignes muettes) ; `bash harness/sast-autotest.sh` les rejoue, et vérifie que
 le gate rougit sur une exception à une règle `sans_exception`, un tri sans raison, un tri périmé,

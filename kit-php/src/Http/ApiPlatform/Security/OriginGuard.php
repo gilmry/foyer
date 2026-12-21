@@ -50,7 +50,8 @@ final class OriginGuard implements EventSubscriberInterface
         if ($request->isMethodSafe()) {
             return;
         }
-        if (BearerRequestMatcher::carriesAuthorization($request) || $request->getPathInfo() === '/api/tokens') {
+        // Le jeton porteur ne naît plus que d'une session (ADR-003) : /api/tokens n'est plus exempté.
+        if (BearerRequestMatcher::carriesAuthorization($request)) {
             return;
         }
 

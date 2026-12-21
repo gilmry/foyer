@@ -30,6 +30,11 @@ final class LoginLimiter implements PeekableRequestRateLimiterInterface
 {
     public const ACCOUNT_LIMIT = 5;
     public const WINDOW = 60;
+    /** Attribut de requête : mot de passe juste, second facteur à passer (l'essai est rendu, les échecs restent). */
+    public const SECOND_FACTEUR_ATTENDU = '_kit_second_facteur_attendu';
+    /** Attribut de requête : attente du verrouillage, en secondes (Retry-After). */
+    public const ATTENTE = '_kit_attente';
+
     /** Attribut de requête : l'essai est déjà compté (par peek ou par consume), une seule fois. */
     private const RESERVE = '_kit_login_essai_compte';
 
@@ -73,27 +78,38 @@ final class LoginLimiter implements PeekableRequestRateLimiterInterface
                 return $this->refused($ip['retryAfter']);
             }
         }
-        $account = $this->services->attempts()->reserve($this->accountKey($request), self::ACCOUNT_LIMIT, self::WINDOW);
+        // Verrouillage croissant par courriel (ADR-003, point 5), le même compteur que le second facteur.
+        $account = $this->services->attempts()->reserveFailure($this->accountKey($request), time());
         if (!$account['accepted']) {
             if ($ipLimit > 0) {
                 $this->services->attempts()->release($this->ipKey($request));
             }
+            $request->attributes->set(self::ATTENTE, $account['retryAfter']);
 
-            return $this->refused($account['retryAfter']);
+            return $this->refused(time() + $account['retryAfter']);
         }
 
         // Symfony lit ce résultat comme un état « avant l'essai » : il refuse s'il reste 0 jeton et
         // n'appelle reset() au succès que si le compteur a été entamé. On lui rend donc ce qui
         // restait avant la réservation, sur une limite décalée de un, pour que reset() soit
         // toujours appelé au succès.
-        return new RateLimit(self::ACCOUNT_LIMIT - $account['used'], new \DateTimeImmutable('@' . $account['retryAfter']), true, self::ACCOUNT_LIMIT + 1);
+        return new RateLimit(self::ACCOUNT_LIMIT, new \DateTimeImmutable('+' . self::WINDOW . ' seconds'), true, self::ACCOUNT_LIMIT + 1);
     }
 
     /** Appelé après un échec : l'essai est déjà compté, il n'y a rien à ajouter. */
     /** Appelé après une connexion réussie. */
     public function reset(Request $request): void
     {
-        $this->services->attempts()->reset($this->accountKey($request));
+        $identifier = $request->attributes->get(SecurityRequestAttributes::LAST_USERNAME, '');
+        if (!is_string($identifier) || trim($identifier) === '') {
+            // Connexion ouverte par le contrôleur après le second facteur : il a déjà remis le compteur à zéro.
+            return;
+        }
+        if ($request->attributes->get(self::SECOND_FACTEUR_ATTENDU, false) === true) {
+            $this->services->attempts()->release($this->accountKey($request));
+        } else {
+            $this->services->attempts()->reset($this->accountKey($request));
+        }
         if ((int) $this->services->config()['login_ip_limit'] > 0) {
             $this->services->attempts()->release($this->ipKey($request));
         }

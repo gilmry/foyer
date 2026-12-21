@@ -107,16 +107,17 @@ fwrite(STDOUT, "\n[outil de migration]\n");
 drop_all($db);
 $migrator = new Migrator($db, $migrations);
 $first = $migrator->up();
-check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege']);
+check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor']);
 check('up rejoué : aucune migration rejouée', $migrator->up() === []);
-check('les migrations passées sont tracées avec leur somme de contrôle', (int) $db->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 4);
+check('les migrations passées sont tracées avec leur somme de contrôle', (int) $db->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 5);
 $type = (string) $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todos' AND COLUMN_NAME = 'title'")->fetchColumn();
 check('0004 : le libellé tient un chiffré pp1: (TEXT, ADR-002)', strtolower($type) === 'text');
-check('down : annule la dernière (0004), puis 0003, puis 0002', $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
+check('down : annule la dernière (0005), puis 0004, 0003, 0002', $migrator->down() === '0005_second_factor' && $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
 $columns = $db->query('SHOW COLUMNS FROM todos')->fetchAll(PDO::FETCH_COLUMN);
 $tables = $db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-check('down : la colonne propriétaire et les tables de comptes ont disparu', !in_array('owner_id', $columns, true) && !in_array('accounts', $tables, true) && !in_array('access_tokens', $tables, true) && !in_array('attempt_windows', $tables, true));
-check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege']);
+check('down : la colonne propriétaire et les tables de comptes ont disparu', !in_array('owner_id', $columns, true) && !in_array('accounts', $tables, true) && !in_array('access_tokens', $tables, true) && !in_array('attempt_windows', $tables, true)
+    && !in_array('second_factors', $tables, true) && !in_array('recovery_codes', $tables, true) && !in_array('preauth_sessions', $tables, true));
+check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor']);
 
 $copy = sys_get_temp_dir() . '/kit-migrations-' . bin2hex(random_bytes(4));
 mkdir($copy);

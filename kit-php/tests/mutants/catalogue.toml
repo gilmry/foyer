@@ -200,3 +200,63 @@ avant = "if ($nouvelle !== null && $this->coffre->remplacerEnveloppe($personne, 
 apres = "if ($nouvelle !== null) {"
 tests = ["tests/Application/ProtectionTest.php"]
 note = "La nouvelle enveloppe jamais écrite : le minimum relevé, les clés restées en v1 ne s'ouvrent plus."
+
+[[mutant]]
+id = "M-SEC-K06-2"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "src/Domain/Account/SecondFactorRules.php"
+avant = "return min(self::VERROU_MAX, self::VERROU_BASE * (2 ** min(10, $echecs - self::SEUIL_VERROU)));"
+apres = "return self::VERROU_BASE;"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Verrou fixe d'une minute : cinq essais par minute, sans fin, sur un code à six chiffres."
+
+[[mutant]]
+id = "M-SEC-K36-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "src/Domain/Account/Totp.php"
+avant = "if ($egal && $accepte === null && ($dernierPas === null || $p > $dernierPas)) {"
+apres = "if ($egal && $accepte === null) {"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Un code observé se rejoue tant que son pas est dans la fenêtre."
+
+[[mutant]]
+id = "M-SEC-K36-2"
+protege = "SEC-K36"
+cwe = ["CWE-307"]
+fichier = "src/Domain/Account/Totp.php"
+avant = "public const TOLERANCE = 1;"
+apres = "public const TOLERANCE = 3;"
+tests = ["tests/Unit/TotpTest.php"]
+note = "Fenêtre élargie : sept codes justes au lieu de trois à chaque essai."
+
+[[mutant]]
+id = "M-SEC-K36-3"
+protege = "SEC-K36"
+cwe = ["CWE-256"]
+fichier = "src/Application/Account/SecondFactorService.php"
+avant = "$empreintes[] = $this->empreinteCode($accountId, $code);"
+apres = "$empreintes[] = $code;"
+tests = ["tests/Application/SecondFactorTest.php"]
+note = "Codes de récupération conservés en clair : la base volée ouvre le second facteur."
+
+[[mutant]]
+id = "M-SEC-K37-1"
+protege = "SEC-K37"
+cwe = ["CWE-308"]
+fichier = "src/Domain/Account/SecondFactorRules.php"
+avant = "if ($mode === self::EXIGE || $requisPourCompte) {"
+apres = "if ($requisPourCompte) {"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Réglage « exige » sans effet : un compte non enrôlé entre sur son seul mot de passe."
+
+[[mutant]]
+id = "M-SEC-K37-2"
+protege = "SEC-K37"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/SecondFactorService.php"
+avant = "$this->store->openPreauth($this->empreintePreauth($jeton), $account->id(), $etape, $this->now() + SecondFactorRules::PREAUTH_TTL);"
+apres = "$this->store->openPreauth($jeton, $account->id(), $etape, $this->now() + SecondFactorRules::PREAUTH_TTL);"
+tests = ["tests/Application/SecondFactorTest.php"]
+note = "Session partielle conservée en clair : la base volée la rejoue."

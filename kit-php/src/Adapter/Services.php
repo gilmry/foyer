@@ -9,12 +9,16 @@ use TodoApp\Adapter\Account\NativePasswordHasher;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\PdoAttemptLimiter;
+use TodoApp\Adapter\Account\PdoSecondFactorStore;
 use TodoApp\Adapter\Account\RandomTokenGenerator;
+use TodoApp\Adapter\Account\SodiumSecretBox;
+use TodoApp\Adapter\Account\SystemRandomBytes;
 use TodoApp\Adapter\Protection\PdoCoffreDeCles;
 use TodoApp\Adapter\Protection\ProtectionFactory;
 use TodoApp\Adapter\Todo\RealClock;
 use TodoApp\Adapter\Todo\RepositoryFactory;
 use TodoApp\Adapter\Todo\UuidGenerator;
+use TodoApp\Application\Account\SecondFactorService;
 use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Application\Protection\ProtectedTodoRepository;
 use TodoApp\Application\Protection\Protecteur;
@@ -131,5 +135,24 @@ final class Services
     public function ids(): IdGenerator
     {
         return new UuidGenerator();
+    }
+
+    /**
+     * Second facteur (ADR-003). Exiger le facteur pour un rôle : un projet qui a des rôles passe ici
+     * son crochet `requisPour` (par exemple : vrai pour un compte d'administration) et règle
+     * l'instance à `facultatif`.
+     */
+    public function secondFactor(): SecondFactorService
+    {
+        return new SecondFactorService(
+            new PdoSecondFactorStore($this->pdo()),
+            $this->accounts(),
+            new SodiumSecretBox((string) ($this->config['secret'] ?? '')),
+            new SystemRandomBytes(),
+            $this->attempts(),
+            $this->tokenFingerprint(),
+            $this->clock(),
+            (string) ($this->config['second_factor'] ?? 'exige'),
+        );
     }
 }

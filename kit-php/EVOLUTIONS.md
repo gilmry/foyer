@@ -13,6 +13,36 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Second facteur et jeton depuis la session (foyer#48, foyer#46, ADR-003 du kit)**, repris de
+  kit-fastapi, mêmes opérations et mêmes schémas de contrat : connexion en deux temps (`LoginView.step`
+  = `complete`, `mfa`, `enrolement`), session partielle de dix minutes sur un cookie à part
+  (`kit_preauth`, cantonné à `/api/auth/second-factor`, conservée sous empreinte), TOTP RFC 6238
+  (secret chiffré XChaCha20-Poly1305 sous une clé dérivée du secret d'instance, lié au compte, pas
+  à usage unique), dix codes de récupération sous empreinte HMAC, verrouillage croissant par
+  courriel partagé par mot de passe et code (60 s au cinquième échec, doublé, plafond 1 h,
+  `Retry-After`), exigé par défaut (`KIT_SECOND_FACTEUR` = `exige` | `facultatif` | `suspendu`,
+  crochet `requisPour` par compte). `POST /api/tokens` n'accepte plus d'identifiants : session
+  complète de moins de cinq minutes. Écrans de l'îlot (code, enrôlement, codes de récupération),
+  `php bin/account.php reset-second-factor`, règles C1 (jeton depuis la session, `preauthCookie`
+  cantonné). Exigences SEC-K35 à SEC-K38, SEC-K06 réécrite, 6 mutants déclarés.
+  - **Mesuré** : `e2e-apiplatform` 🟢 (deux temps, cookies, session partielle refusée ailleurs,
+    code faux, code de récupération à usage unique, jeton depuis la session seulement, 429 et
+    `Retry-After: 60`, remise à zéro par l'outil) ; `visuel` 🟢 avec trois goldens nouveaux (clé et
+    codes masqués) ; `unit` (TOTP sur les vecteurs de la RFC, service), `contrat`, `verify`,
+    `mutants`, `sast`, `trace-sec` 🟢.
+  - **Zone** : code du projet (domaine, application, adaptateurs, HTTP, contrat, îlot, harnais,
+    migration 0005) ; aucun fichier du socle.
+  - **Cassant** : contrat (`login` rend `LoginView` ; `issueToken` sans corps, `sessionCookie`) ;
+    un compte ne se connecte plus sur son seul mot de passe. **Conduite** : appliquer la migration
+    0005 ; régénérer le client et reprendre les écrans de l'îlot (ou ceux du projet) ; prévenir les
+    utilisateurs, qui enrôlent leur facteur à la connexion suivante (ou régler `facultatif` le
+    temps de prévenir) ; tout client qui demandait un jeton avec un mot de passe ouvre une session
+    d'abord, ou passe par `php bin/account.php token` ; le harnais du projet se connecte par
+    `harness/connexion.py` ou `e2e_session`. Changer le secret d'instance ferme désormais aussi les
+    seconds facteurs (chaque compte à remettre à zéro).
+  - **Reste** : Argon2id pour les mots de passe (foyer#48) ; révocation des sessions et jetons par
+    `reset-second-factor` (kit-php n'a pas encore de révocation par compte).
+
 - ⚠️ **Protection par personne (foyer#59, ADR-002 du kit)**, reprise de kit-actix : port
   `Chiffreur` et `CoffreDeCles` (`src/Domain/Protection/`), décorateur `ProtectedTodoRepository`
   et cas d'usage `EffacerPersonne`, `ReenvelopperCles` (`src/Application/Protection/`), adaptateurs

@@ -9,7 +9,8 @@
   // Client généré et TYPÉ (issu d'OpenAPI) = seule porte d'accès à l'API.
   const client = createTodosClient(createBrowserTransport(() => token));
 
-  // 'chargement' → 'connexion' (l'API a répondu 401) ou 'pret'.
+  // 'chargement' → 'connexion' (l'API a répondu 401) → 'code' ou 'enrolement' puis 'codes'
+  // (second facteur) → 'pret'.
   let vue = $state('chargement');
   // Ce que l'adaptateur HTTP servi sait faire, d'après la sonde : session (formulaire de
   // connexion) ou jeton porteur seulement (champ de jeton) ; inscription ouverte ou non.
@@ -24,6 +25,11 @@
   let password = $state('');
   let jeton = $state('');
   let error = $state('');
+  // Second facteur (ADR-003) : code à six chiffres, secret à enrôler, codes de récupération.
+  let code = $state('');
+  let secret = $state('');
+  let lienOtp = $state('');
+  let codesRecuperation = $state([]);
 
   /** Toute réponse 401 ramène au formulaire de connexion. */
   function echec(e) {
@@ -78,8 +84,21 @@
         jeton = '';
       } else {
         if (inscription) await client.register({ email, password });
-        await client.login({ email, password });
+        const suite = await client.login({ email, password });
         password = '';
+        if (suite.step === 'mfa') {
+          code = '';
+          vue = 'code';
+          return;
+        }
+        if (suite.step === 'enrolement') {
+          const e = await client.startSecondFactorEnrolment();
+          secret = e.secret;
+          lienOtp = e.otpauthUri;
+          code = '';
+          vue = 'enrolement';
+          return;
+        }
       }
       await ouvrir();
       if (vue !== 'pret' && !error) error = parSession ? 'Identifiants refusés.' : 'Jeton refusé.';
@@ -87,6 +106,40 @@
       // Ici, 401 = identifiants refusés : on reste sur le formulaire, avec le message de l'API.
       error = e?.message ?? 'Erreur';
     }
+  }
+
+  async function onCode(ev) {
+    ev.preventDefault();
+    error = '';
+    try {
+      await client.verifySecondFactor({ code: code.trim() });
+      code = '';
+      await ouvrir();
+    } catch (e) {
+      code = '';
+      error = e?.message ?? 'Code refusé.';
+    }
+  }
+
+  async function onConfirmer(ev) {
+    ev.preventDefault();
+    error = '';
+    try {
+      const r = await client.confirmSecondFactorEnrolment({ code: code.trim() });
+      code = '';
+      secret = '';
+      lienOtp = '';
+      codesRecuperation = r.recoveryCodes;
+      vue = 'codes';
+    } catch (e) {
+      code = '';
+      error = e?.message ?? 'Code refusé.';
+    }
+  }
+
+  async function onCodesNotes() {
+    codesRecuperation = [];
+    await ouvrir();
   }
 
   async function onDeconnexion() {
@@ -163,6 +216,28 @@
         <button type="submit">Utiliser ce jeton</button>
       {/if}
     </form>
+  {:else if vue === 'code'}
+    <form class="auth" onsubmit={onCode}>
+      <p class="hint">Saisissez le code de votre application d'authentification, ou un code de récupération.</p>
+      <input type="text" bind:value={code} placeholder="Code à six chiffres" aria-label="Code du second facteur" autocomplete="one-time-code" inputmode="numeric" required />
+      <button type="submit">Valider</button>
+    </form>
+  {:else if vue === 'enrolement'}
+    <form class="auth" onsubmit={onConfirmer}>
+      <p class="hint">Un second facteur protège ce compte. Ajoutez cette clé à votre application d'authentification, puis saisissez le code qu'elle affiche.</p>
+      <code class="secret" aria-label="Clé du second facteur">{secret}</code>
+      <a class="link" href={lienOtp}>Ouvrir dans l'application</a>
+      <input type="text" bind:value={code} placeholder="Code à six chiffres" aria-label="Code du second facteur" autocomplete="one-time-code" inputmode="numeric" required />
+      <button type="submit">Activer</button>
+    </form>
+  {:else if vue === 'codes'}
+    <div class="auth">
+      <p class="hint">Notez ces codes de récupération : chacun sert une fois, si vous perdez votre application. Ils ne seront plus montrés.</p>
+      <ul class="codes" aria-label="Codes de récupération">
+        {#each codesRecuperation as c (c)}<li><code>{c}</code></li>{/each}
+      </ul>
+      <button type="button" onclick={onCodesNotes}>J'ai noté mes codes</button>
+    </div>
   {:else if vue === 'pret'}
     <p class="session">
       <span>{compte?.email}</span>
@@ -222,4 +297,7 @@
   .hint { color: #555; margin: 0; }
   .error { color: #c00; }
   .empty { color: #777; }
+  .secret { font-size: 1rem; letter-spacing: 0.1em; word-break: break-all; padding: 0.5rem; background: #f5f5f5; }
+  ul.codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
+  ul.codes li { border: none; padding: 0.1rem 0; }
 </style>

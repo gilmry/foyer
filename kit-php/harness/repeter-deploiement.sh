@@ -169,7 +169,7 @@ verifier "la base, son utilisateur et le site ont été créés par l'API (3 cr�
 verifier "le site créé est un site PHP, racine sur courant/public" grep -q '"type":"php","path":"kit/courant/public"' "$JOURNAL.1"
 refus_retour() { ! revenir > "$TMP/revenir-0.log" 2>&1 && grep -q 'aucune version précédente' "$TMP/revenir-0.log" && [ "$(sur_cible "basename \$(readlink $DOSSIER/courant)")" = "$V1" ]; }
 verifier "retour arrière sans version précédente : refusé, rien n'est changé" refus_retour
-verifier "les quatre migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 4 appliquée(s)' "$JOURNAL.1"
+verifier "les cinq migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 5 appliquée(s)' "$JOURNAL.1"
 verifier "configuration de l'instance : droits 600, hors de la racine du site" sur_cible "test \"\$(stat -c %a $DOSSIER/config.php)\" = 600 && test \"\$(stat -c %a $DOSSIER/.dbpass)\" = 600"
 verifier "la configuration ferme l'inscription et vise l'adaptateur de référence" sur_cible "grep -q \"'registration' => 'closed'\" $DOSSIER/config.php && grep -q \"'http' => 'apiplatform'\" $DOSSIER/config.php"
 verifier "vendor/ est arrivé par l'archive (le serveur n'a pas Composer)" sur_cible "test -f $DOSSIER/courant/vendor/autoload.php"
@@ -209,7 +209,7 @@ verifier "rien n'est recréé chez l'hébergeur : toujours 3 créations, aucune 
 verifier "configuration inchangée (même somme de contrôle)" test "$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")" = "$SOMME_CONFIG"
 verifier "version précédente présente, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V1 && test -f $DOSSIER/versions/$V1/public/index.php"
 verifier "données intactes : la donnée témoin est toujours là" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage'"
-verifier "les migrations tracées sont toujours quatre" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 4
+verifier "les migrations tracées sont toujours cinq" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 5
 verifier "le login de l'application n'a aucun privilège global" bash -c "echo \"SHOW GRANTS FOR '$DB'@'%';\" | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | grep 'ON \*\.\*' | grep -q 'GRANT USAGE'"
 if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 
@@ -225,7 +225,7 @@ echo "▶ retour arrière (revenir.sh), puis retour à la version quittée"
 if revenir > "$TMP/revenir-1.log" 2>&1; then ok "revenir.sh sort en 0"; else ko "revenir.sh"; cat "$TMP/revenir-1.log"; fi
 verifier "retour arrière vu AUSSITÔT par tous les processus PHP ($V1, 12 requêtes de suite, sans redémarrer PHP)" toutes_versions "$V1"
 verifier "la version quittée est gardée, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V2"
-verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 4 ]"
+verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 5 ]"
 if revenir > "$TMP/revenir-2.log" 2>&1; then ok "revenir.sh rejoué sort en 0"; else ko "revenir.sh rejoué"; cat "$TMP/revenir-2.log"; fi
 verifier "rejoué, le script remet la version quittée ($V2, 12 requêtes de suite)" toutes_versions "$V2"
 verifier "les retours n'ont rien créé chez l'hébergeur" test "$(creations)" = 3
@@ -264,7 +264,7 @@ for http in apiplatform vanilla; do
       ko "$http × $persistence : la sonde de santé n'annonce pas cette combinaison"; RESULTAT["$http/$persistence"]="🔴"; continue
     fi
     if [ "$http" = apiplatform ]; then
-      E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
+      E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
         E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
     else
       E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_TOKEN="$(jeton "$A_EMAIL")" E2E_B_TOKEN="$(jeton "$B_EMAIL")" \
@@ -278,7 +278,7 @@ done
 par_ssh "sed -i \"s/'http' => '[a-z]*'/'http' => 'apiplatform'/; s/'persistence' => '[a-z]*'/'persistence' => 'cqrs'/\" $DOSSIER/config.php"
 attendre_sante '"http":"apiplatform","persistence":"cqrs"' || ko "retour à la combinaison de référence"
 # Le profil public (celui qu'on joue contre un hébergeur réel) est prouvé ici, sans pause.
-E2E_PROFIL=public E2E_PAUSE=0 E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE=cqrs E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
+E2E_PROFIL=public E2E_PAUSE=0 E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE=cqrs E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
   E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke-public.log" 2>&1 && r=0 || r=$?
 if [ "$r" = 0 ]; then ok "profil public du smoke : vert ($(grep -c '✓' "$TMP/smoke-public.log" || true) vérifications)"
 else grep -E '✗' "$TMP/smoke-public.log" | sed 's/^/    /'; ko "profil public du smoke : rouge"; fi

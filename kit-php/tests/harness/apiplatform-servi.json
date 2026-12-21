@@ -1,5 +1,38 @@
 {
  "paths": {
+  "/api/auth/second-factor/enrolment": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     },
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/auth/second-factor/enrolment/confirm": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     },
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/auth/second-factor/verify": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     }
+    ]
+   }
+  },
   "/api/health": {
    "get": {
     "security": []
@@ -59,7 +92,7 @@
    }
   },
   "/api/todos/{id}": {
-   "delete": {
+   "get": {
     "security": [
      {
       "sessionCookie": []
@@ -69,7 +102,7 @@
      }
     ]
    },
-   "get": {
+   "delete": {
     "security": [
      {
       "sessionCookie": []
@@ -92,7 +125,11 @@
   },
   "/api/tokens": {
    "post": {
-    "security": []
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ]
    }
   },
   "/api/tokens/current": {

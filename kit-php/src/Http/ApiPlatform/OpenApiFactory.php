@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TodoApp\Http\ApiPlatform;
 
+use TodoApp\Http\ApiPlatform\Security\AuthenticationResponder;
+
 use ApiPlatform\OpenApi\Factory\OpenApiFactoryInterface;
 use ApiPlatform\OpenApi\Model\Operation;
 use ApiPlatform\OpenApi\Model\PathItem;
@@ -31,7 +33,8 @@ final class OpenApiFactory implements OpenApiFactoryInterface
 
         $schemes = $openApi->getComponents()->getSecuritySchemes() ?? new \ArrayObject();
         $schemes['sessionCookie'] = new SecurityScheme(type: 'apiKey', description: 'Session ouverte par POST /api/login.', name: Kernel::SESSION_COOKIE, in: 'cookie');
-        $schemes['bearerToken'] = new SecurityScheme(type: 'http', description: 'Jeton opaque émis par POST /api/tokens.', scheme: 'bearer');
+        $schemes['bearerToken'] = new SecurityScheme(type: 'http', description: 'Jeton opaque émis par POST /api/tokens, depuis une session récente.', scheme: 'bearer');
+        $schemes['preauthCookie'] = new SecurityScheme(type: 'apiKey', description: 'Session partielle du second facteur (dix minutes), posée par POST /api/login ; n\'ouvre que les routes du second facteur.', name: AuthenticationResponder::PREAUTH_COOKIE, in: 'cookie');
         $openApi = $openApi->withComponents($openApi->getComponents()->withSecuritySchemes($schemes));
 
         $paths = $openApi->getPaths();
@@ -54,10 +57,18 @@ final class OpenApiFactory implements OpenApiFactoryInterface
         $secured = static fn (string $id, string $summary, array $responses, array $security = self::SECURED): Operation
             => new Operation(operationId: $id, tags: ['Compte'], responses: $responses, summary: $summary, security: $security);
 
-        $paths->addPath('/api/login', new PathItem(post: $public('login', 'Ouvre une session (cookie)', ['200' => ['description' => 'Session ouverte'], '401' => ['description' => 'Identifiants refusés'], '429' => ['description' => 'Trop de tentatives']], $credentials)));
+        $code = new RequestBody(content: new \ArrayObject(['application/json' => ['schema' => [
+            'type' => 'object', 'required' => ['code'], 'additionalProperties' => false, 'properties' => ['code' => ['type' => 'string']],
+        ]]]), required: true);
+        $preauth = [['preauthCookie' => []]];
+        $enrolement = [['preauthCookie' => []], ['sessionCookie' => []]];
+        $paths->addPath('/api/login', new PathItem(post: $public('login', 'Premier temps de la connexion : session, ou session partielle du second facteur', ['200' => ['description' => 'Étape suivante (complete, mfa ou enrolement)'], '401' => ['description' => 'Identifiants refusés'], '429' => ['description' => 'Trop de tentatives']], $credentials)));
+        $paths->addPath('/api/auth/second-factor/verify', new PathItem(post: $secured('verifySecondFactor', 'Second temps de la connexion', ['200' => ['description' => 'Session ouverte'], '401' => ['description' => 'Code refusé'], '422' => ['description' => 'Code attendu'], '429' => ['description' => 'Trop d\'essais']], $preauth)->withRequestBody($code)));
+        $paths->addPath('/api/auth/second-factor/enrolment', new PathItem(post: $secured('startSecondFactorEnrolment', 'Tire un secret TOTP', ['200' => ['description' => 'Secret, montré une fois'], '401' => ['description' => 'Authentification requise'], '409' => ['description' => 'Facteur déjà actif']], $enrolement)));
+        $paths->addPath('/api/auth/second-factor/enrolment/confirm', new PathItem(post: $secured('confirmSecondFactorEnrolment', 'Active le facteur, remet les codes de récupération', ['200' => ['description' => 'Codes de récupération, montrés une fois'], '401' => ['description' => 'Code refusé'], '409' => ['description' => 'Aucun enrôlement en attente'], '422' => ['description' => 'Code attendu'], '429' => ['description' => 'Trop d\'essais']], $enrolement)->withRequestBody($code)));
         $paths->addPath('/api/logout', new PathItem(post: $secured('logout', 'Ferme la session', ['204' => ['description' => 'Session fermée']], [['sessionCookie' => []]])));
         $paths->addPath('/api/register', new PathItem(post: $public('register', 'Crée un compte (si l\'inscription est ouverte)', ['202' => ['description' => 'Demande acceptée (même réponse que le courriel ait déjà un compte ou non)'], '403' => ['description' => 'Inscription fermée'], '422' => ['description' => 'Validation refusée'], '429' => ['description' => 'Trop de demandes']], $credentials)));
-        $paths->addPath('/api/tokens', new PathItem(post: $public('issueToken', 'Émet un jeton porteur', ['201' => ['description' => 'Jeton émis'], '401' => ['description' => 'Identifiants refusés'], '429' => ['description' => 'Trop de tentatives']], $credentials)));
+        $paths->addPath('/api/tokens', new PathItem(post: $secured('issueToken', 'Émet un jeton porteur, depuis une session récente', ['201' => ['description' => 'Jeton émis'], '401' => ['description' => 'Session absente ou trop ancienne']], [['sessionCookie' => []]])));
         $paths->addPath('/api/tokens/current', new PathItem(delete: $secured('revokeToken', 'Révoque le jeton porteur courant', ['204' => ['description' => 'Jeton révoqué']], [['bearerToken' => []]])));
         $paths->addPath('/api/me', new PathItem(get: $secured('me', 'Compte courant', ['200' => ['description' => 'Compte courant'], '401' => ['description' => 'Authentification requise']])));
         $paths->addPath('/api/health', new PathItem(get: $public('health', 'Sonde de santé', ['200' => ['description' => 'Service et base joignables'], '503' => ['description' => 'Service indisponible']])));
