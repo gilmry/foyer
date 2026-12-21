@@ -64,7 +64,7 @@ A="http://127.0.0.1:$PORT_APP"
 
 # 1. Page de pilotage et bandeau.
 attendre 120 "page de pilotage injoignable" curl -sf "$P/"
-curl -sf "$P/" | grep -q "Retouche UX : données fictives uniquement" || echec "bandeau « retouche UX » absent"
+curl -sf "$P/" | grep "Retouche UX : données fictives uniquement" >/dev/null || echec "bandeau « retouche UX » absent"
 echo "  ✓ page de pilotage et bandeau"
 
 # 2. Terminal : identifiants exigés.
@@ -96,7 +96,7 @@ echo "  ✓ réseau sortant : fournisseur du modèle et npm admis, hors liste re
 
 # 4. Application par Vite, /api relayé au back (première compilation : longue).
 attendre 120 "Vite ne sert pas l'application" curl -sf "$A/"
-curl -sf "$A/" | grep -q 'id="todoSection"' || echec "la page de l'îlot n'est pas servie"
+curl -sf "$A/" | grep 'id="todoSection"' >/dev/null || echec "la page de l'îlot n'est pas servie"
 echo "  … compilation du back (jusqu'à ${DELAI_BACK} s la première fois)"
 attendre "$DELAI_BACK" "le back ne répond pas sur /api/health par Vite" curl -sf "$A/api/health"
 echo "  ✓ application par Vite, /api/health par le relais"
@@ -104,7 +104,7 @@ echo "  ✓ application par Vite, /api/health par le relais"
 # 5. Front : une sauvegarde est servie sans redémarrage.
 MARQUE="marque-atelier-$$"
 printf '\n<p hidden>%s</p>\n' "$MARQUE" >> "$COPIE/frontend-todos/src/Todos.svelte"
-module_marque() { curl -sf "$A/src/Todos.svelte?t=$(date +%s%N)" | grep -q "$MARQUE"; }
+module_marque() { curl -sf "$A/src/Todos.svelte?t=$(date +%s%N)" | grep -- "$MARQUE" >/dev/null; }
 attendre 30 "Vite ne sert pas la modification de l'îlot" module_marque
 echo "  ✓ front : la modification de l'îlot est servie"
 

@@ -326,6 +326,13 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     de `réponse 5xx <code> <méthode> <motif>` à la ligne d'accès, et compte les 5xx sur le statut ;
     le volume du journal croît d'une ligne par requête.
 
+- ➕ **Gate `atelier` : plus de faux rouge par SIGPIPE**. Sous `pipefail`, `curl … | grep -q` rougissait
+  quand `grep -q` s'arrêtait au premier résultat avant que `curl` ait tout écrit (curl sort en 23) :
+  le passage de `ci.sh` du 2026-12-21 a rougi sur « bandeau « retouche UX » absent » alors que la page
+  était servie. Trois vérifications de `harness/e2e-atelier.sh` passent à `grep … >/dev/null`, comme
+  kit-fastapi et la règle déjà écrite dans `harness/verify.sh`.
+  - **Zone** : code du projet (`harness/e2e-atelier.sh`). **Conduite** : reprendre.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
