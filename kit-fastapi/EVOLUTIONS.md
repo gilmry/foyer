@@ -13,6 +13,19 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ⚠️ **Index aveugle du courriel** (ADR-005 §9, point 11 de l'ADR-002 de `kit-actix`) : sous
+  `par-personne`, le courriel est chiffré sous la clé de sa personne et retrouvé par un HMAC calculé
+  par OpenBao (clé `<OPENBAO_CLE>-index`, type hmac, `OPENBAO_CLE_INDEX`) ; un compte dont la clé
+  est détruite est introuvable, même restauré d'une sauvegarde. Migration `0006` (`email` en
+  `TEXT`, colonne `email_index` unique). Le port de persistance des comptes devient `AccountStore`
+  (`find_by_index`, `add(compte, index)`, `set_email`, `index_of`), enveloppé par
+  `ComptesProteges` ; `protect-existing` et `renew-keys` réécrivent aussi le courriel. Exigence
+  `SEC-K44`.
+  - **Zone** : code du projet. **Conduite** : jouer la migration `0006` ; un dépôt de comptes propre
+    au projet implémente `AccountStore` au lieu d'`AccountRepository` (rechercher par
+    `email_index`) ; toute requête SQL du projet qui cherche un compte par `accounts.email` passe
+    par le dépôt (sous `par-personne`, la colonne est chiffrée). Aux nouveaux standards : créer la
+    clé d'index dans OpenBao (`cle-maitresse.sh` la porte), puis `protect-existing`.
 - ➕ **Protection par personne et effacement cryptographique** (ADR-005, foyer#59, contrat commun
   avec `kit-actix`) : `TODO_PROTECTION=par-personne` chiffre le titre sous la clé de son
   propriétaire, enveloppée par OpenBao dans un coffre de clés séparé ; `DELETE /api/auth/me`

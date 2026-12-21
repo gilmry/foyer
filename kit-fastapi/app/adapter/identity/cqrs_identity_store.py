@@ -1,6 +1,6 @@
 """Persistance de l'identité — option CQRS (SQL pur, psycopg) : comptes, jetons, essais.
 (Second facteur : `cqrs_second_factor_store.py`.)
-Implémente les ports AccountRepository, TokenRepository et LoginAttempts."""
+Implémente les ports AccountStore (formes stockées, ADR-005 §9), TokenRepository et LoginAttempts."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -22,22 +22,34 @@ class CqrsAccountRepository:
         self._conn.commit()
         return Account(id=row[0], email=row[1], password_hash=row[2], created_at=row[3]) if row else None
 
-    def find_by_email(self, email: str) -> Account | None:
-        return self._one("email", email)
+    def find_by_index(self, email_index: str) -> Account | None:
+        return self._one("email_index", email_index)
 
     def find(self, account_id: str) -> Account | None:
         return self._one("id", account_id)
 
-    def add(self, account: Account) -> bool:
+    def add(self, account: Account, email_index: str) -> bool:
         with self._conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO accounts (id, email, password_hash, created_at) VALUES (%s, %s, %s, %s) "
-                "ON CONFLICT (email) DO NOTHING",
-                (account.id, account.email, account.password_hash, account.created_at),
+                "INSERT INTO accounts (id, email, email_index, password_hash, created_at) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (email_index) DO NOTHING",
+                (account.id, account.email, email_index, account.password_hash, account.created_at),
             )
             added = cur.rowcount == 1
         self._conn.commit()
         return added
+
+    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute("UPDATE accounts SET email = %s, email_index = %s WHERE id = %s", (email, email_index, account_id))
+        self._conn.commit()
+
+    def index_of(self, account_id: str) -> str | None:
+        with self._conn.cursor() as cur:
+            cur.execute("SELECT email_index FROM accounts WHERE id = %s", (account_id,))
+            row = cur.fetchone()
+        self._conn.commit()
+        return row[0] if row else None
 
     def delete(self, account_id: str) -> bool:
         # Les clés étrangères suppriment en cascade sessions, jetons, second facteur et todos.

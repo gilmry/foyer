@@ -33,7 +33,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Protocol
 
-from .chiffrement import Chiffreur, ChiffrementError, CleDonnees, CleEnveloppee
+from .chiffrement import ChiffrementError, Chiffreur, CleDonnees, CleEnveloppee
 from .chiffrement import Indisponible as ChiffreurIndisponible
 
 ENTETE = "pp1:"
@@ -266,6 +266,20 @@ class Protecteur:
             return self.chiffreur.dechiffrer_champ(cle, contexte, champ.chiffre)
         except ChiffrementError as exc:
             raise traduire(exc) from None
+
+    def indexer(self, contexte: str, valeur: str) -> str:
+        """Clé de recherche d'une valeur (le courriel) : la valeur elle-même aux anciens standards,
+        son index aveugle aux nouveaux. Un service de clés sans clé d'index est un refus, jamais
+        un repli sur le clair."""
+        if self.niveau is Protection.CLAIR:
+            return valeur
+        try:
+            index = self.chiffreur.indexer(contexte, valeur)
+        except ChiffrementError as exc:
+            raise traduire(exc) from None
+        if index is None:
+            raise ProtectionIndisponible("index aveugle exigé, mais le service de clés n'en calcule pas")
+        return index
 
     def a_reecrire(self, stocke: str, active: CleId | None) -> bool:
         """Faut-il réécrire ce champ ? Oui s'il est clair alors que la protection est active, ou

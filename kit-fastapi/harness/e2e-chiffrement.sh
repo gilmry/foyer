@@ -3,7 +3,8 @@
 # PostgreSQL (base métier ET coffre de clés, deux bases) et OpenBao en mode dev.
 #
 #   @happy     clair, local, openbao, openbao-cache : un todo écrit se relit ;
-#   @security  rien en clair dans la base métier hors de la variante clair (son témoin), une clé par
+#   @security  rien en clair dans la base métier (titre, courriel et son index aveugle) hors de la
+#              variante clair (son témoin), une clé par
 #              personne, rangée enveloppée dans le coffre (60 octets en local, `vault:v1:` par transit) ;
 #   @negative  OpenBao arrêté : 503, aucun titre dans la réponse ;
 #   @edge      openbao-cache : OpenBao arrêté, la lecture passe pendant le TTL (aucun appel), puis 503.
@@ -74,14 +75,18 @@ for variante in clair local openbao openbao-cache; do
   qui=$(proprietaire "$variante")
   brut=$(stocke "$qui" "$id")
   cles=$(cles_sql "SELECT count(*) FROM cles_personnes WHERE personne_id = '$qui'")
+  courriel=$(kit_sql "SELECT email || ' ' || email_index FROM accounts WHERE id = '$qui'")
   case "$variante" in
     clair)
       assert "@security témoin : la variante clair range le titre en clair" "$titre" "$brut"
-      assert "@security aucune clé sans protection" 0 "$cles" ;;
+      assert "@security aucune clé sans protection" 0 "$cles"
+      assert "@security témoin : courriel clair, index = courriel" 2 "$(printf '%s' "$courriel" | grep -o '@exemple.invalid' | wc -l | tr -d ' ')" ;;
     *)
       assert "@security titre absent de la base métier" 0 "$(printf '%s' "$brut" | grep -c "$titre" || true)"
       assert "@security titre rangé chiffré (pp1:)" pp1 "${brut:0:3}"
       assert "@security une clé pour la personne" 1 "$cles"
+      assert "@security courriel absent de la base métier (chiffré, index aveugle)" "0 pp1 vault:v1:" \
+        "$(printf '%s' "$courriel" | grep -c '@' || true) ${courriel:0:3} $(printf '%s' "$courriel" | cut -d' ' -f2 | cut -c1-9)"
       if [ "$variante" = local ]; then
         assert "@security clé enveloppée (nonce, clé, étiquette : 60 octets)" 60 \
           "$(cles_sql "SELECT length(cle_enveloppee) FROM cles_personnes WHERE personne_id = '$qui'")"

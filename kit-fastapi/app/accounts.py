@@ -17,9 +17,11 @@ Protection par personne (ADR-005, `TODO_PROTECTION=par-personne`) :
 
   erase <courriel>            droit à l'effacement : détruit les clés de la personne (journalisé,
                               sans donnée personnelle), puis le compte et ce qui en dépend.
-  protect-existing            chiffre sous la clé de leur propriétaire les titres clairs hérités
-                              (passage aux nouveaux standards, sans arrêt ; rejouable).
-  renew-keys <courriel>       compromission : nouvelle clé, titres réécrits, anciennes détruites.
+  protect-existing            chiffre sous la clé de leur personne les courriels (index aveugle
+                              compris) et les titres clairs hérités (passage aux nouveaux
+                              standards, sans arrêt ; rejouable).
+  renew-keys <courriel>       compromission : nouvelle clé, courriel et titres réécrits, puis
+                              anciennes clés détruites (un compte n'est jamais perdu).
   rewrap                      après rotation de la clé maîtresse : réenveloppe toutes les clés
                               sous la version courante ; donne la plus ancienne version en usage.
   replay-journal              après restauration d'une sauvegarde du coffre de clés : détruit de
@@ -41,6 +43,12 @@ from app.adapter.todo.uuid_generator import UuidGenerator
 from app.application.identity.register_account import RegisterAccount
 from app.domain.identity import rules
 from app.domain.identity.exceptions import AccountValidationError, EmailAlreadyUsedError
+
+
+def _ligne(email: str) -> tuple[str] | None:
+    """Le compte de ce courriel, retrouvé par le dépôt (index aveugle aux nouveaux standards)."""
+    personne = _personne(email)
+    return (personne,) if personne else None
 
 
 def create(email: str) -> int:
@@ -67,7 +75,7 @@ def adopt(email: str) -> int:
 
     from app.config import dsn
     with psycopg.connect(dsn()) as conn:
-        row = conn.execute("SELECT id FROM accounts WHERE email = %s", (rules.normalize_email(email),)).fetchone()
+        row = _ligne(email)
         if row is None:
             sys.stderr.write("accounts adopt : compte inconnu\n")
             return 1
@@ -86,7 +94,7 @@ def revoke(email: str) -> int:
 
     from app.config import dsn
     with psycopg.connect(dsn()) as conn:
-        row = conn.execute("SELECT id FROM accounts WHERE email = %s", (rules.normalize_email(email),)).fetchone()
+        row = _ligne(email)
         if row is None:
             sys.stderr.write("accounts revoke : compte inconnu\n")
             return 1
@@ -101,7 +109,7 @@ def reset_second_factor(email: str) -> int:
 
     from app.config import dsn
     with psycopg.connect(dsn()) as conn:  # une transaction : tout ou rien
-        row = conn.execute("SELECT id FROM accounts WHERE email = %s", (rules.normalize_email(email),)).fetchone()
+        row = _ligne(email)
         if row is None:
             sys.stderr.write("accounts reset-second-factor : compte inconnu\n")
             return 1
@@ -140,8 +148,8 @@ def protect_existing() -> int:
     with psycopg.connect(dsn()) as conn:
         personnes = [r[0] for r in conn.execute("SELECT id FROM accounts ORDER BY id").fetchall()]
     with persistence() as p:
-        traitees, reecrits = ProtegerExistant(p.todos).execute(personnes)
-    print(f"{traitees} personne(s), {reecrits} titre(s) protégé(s)")
+        bilan = ProtegerExistant(p.todos, p.accounts).execute(personnes)
+    print(f"{bilan.personnes} personne(s), {bilan.courriels} courriel(s) et {bilan.titres} titre(s) protégé(s)")
     return 0
 
 
@@ -152,8 +160,8 @@ def renew_keys(email: str) -> int:
         sys.stderr.write("accounts renew-keys : compte inconnu\n")
         return 1
     with persistence() as p:
-        n = RenouvelerCles(p.todos).execute(personne)
-    print(f"clé renouvelée, {n} titre(s) réécrit(s), anciennes clés détruites")
+        n = RenouvelerCles(p.todos, p.accounts).execute(personne)
+    print(f"clé renouvelée, courriel et {n} titre(s) réécrits, anciennes clés détruites")
     return 0
 
 

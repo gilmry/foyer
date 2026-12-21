@@ -119,6 +119,9 @@ ensure_openbao() {
   curl -sf "$base/v1/sys/health" >/dev/null 2>&1 || { echo "[kit] OpenBao n'a pas démarré à temps" >&2; return 1; }
   curl -s -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/sys/mounts/transit" -d '{"type":"transit"}'
   curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-fastapi"
+  # Clé de l'index aveugle du courriel (ADR-005 §9) : type hmac, elle ne sort jamais du transit.
+  curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-fastapi-index" \
+    -d '{"type":"hmac","key_size":32}'
 }
 arreter_openbao() { docker stop "$OPENBAO_NOM" >/dev/null 2>&1 || true; }
 

@@ -73,7 +73,29 @@ son journal, ou l'on rejoue le journal le plus récent.
 `harness/e2e-chiffrement.sh` (les quatre variantes, rien en clair en base, 503 sans OpenBao, cache
 pendant le TTL puis 503) ; `harness/e2e-effacement.sh` (deux bases, chiffré seul, rotation et
 `rewrap`, enveloppe v1 refusée, effacement journalisé, sauvegarde métier illisible, sauvegarde du
-coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K43` du modèle de menaces.
+coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K44` du modèle de menaces.
+
+**9. Index aveugle du courriel** (repris du point 11 de l'ADR-002 de `kit-actix`). Le courriel est
+chiffré sous la clé de sa personne (contexte `compte:<id>:email`) comme tout autre champ, et
+retrouvé par un **index aveugle** : HMAC-SHA-256 de `courriel ‖ 0x00 ‖ <courriel normalisé>` sous
+une clé d'index `<OPENBAO_CLE>-index` du transit (`transit/hmac/…`, type hmac), qui ne quitte
+jamais OpenBao (`OPENBAO_CLE_INDEX` pour un autre nom). Port : `Chiffreur.indexer` ; service :
+`Protecteur.indexer` ; décorateur `ComptesProteges` au-dessus du port de stockage `AccountStore`
+(CQRS et ORM). La clé d'index est **une seconde entrée du fichier SOPS** de la clé maîtresse
+(`index`), importée en BYOK **sans rotation** : la tourner obligerait à recalculer tous les index,
+et sa fuite seule ne révèle rien (il faut aussi la base pour tenter un dictionnaire). Aux anciens
+standards, l'index est le courriel lui-même : rien ne change.
+- Migration `0006` : `email` en `TEXT`, colonne `email_index` (unicité) ; elle ne redescend pas tant
+  qu'un courriel est chiffré ou indexé (contrainte `ck_accounts_index_clair`) : on ne déchiffre pas
+  en masse par une migration.
+- Rétrofit : `protect-existing` réécrit courriels, index et titres ; `renew-keys` rechiffre le
+  courriel **avant** de détruire l'ancienne clé (un compte n'est jamais perdu).
+- Sans clé d'index : 503, jamais de repli sur le clair. Compte dont la clé est détruite :
+  **introuvable** (connexion 401, session restaurée 401), même revenu d'une sauvegarde.
+- Le sujet du verrou de connexion (`login_attempts`) reste une empreinte à clé d'instance du
+  courriel, purgée : il sert à freiner, jamais à retrouver.
+- Une inscription en doublon laisse une clé de personne orpheline : elle ne chiffre rien et ne
+  nomme personne.
 
 ## Alternatives écartées
 
@@ -86,7 +108,8 @@ coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K43` du modèle de
 
 - Un projet aux nouveaux standards dépend d'OpenBao en production (disponibilité : 503 sans lui).
 - La base de clés se sauvegarde **à part** de la base métier, et son journal avec soin.
-- Le titre n'est plus cherchable ni triable en SQL sous `par-personne`.
+- Le titre n'est plus cherchable ni triable en SQL sous `par-personne`, le courriel non plus
+  (seulement retrouvable, à l'identique, par son index aveugle).
 
 ## Points ouverts (non livrés dans ce kit à cette date)
 
@@ -95,9 +118,5 @@ coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K43` du modèle de
   à reprendre de `kit-actix`.
 - **Restauration de la clé maîtresse** par SOPS et age (clés temporaires dans les gates) : gate
   `e2e-restauration-cle.sh` à reprendre de `kit-actix`.
-- **Index aveugle du courriel** : le courriel reste en clair ; restaurer une sauvegarde de la base
-  métier ramène le **compte** d'une personne effacée (courriel compris, sans aucune donnée
-  lisible), et le journal, qui ne nomme personne, ne permet pas de le retrouver. Limite à dire au
-  registre du projet tant que l'index aveugle n'est pas repris.
 - **Secrets TOTP** : chiffrés sous `TODO_MFA_KEY` (ADR-003), pas sous la clé de la personne ; les
   passer par le `Chiffreur` les effacerait avec elle (proposition).

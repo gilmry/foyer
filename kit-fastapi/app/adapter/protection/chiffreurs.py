@@ -10,11 +10,17 @@
   **vidé** dès qu'OpenBao répond 401, 403 ou 503 (accès révoqué, coffre scellé) ; une clé est
   oubliée avant sa destruction.
 
+L'index aveugle (`indexer`) est un HMAC-SHA-256 sous une clé d'index distincte de la clé maîtresse :
+`<OPENBAO_CLE>-index` dans le transit (type hmac, importée sans rotation), dérivée de la clé
+maîtresse locale pour `local`, absente pour `clair`.
+
 Un champ est chiffré localement par AES-256-GCM sous la clé de sa personne, avec son contexte
 (`todo:<id>:title`) en donnée associée : nonce de 96 bits ‖ corps ‖ étiquette de 128 bits."""
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 import threading
@@ -25,7 +31,13 @@ import urllib.request
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from app.domain.protection.chiffrement import CleDonnees, CleEnveloppee, Indisponible, Integrite
+from app.domain.protection.chiffrement import (
+    CleDonnees,
+    CleEnveloppee,
+    Indisponible,
+    Integrite,
+    entree_index,
+)
 
 TAILLE_CLE = 32
 TAILLE_NONCE = 12
@@ -86,6 +98,9 @@ class SansEffet:
     def reenvelopper(self, cle: CleEnveloppee) -> CleEnveloppee | None:
         return None
 
+    def indexer(self, contexte: str, valeur: str) -> str | None:
+        return None
+
 
 class Local(_ChampsAesGcm):
     variante = "local"
@@ -95,6 +110,12 @@ class Local(_ChampsAesGcm):
         if len(cle_maitresse) != TAILLE_CLE:
             raise ValueError("La clé maîtresse locale fait 32 octets.")
         self._maitresse = bytes(cle_maitresse)
+        # Clé d'index dérivée, distincte de la clé maîtresse (aucun HMAC sous la clé d'enveloppe).
+        self._index = hmac.new(self._maitresse, b"todo-cle-d-index", hashlib.sha256).digest()
+
+    def indexer(self, contexte: str, valeur: str) -> str | None:
+        empreinte = hmac.new(self._index, entree_index(contexte, valeur), hashlib.sha256).digest()
+        return "vault:v1:" + base64.b64encode(empreinte).decode("ascii")
 
     def nouvelle_cle(self) -> tuple[CleDonnees, CleEnveloppee]:
         octets = os.urandom(TAILLE_CLE)
@@ -108,9 +129,10 @@ class OpenBao(_ChampsAesGcm):
     """Moteur `transit` d'OpenBao, par son API HTTP (bibliothèque standard, délai de 5 s)."""
 
     def __init__(self, adresse: str, cle: str, jeton: str = "", role_id: str = "", secret_id: str = "",
-                 cache_ttl: int | None = None) -> None:
+                 cache_ttl: int | None = None, cle_index: str | None = None) -> None:
         self._adresse = adresse.rstrip("/")
         self._cle = cle
+        self._cle_index = cle_index or f"{cle}-index"
         self._jeton_fixe = jeton
         self._role_id, self._secret_id = role_id, secret_id
         self._jeton = jeton
@@ -145,7 +167,7 @@ class OpenBao(_ChampsAesGcm):
         requete = urllib.request.Request(self._adresse + chemin, data=json.dumps(corps).encode("utf-8"),
                                          headers=entetes, method="POST")
         try:
-            with urllib.request.urlopen(requete, timeout=_DELAI_S) as reponse:  # noqa: S310 — adresse de configuration
+            with urllib.request.urlopen(requete, timeout=_DELAI_S) as reponse:
                 return json.loads(reponse.read() or b"{}")
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403, 503):
@@ -224,3 +246,13 @@ class OpenBao(_ChampsAesGcm):
         if not nouvelle or nouvelle.version_maitresse() == CleEnveloppee(cle).version_maitresse():
             return None  # déjà sous la version courante : rien à réécrire (rejouable)
         return nouvelle
+
+    def indexer(self, contexte: str, valeur: str) -> str | None:
+        """`transit/hmac/<clé d'index>/sha2-256` : la clé ne quitte jamais OpenBao. Elle ne tourne
+        pas (importée sans rotation) : l'index reste `vault:v1:…`, donc stable."""
+        entree = base64.b64encode(entree_index(contexte, valeur)).decode("ascii")
+        data = self._appel(f"/v1/transit/hmac/{self._cle_index}/sha2-256", {"input": entree}).get("data") or {}
+        index = data.get("hmac")
+        if not isinstance(index, str) or not index.startswith("vault:"):
+            raise Integrite("OpenBao : réponse de hmac illisible")
+        return index

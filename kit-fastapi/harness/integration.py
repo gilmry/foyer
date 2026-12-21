@@ -22,37 +22,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import psycopg  # noqa: E402
+import psycopg
 
-from app import migrate  # noqa: E402
-from app.adapter.factory import persistence  # noqa: E402
-from app.adapter.identity.aes_gcm_secret_box import AesGcmSecretBox  # noqa: E402
-from app.adapter.identity.alea_du_second_facteur import AleaDuSecondFacteur  # noqa: E402
-from app.adapter.identity.argon2_password_hasher import Argon2PasswordHasher  # noqa: E402
-from app.adapter.identity.random_token_generator import RandomTokenGenerator  # noqa: E402
-from app.adapter.todo.real_clock import RealClock  # noqa: E402
-from app.adapter.todo.uuid_generator import UuidGenerator  # noqa: E402
-from app.application.identity.fingerprint import fingerprint  # noqa: E402
-from app.application.identity.issue_bearer_token import IssueBearerToken  # noqa: E402
-from app.application.identity.log_in import LogIn  # noqa: E402
-from app.application.identity.log_out import LogOut  # noqa: E402
-from app.application.identity.register_account import RegisterAccount  # noqa: E402
-from app.application.identity.resolve_identity import ResolveIdentity  # noqa: E402
-from app.application.identity.second_factor import (  # noqa: E402
-    ConfirmSecondFactorEnrolment, StartSecondFactorEnrolment, VerifySecondFactor)
-from app.application.todo.create_todo import CreateTodo  # noqa: E402
-from app.application.todo.delete_todo import DeleteTodo  # noqa: E402
-from app.application.todo.get_todo import GetTodo  # noqa: E402
-from app.application.todo.list_todos import ListTodos  # noqa: E402
-from app.application.todo.toggle_todo import ToggleTodo  # noqa: E402
-from app.config import dsn  # noqa: E402
-from app.domain.identity import second_factor as sf  # noqa: E402
-from app.domain.identity.exceptions import (  # noqa: E402
-    EmailAlreadyUsedError, InvalidCredentialsError, SecondFactorRejectedError, TooManyAttemptsError)
-from app.domain.identity.current_user import CurrentUser  # noqa: E402
-from app.domain.identity.token import BEARER, MFA, SESSION, AccessToken  # noqa: E402
-from app.domain.todo.exceptions import TodoNotFoundError  # noqa: E402
-from app.domain.todo.todo import Todo  # noqa: E402
+from app import migrate
+from app.adapter.factory import persistence
+from app.adapter.identity.aes_gcm_secret_box import AesGcmSecretBox
+from app.adapter.identity.alea_du_second_facteur import AleaDuSecondFacteur
+from app.adapter.identity.argon2_password_hasher import Argon2PasswordHasher
+from app.adapter.identity.random_token_generator import RandomTokenGenerator
+from app.adapter.todo.real_clock import RealClock
+from app.adapter.todo.uuid_generator import UuidGenerator
+from app.application.identity.fingerprint import fingerprint
+from app.application.identity.issue_bearer_token import IssueBearerToken
+from app.application.identity.log_in import LogIn
+from app.application.identity.log_out import LogOut
+from app.application.identity.register_account import RegisterAccount
+from app.application.identity.resolve_identity import ResolveIdentity
+from app.application.identity.second_factor import (
+    ConfirmSecondFactorEnrolment,
+    StartSecondFactorEnrolment,
+    VerifySecondFactor,
+)
+from app.application.todo.create_todo import CreateTodo
+from app.application.todo.delete_todo import DeleteTodo
+from app.application.todo.get_todo import GetTodo
+from app.application.todo.list_todos import ListTodos
+from app.application.todo.toggle_todo import ToggleTodo
+from app.config import dsn
+from app.domain.identity import second_factor as sf
+from app.domain.identity.current_user import CurrentUser
+from app.domain.identity.exceptions import (
+    EmailAlreadyUsedError,
+    InvalidCredentialsError,
+    SecondFactorRejectedError,
+    TooManyAttemptsError,
+)
+from app.domain.identity.token import BEARER, MFA, SESSION, AccessToken
+from app.domain.todo.exceptions import TodoNotFoundError
+from app.domain.todo.todo import Todo
 
 assertions = 0
 failures = 0
@@ -140,23 +147,38 @@ def outil_de_migration() -> None:
             shutil.rmtree(altered)
 
         # Réversibilité : down de la dernière, puis de toutes, puis up à nouveau.
-        check("down annule la dernière migration (titre protégé)", migrate.down(conn) == versions[-1])
+        # Un courriel indexé à l'aveugle ne redescend pas : la migration refuse, sans rien toucher.
+        conn.execute("INSERT INTO accounts (id, email, email_index, password_hash, created_at) "
+                     "VALUES ('migr-index', 'pp1:k:AAAA', 'vault:v1:AAAA', 'x', '2026-01-01T00:00:00Z')")
+        conn.commit()
+        check("down refuse tant qu'un courriel est chiffré ou indexé à l'aveugle",
+              raises(Exception, lambda: migrate.down(conn)))
+        conn.rollback()
+        conn.execute("DELETE FROM accounts WHERE id = 'migr-index'")
+        conn.commit()
+        check("down annule la dernière migration (courriel protégé)", migrate.down(conn) == versions[-1])
+        check("après down : le courriel redevient VARCHAR(254), sans index", scalar(
+            "SELECT character_maximum_length FROM information_schema.columns "
+            "WHERE table_name = 'accounts' AND column_name = 'email'") == 254 and scalar(
+            "SELECT COUNT(*) FROM information_schema.columns "
+            "WHERE table_name = 'accounts' AND column_name = 'email_index'") == 0)
+        check("down suivant : annule le titre protégé", migrate.down(conn) == versions[-2])
         check("après down : le titre redevient VARCHAR(255)", scalar(
             "SELECT character_maximum_length FROM information_schema.columns "
             "WHERE table_name = 'todos' AND column_name = 'title'") == 255)
-        check("down suivant : annule la seconde barrière", migrate.down(conn) == versions[-2])
+        check("down suivant : annule la seconde barrière", migrate.down(conn) == versions[-3])
         check("après down : la table des todos n'est plus sous politique de ligne",
               scalar("SELECT NOT relrowsecurity AND NOT relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass")
               and scalar("SELECT COUNT(*) FROM pg_policies WHERE tablename = 'todos'") == 0
               and scalar("SELECT to_regproc('todo_proprietaire') IS NULL AND to_regproc('todo_refuser_truncate') IS NULL"))
-        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-3])
+        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-4])
         check("après down : les tables du second facteur ont disparu",
               scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL"))
-        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-4])
+        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-5])
         check("après down : la colonne propriétaire a disparu", scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'owner_id'") == 0)
         check("après down : la table des comptes a disparu", scalar("SELECT to_regclass('accounts') IS NULL"))
-        for expected in reversed(versions[:-4]):
+        for expected in reversed(versions[:-5]):
             check(f"down annule {expected}", migrate.down(conn) == expected)
         check("down sans migration passée : rien à annuler", migrate.down(conn) is None)
         check("up après down complet : tout est rejoué", migrate.up(conn) == versions)
@@ -342,7 +364,7 @@ def second_facteur(kind: str) -> None:
                          (compte.id,)) == 12 + 20 + 16)
         valeur = partielle("enrolement")
         pas = sf.pas_de(clock.now())
-        codes, session = ConfirmSecondFactorEnrolment(
+        codes, _session = ConfirmSecondFactorEnrolment(
             p.accounts, p.factors, p.recovery, BOX, alea, p.tokens, p.attempts, generator, clock, ids, KEY,
         ).execute(qui, valeur, sf.code_totp(secret, pas), ttl)
         check(f"{kind}: enrôlement confirmé → facteur actif, pas consommé, dix codes",

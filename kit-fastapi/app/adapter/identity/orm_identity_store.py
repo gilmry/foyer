@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,8 +23,8 @@ class OrmAccountRepository:
     def __init__(self, session: Session) -> None:
         self._s = session
 
-    def find_by_email(self, email: str) -> Account | None:
-        found = _account(self._s.scalars(select(AccountModel).where(AccountModel.email == email)).first())
+    def find_by_index(self, email_index: str) -> Account | None:
+        found = _account(self._s.scalars(select(AccountModel).where(AccountModel.email_index == email_index)).first())
         self._s.commit()
         return found
 
@@ -33,9 +33,9 @@ class OrmAccountRepository:
         self._s.commit()
         return found
 
-    def add(self, account: Account) -> bool:
+    def add(self, account: Account, email_index: str) -> bool:
         self._s.add(AccountModel(
-            id=account.id, email=account.email,
+            id=account.id, email=account.email, email_index=email_index,
             password_hash=account.password_hash, created_at=account.created_at,
         ))
         try:
@@ -44,6 +44,16 @@ class OrmAccountRepository:
             self._s.rollback()
             return False
         return True
+
+    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+        self._s.execute(update(AccountModel).where(AccountModel.id == account_id)
+                        .values(email=email, email_index=email_index))
+        self._s.commit()
+
+    def index_of(self, account_id: str) -> str | None:
+        found = self._s.scalars(select(AccountModel.email_index).where(AccountModel.id == account_id)).first()
+        self._s.commit()
+        return found
 
     def delete(self, account_id: str) -> bool:
         # Instruction SQL directe : la base supprime en cascade (clés étrangères), sans que l'ORM

@@ -92,3 +92,14 @@ class Chiffreur(Protocol):
         """Réenveloppe la clé sous la version courante de la clé maîtresse, sans jamais la livrer
         en clair (`transit/rewrap`). None : déjà sous la version courante, ou variante sans versions."""
         ...
+
+    def indexer(self, contexte: str, valeur: str) -> str | None:
+        """**Index aveugle** d'une valeur (le courriel) : HMAC-SHA-256 de `contexte ‖ 0x00 ‖ valeur`
+        sous une clé d'index qui ne sort jamais du service de clés. Déterministe (on retrouve un
+        compte par lui), sans rien révéler de la valeur. None : variante sans clé d'index."""
+        ...
+
+
+def entree_index(contexte: str, valeur: str) -> bytes:
+    """Entrée de l'index aveugle : le contexte sépare les usages d'une même clé d'index."""
+    return contexte.encode("utf-8") + b"\x00" + valeur.encode("utf-8")

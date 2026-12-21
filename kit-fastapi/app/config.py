@@ -131,6 +131,7 @@ def mfa_keys() -> tuple[bytes, ...]:
 #                          CHIFFREMENT_CLE_LOCALE) est refusé avec par-personne hors développement
 #   CHIFFREMENT_CACHE_TTL_S  durée du cache court des clés (openbao-cache), défaut 30, plafond 300
 #   OPENBAO_ADDR, OPENBAO_CLE  adresse d'OpenBao et nom de la clé transit (défaut kit-fastapi)
+#   OPENBAO_CLE_INDEX      clé hmac de l'index aveugle du courriel (défaut <OPENBAO_CLE>-index)
 #   OPENBAO_ROLE_ID + OPENBAO_SECRET_ID  accès AppRole de l'application ; OPENBAO_JETON : jeton
 #                          fixe, mode dev d'OpenBao seulement, refusé avec l'AppRole
 #   CLES_DATABASE_URL      le coffre de clés : une base SÉPARÉE de la base métier
@@ -184,7 +185,9 @@ def openbao() -> dict[str, str]:
         raise ConfigError("OPENBAO_JETON (mode dev) est refusé avec l'accès AppRole.")
     if not jeton and not (role and secret):
         raise ConfigError("OpenBao : OPENBAO_ROLE_ID et OPENBAO_SECRET_ID, ou OPENBAO_JETON en mode dev.")
-    return {"adresse": adresse, "cle": os.environ.get("OPENBAO_CLE", "kit-fastapi").strip() or "kit-fastapi",
+    cle = os.environ.get("OPENBAO_CLE", "kit-fastapi").strip() or "kit-fastapi"
+    return {"adresse": adresse, "cle": cle,
+            "cle_index": os.environ.get("OPENBAO_CLE_INDEX", "").strip() or f"{cle}-index",
             "role_id": role, "secret_id": secret, "jeton": jeton}
 
 

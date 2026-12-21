@@ -1,8 +1,10 @@
 """Coffre de clés en mémoire pour les tests (aucune base) : même contrat que le coffre PostgreSQL."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
+from app.domain.identity.account import Account
 from app.domain.protection.chiffrement import CleEnveloppee
 from app.domain.protection.protection import CleId, ClePersonne, Destruction
 
@@ -56,3 +58,34 @@ class FakeCoffre:
         for d in self.journal:
             self._cles.pop(d.cle_id.valeur, None)
         return len(self.journal)
+
+
+class FakeAccountStore:
+    """Stockage des comptes en mémoire (formes stockées, ADR-005 §9) : l'index est la clé d'unicité."""
+
+    def __init__(self) -> None:
+        self.comptes: dict[str, tuple[Account, str]] = {}
+
+    def find_by_index(self, email_index: str) -> Account | None:
+        return next((a for a, i in self.comptes.values() if i == email_index), None)
+
+    def find(self, account_id: str) -> Account | None:
+        trouve = self.comptes.get(account_id)
+        return trouve[0] if trouve else None
+
+    def add(self, account: Account, email_index: str) -> bool:
+        if self.find_by_index(email_index) is not None:
+            return False
+        self.comptes[account.id] = (account, email_index)
+        return True
+
+    def delete(self, account_id: str) -> bool:
+        return self.comptes.pop(account_id, None) is not None
+
+    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+        compte, _ = self.comptes[account_id]
+        self.comptes[account_id] = (replace(compte, email=email), email_index)
+
+    def index_of(self, account_id: str) -> str | None:
+        trouve = self.comptes.get(account_id)
+        return trouve[1] if trouve else None

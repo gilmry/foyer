@@ -225,3 +225,33 @@ avant = "protecteur.detruire(personne, cle_id, Motif.COMPROMISSION, self._retent
 apres = "pass"
 tests = ["tests/application/test_protection.py"]
 note = "Renouvellement sans destruction : la clé compromise resterait utilisable."
+
+[[mutant]]
+id = "M-SEC-K44-index-1"
+protege = "SEC-K44"
+cwe = ["CWE-312"]
+fichier = "app/domain/protection/comptes_proteges.py"
+avant = "return self.protecteur.indexer(CONTEXTE_INDEX_COURRIEL, email)"
+apres = "return email"
+tests = ["tests/application/test_protection.py"]
+note = "Le courriel rangé en clair comme clé de recherche : la base volée livrerait l'annuaire des comptes."
+
+[[mutant]]
+id = "M-SEC-K44-repli-1"
+protege = "SEC-K44"
+cwe = ["CWE-636"]
+fichier = "app/domain/protection/protection.py"
+avant = "raise ProtectionIndisponible(\"index aveugle exigé, mais le service de clés n'en calcule pas\")"
+apres = "return valeur"
+tests = ["tests/application/test_protection.py"]
+note = "Repli sur le clair quand le service de clés ne calcule pas d'index : l'échec ouvert range le courriel en clair."
+
+[[mutant]]
+id = "M-SEC-K44-efface-1"
+protege = "SEC-K44"
+cwe = ["CWE-212"]
+fichier = "app/domain/protection/comptes_proteges.py"
+avant = "return None if clair is None else replace(stocke, email=clair)"
+apres = "return stocke"
+tests = ["tests/application/test_protection.py"]
+note = "Un compte dont la clé est détruite rendu tel quel : la personne effacée revient d'une sauvegarde."

@@ -26,6 +26,7 @@ from app.domain.identity.ports import (
     TokenRepository,
 )
 from app.domain.protection.chiffrement import Chiffreur
+from app.domain.protection.comptes_proteges import ComptesProteges
 from app.domain.protection.protection import Protecteur, Protection, SansCoffre
 from app.domain.protection.todos_proteges import TodosProteges
 from app.domain.todo.repository import TodoRepository
@@ -55,7 +56,8 @@ def chiffreur() -> Chiffreur:
         return Local(config.cle_locale())
     bao = config.openbao()
     return OpenBao(bao["adresse"], bao["cle"], jeton=bao["jeton"], role_id=bao["role_id"],
-                   secret_id=bao["secret_id"], cache_ttl=config.cache_ttl() if variante == "openbao-cache" else None)
+                   secret_id=bao["secret_id"], cache_ttl=config.cache_ttl() if variante == "openbao-cache" else None,
+                   cle_index=bao["cle_index"])
 
 
 @contextmanager
@@ -84,9 +86,10 @@ def kind() -> str:
 @contextmanager
 def persistence(which: str | None = None) -> Iterator[Persistence]:
     with _persistence(which) as p, protection() as protecteur:
-        # Le titre des todos passe par le protecteur (ADR-005) : chiffré sous la clé de son
-        # propriétaire aux nouveaux standards, tel quel aux anciens.
-        yield Persistence(TodosProteges(p[0], protecteur), *p[1:], protecteur)
+        # Le titre des todos et le courriel des comptes passent par le protecteur (ADR-005) :
+        # chiffrés sous la clé de leur personne aux nouveaux standards (le courriel retrouvé par
+        # son index aveugle), tels quels aux anciens.
+        yield Persistence(TodosProteges(p[0], protecteur), ComptesProteges(p[1], protecteur), *p[2:], protecteur)
 
 
 @contextmanager

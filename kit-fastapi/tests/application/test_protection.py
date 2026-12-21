@@ -8,7 +8,10 @@ from datetime import timedelta
 import pytest
 
 from app.adapter.protection.chiffreurs import Local, SansEffet
-from app.application.protection.effacer_personne import PHRASE_DE_CONFIRMATION, EffacerPersonne
+from app.application.protection.effacer_personne import (
+    PHRASE_DE_CONFIRMATION,
+    EffacerPersonne,
+)
 from app.application.protection.proteger_existant import ProtegerExistant
 from app.application.protection.reenvelopper_cles import ReenvelopperCles
 from app.application.protection.rejouer_journal import RejouerJournal
@@ -19,6 +22,10 @@ from app.domain.identity.account import Account
 from app.domain.identity.current_user import CurrentUser
 from app.domain.identity.exceptions import AccountValidationError
 from app.domain.protection.chiffrement import CleEnveloppee, Indisponible
+from app.domain.protection.comptes_proteges import (
+    CONTEXTE_INDEX_COURRIEL,
+    ComptesProteges,
+)
 from app.domain.protection.protection import (
     ENTETE,
     Motif,
@@ -32,7 +39,7 @@ from app.domain.protection.todos_proteges import TodosProteges
 from tests.fakes.fake_clock import FakeClock
 from tests.fakes.fake_id_generator import FakeIdGenerator
 from tests.fakes.fake_identity import FakeAccountRepository
-from tests.fakes.fake_protection import FakeCoffre
+from tests.fakes.fake_protection import FakeAccountStore, FakeCoffre
 from tests.fakes.fake_repository import FakeTodoRepository
 
 A = CurrentUser("compte-a")
@@ -123,7 +130,7 @@ def test_service_de_cles_injoignable_rien_en_clair() -> None:  # @security SEC-K
         def nouvelle_cle(self):
             raise Indisponible("injoignable")
 
-    depot, coffre, protecteur, todos = _monde()
+    _depot, coffre, protecteur, todos = _monde()
     tid = _creer(todos, A, "secret")
     protecteur.chiffreur = Coupe(os.urandom(32))
     with pytest.raises(ProtectionIndisponible):
@@ -166,9 +173,15 @@ def test_renouveler_reecrit_puis_detruit_les_anciennes_cles() -> None:  # @secur
     depot, coffre, protecteur, todos = _monde()
     tid = _creer(todos, A, "à garder")
     (ancienne,) = coffre.cles(A.id())
-    assert RenouvelerCles(todos).execute(A.id()) == 1
+    store = FakeAccountStore()
+    comptes = ComptesProteges(store, protecteur)
+    comptes.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()))
+    assert RenouvelerCles(todos, comptes).execute(A.id()) == 1
     (nouvelle,) = coffre.cles(A.id())
     assert nouvelle != ancienne and f":{nouvelle.valeur}:" in depot.find(A.id(), tid).title
+    # Le courriel a été rechiffré avant la destruction : le compte se retrouve toujours.
+    assert f":{nouvelle.valeur}:" in store.find(A.id()).email
+    assert comptes.find_by_email("a@exemple.invalid").id == A.id()
     assert todos.find(A.id(), tid).title == "à garder"
     assert [d.motif for d in coffre.journal] == [Motif.COMPROMISSION]
 
@@ -180,10 +193,18 @@ def test_proteger_existant_chiffre_le_clair_herite_et_se_rejoue() -> None:  # @h
     tid = _creer(clairs, A, "hérité")
     assert depot.find(A.id(), tid).title == "hérité"
     assert todos.find(A.id(), tid).title == "hérité"  # lu tel quel avant le rétrofit
-    assert ProtegerExistant(todos).execute([A.id()]) == (1, 1)
-    assert depot.find(A.id(), tid).title.startswith(ENTETE)
-    assert ProtegerExistant(todos).execute([A.id()]) == (1, 0)
+    store = FakeAccountStore()
+    store.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()), "a@exemple.invalid")
+    comptes = ComptesProteges(store, protecteur)
+    assert comptes.find_by_email("a@exemple.invalid") is None  # l'index clair n'est plus cherché
+    bilan = ProtegerExistant(todos, comptes).execute([A.id()])
+    assert (bilan.personnes, bilan.courriels, bilan.titres) == (1, 1, 1)
+    assert depot.find(A.id(), tid).title.startswith(ENTETE) and store.find(A.id()).email.startswith(ENTETE)
+    assert len(coffre.cles(A.id())) == 1  # une seule clé pour le courriel et les titres
+    bilan = ProtegerExistant(todos, comptes).execute([A.id()])
+    assert (bilan.courriels, bilan.titres) == (0, 0)
     assert todos.find(A.id(), tid).title == "hérité"
+    assert comptes.find_by_email("a@exemple.invalid").email == "a@exemple.invalid"
 
 
 def test_reenvelopper_sous_la_version_courante_sans_ressusciter() -> None:  # @security SEC-K43
@@ -224,3 +245,61 @@ def test_rejouer_le_journal_apres_restauration_du_coffre() -> None:  # @security
     assert todos.find(A.id(), tid) is not None
     assert RejouerJournal(coffre).execute() == 1
     assert todos.find(A.id(), tid) is None
+
+
+def _comptes(niveau: Protection = Protection.PAR_PERSONNE, chiffreur=None):
+    _, coffre, protecteur, _ = _monde(niveau, chiffreur)
+    store = FakeAccountStore()
+    return store, coffre, protecteur, ComptesProteges(store, protecteur)
+
+
+def test_le_courriel_n_est_range_que_chiffre_et_retrouve_par_son_index_aveugle() -> None:  # @security SEC-K44
+    store, _coffre, _protecteur, comptes = _comptes()
+    assert comptes.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()))
+    stocke, index = store.comptes[A.id()]
+    assert stocke.email.startswith(ENTETE) and "exemple" not in stocke.email
+    assert index.startswith("vault:v1:") and "exemple" not in index
+    assert comptes.find_by_email("a@exemple.invalid").email == "a@exemple.invalid"
+    assert comptes.find(A.id()).email == "a@exemple.invalid"
+    assert comptes.find_by_email("b@exemple.invalid") is None
+    # Même courriel, même index : l'unicité tient sans jamais ranger le clair.
+    assert not comptes.add(Account(B.id(), "a@exemple.invalid", "h", FakeClock().now()))
+
+
+def test_l_index_aveugle_est_deterministe_et_separe_par_contexte() -> None:  # @security SEC-K44
+    local = Local(os.urandom(32))
+    a = local.indexer(CONTEXTE_INDEX_COURRIEL, "a@exemple.invalid")
+    assert local.indexer(CONTEXTE_INDEX_COURRIEL, "a@exemple.invalid") == a
+    assert local.indexer(CONTEXTE_INDEX_COURRIEL, "b@exemple.invalid") != a
+    assert local.indexer("autre", "a@exemple.invalid") != a
+    assert Local(os.urandom(32)).indexer(CONTEXTE_INDEX_COURRIEL, "a@exemple.invalid") != a
+    assert SansEffet().indexer(CONTEXTE_INDEX_COURRIEL, "a@exemple.invalid") is None
+
+
+def test_sans_cle_d_index_refus_jamais_de_repli_sur_le_clair() -> None:  # @negative SEC-K44
+    class SansIndex(Local):
+        def indexer(self, contexte, valeur):
+            return None
+    store, _, _, comptes = _comptes(chiffreur=SansIndex(os.urandom(32)))
+    with pytest.raises(ProtectionIndisponible):
+        comptes.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()))
+    with pytest.raises(ProtectionIndisponible):
+        comptes.find_by_email("a@exemple.invalid")
+    assert store.comptes == {}
+
+
+def test_anciens_standards_l_index_est_le_courriel() -> None:  # @edge
+    store, _, _, comptes = _comptes(Protection.CLAIR, SansEffet())
+    comptes.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()))
+    assert store.comptes[A.id()][0].email == "a@exemple.invalid" and store.comptes[A.id()][1] == "a@exemple.invalid"
+    assert comptes.find_by_email("a@exemple.invalid").id == A.id()
+
+
+def test_compte_dont_la_cle_est_detruite_introuvable() -> None:  # @security SEC-K44
+    store, _coffre, protecteur, comptes = _comptes()
+    comptes.add(Account(A.id(), "a@exemple.invalid", "h", FakeClock().now()))
+    sauvegarde = dict(store.comptes)
+    EffacerPersonne(comptes, protecteur).execute(A.id(), PHRASE_DE_CONFIRMATION)
+    store.comptes = sauvegarde  # la sauvegarde de la base métier est restaurée
+    assert comptes.find_by_email("a@exemple.invalid") is None
+    assert comptes.find(A.id()) is None
