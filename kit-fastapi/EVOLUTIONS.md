@@ -13,6 +13,15 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **OpenBao serveur et AppRole de bout en bout** (ADR-005 §11, gate `coffre-serveur`, dans
+  `ci.sh`) : amorçage depuis le dépôt, politique de moindre privilège, accès coupé → 503 dès la
+  requête suivante, redémarrage scellé → 503. L'adaptateur OpenBao se reconnecte seul quand son
+  jeton AppRole a expiré (un refus 401 ou 403, une seule nouvelle connexion, puis 503) ; échéance
+  du jeton à 80 % de son bail. 🔒 Une connexion AppRole refusée (secret-id détruit, OpenBao répond
+  400) rendait 500 : elle rend 503 et vide le cache (`SEC-K41`, `tests/unit/test_openbao_approle.py`).
+  - **Zone** : socle d'exploitation, `app/adapter/protection/chiffreurs.py`. **Conduite** : en
+    production, amorcer OpenBao par `harness/secrets/coffre-serveur.sh amorcer`, servir
+    l'application avec `.secrets/openbao-app.env` ; retirer `OPENBAO_JETON`.
 - ➕ **Clé maîtresse née dans le dépôt, SOPS et age** (ADR-005 §12, gate `restauration-cle`, dans
   `ci.sh`) : `harness/secrets/` repris de `kit-actix` à l'identique (seul le nom de la clé change),
   image `todo-kit-secrets:local` (`ensure_secrets_image`), clé d'index `kit-fastapi-index` posée

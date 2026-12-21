@@ -59,6 +59,10 @@ def _dechiffrer(cle: bytes, chiffre: bytes, donnee: bytes) -> bytes:
         raise Integrite("chiffré altéré, ou d'une autre clé, ou d'un autre emplacement") from None
 
 
+class _Refus(Indisponible):
+    """OpenBao refuse le jeton (401, 403) : expiré, ou accès révoqué."""
+
+
 class _ChampsAesGcm:
     """Chiffrement d'un champ sous une clé de personne : commun aux variantes à clé."""
 
@@ -157,10 +161,21 @@ class OpenBao(_ChampsAesGcm):
         if not auth.get("client_token"):
             raise Indisponible("OpenBao : connexion AppRole refusée")
         self._jeton = str(auth["client_token"])
-        self._expire_jeton = time.monotonic() + max(30, int(auth.get("lease_duration") or 3600) - 60)
+        # Renouvelé aux quatre cinquièmes de sa durée : jamais présenté après son échéance.
+        self._expire_jeton = time.monotonic() + max(1.0, 0.8 * int(auth.get("lease_duration") or 3600))
         return self._jeton
 
     def _appel(self, chemin: str, corps: dict, authentifie: bool = True) -> dict:
+        try:
+            return self._appel_une_fois(chemin, corps, authentifie)
+        except _Refus:
+            if not authentifie or self._jeton_fixe:
+                raise
+            # Jeton AppRole refusé (expiré ou révoqué) : une seule reconnexion, puis la même
+            # requête. Un accès coupé refuse aussi la reconnexion : 503, jamais de clair.
+            return self._appel_une_fois(chemin, corps, authentifie)
+
+    def _appel_une_fois(self, chemin: str, corps: dict, authentifie: bool) -> dict:
         entetes = {"Content-Type": "application/json"}
         if authentifie:
             entetes["X-Vault-Token"] = self._connexion()
@@ -175,7 +190,13 @@ class OpenBao(_ChampsAesGcm):
                 self.vider()
                 if not self._jeton_fixe:
                     self._jeton, self._expire_jeton = "", 0.0
-                raise Indisponible(f"OpenBao : accès refusé ou coffre scellé ({exc.code})") from None
+                classe = _Refus if exc.code in (401, 403) else Indisponible
+                raise classe(f"OpenBao : accès refusé ou coffre scellé ({exc.code})") from None
+            if not authentifie:
+                # Connexion AppRole refusée (secret-id détruit : OpenBao répond 400) : l'accès
+                # est coupé, pas la donnée altérée. 503, et rien ne reste en mémoire.
+                self.vider()
+                raise Indisponible(f"OpenBao : connexion AppRole refusée ({exc.code})") from None
             raise Integrite(f"OpenBao : requête refusée ({exc.code})") from None
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             raise Indisponible("OpenBao injoignable") from None

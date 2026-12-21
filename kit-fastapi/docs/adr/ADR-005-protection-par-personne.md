@@ -104,6 +104,19 @@ le service de clés. `TODO_MFA_KEY` (ADR-003) n'est alors plus exigée ; donnée
 relire les secrets enrôlés avant le passage aux nouveaux standards. Sous `clair`, rien ne change :
 la clé d'instance reste exigée (sauf `suspendu`).
 
+**11. OpenBao en mode serveur, l'application par AppRole** (gate `harness/e2e-coffre-serveur.sh`,
+même nom et mêmes outils que `kit-actix` et `kit-php`). En production, OpenBao a un stockage
+persistant et démarre **scellé**. `harness/secrets/coffre-serveur.sh` l'amorce une fois (initialisé,
+descellé, clé maîtresse et clé d'index importées depuis le dépôt, AppRole et politique de moindre
+privilège posés, jeton racine révoqué ; la clé de descellement chiffrée pour les détenteurs dans
+`.secrets/`), le descelle après un redémarrage, coupe l'accès de l'application (`couper-acces` :
+secret-id détruits, baux révoqués) et en émet un nouveau (`nouvel-acces`). L'application lit son
+accès dans `.secrets/openbao-app.env` (mode 600), jamais en argument. Son jeton expire : elle se
+reconnecte seule (un refus 401 ou 403 de l'AppRole fait une seule nouvelle connexion, puis 503).
+Le jeton de l'application enveloppe, désenveloppe et calcule l'index, rien d'autre (ni lecture de
+la configuration de la clé, ni export, ni rotation, ni politique). Scellé ou accès coupé : 503 dès
+la requête suivante, sans donnée.
+
 **12. La clé maîtresse naît dans le dépôt** (gate `harness/e2e-restauration-cle.sh`). Elle est
 tirée par `harness/secrets/cle-maitresse.sh`, chiffrée par SOPS pour au moins deux détenteurs
 (`age`, deux clés chacun, dont une identité de secours protégée par phrase de passe, `age -p`),
@@ -129,9 +142,3 @@ identique dans les trois kits, au nom de la clé près.
   les clés age des détenteurs, c'est perdre toutes les données protégées.
 - Le titre n'est plus cherchable ni triable en SQL sous `par-personne`, le courriel non plus
   (seulement retrouvable, à l'identique, par son index aveugle).
-
-## Points ouverts (non livrés dans ce kit à cette date)
-
-- **OpenBao en mode serveur** (scellé, stockage persistant) et **AppRole prouvé** de bout en bout :
-  le code le porte, les gates jouent le mode dev et un jeton fixe ; gate `e2e-coffre-serveur.sh`
-  à reprendre de `kit-actix`.

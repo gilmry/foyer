@@ -27,6 +27,7 @@ run env DAST_HTTP=fastapi bash "$ROOT/harness/run-dast.sh"    # DAST actif (ZAP)
 run env DAST_HTTP=starlette bash "$ROOT/harness/run-dast.sh"  # idem, second adaptateur HTTP
 run bash "$ROOT/harness/e2e-chiffrement.sh"  # protection par personne : quatre variantes du chiffreur, 503 sans OpenBao
 run bash "$ROOT/harness/e2e-restauration-cle.sh"  # clé maîtresse dans le dépôt (SOPS, age) : OpenBao perdu, tout se rouvre
+run bash "$ROOT/harness/e2e-coffre-serveur.sh"    # OpenBao serveur scellé, AppRole, compromission, redémarrage
 run bash "$ROOT/harness/e2e-effacement.sh"   # effacement cryptographique, rotation, sauvegardes restaurées
 run bash "$ROOT/harness/e2e-maquette.sh"    # maquette cliquable : l'îlot sur l'API simulée depuis le contrat, sans base ni back
 run bash "$ROOT/harness/run-visual.sh"      # régression d'apparence (goldens Chromium)
