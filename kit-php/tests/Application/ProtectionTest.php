@@ -327,7 +327,7 @@ final class ProtectionTest extends TestCase
         $brutDeja = $this->brut('compte-a', $deja);
 
         $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
-        $proteger = new ProtegerExistant($accounts, new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur, 2);
+        $proteger = new ProtegerExistant($accounts, new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur);
 
         self::assertSame(['personnes' => 3, 'taches' => 4], $proteger->execute());
         foreach (['ancien-0', 'ancien-1', 'ancien-2'] as $id) {
@@ -345,5 +345,57 @@ final class ProtectionTest extends TestCase
         $protecteur = Protecteur::clair($this->ids, new FakeClock());
         $this->expectException(\LogicException::class);
         (new ProtegerExistant(new FakeAccountStore(), new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute();
+    }
+
+    /** @security SEC-K40 — le contexte d'un libellé le lie à sa tâche et à son champ */
+    public function testContexteDuLibelle(): void
+    {
+        self::assertSame('todo:t-1:title', ProtectedTodoRepository::contexte('t-1'));
+    }
+
+    /** @negative — la protection active exige le service de clés ET le coffre */
+    public function testActiveProtectionRequiresKeyStore(): void
+    {
+        $this->expectException(\LogicException::class);
+        new Protecteur(true, $this->chiffreur, null, $this->ids, new FakeClock());
+    }
+
+    /** @negative — une valeur protégée mal découpée (identifiant de clé vide, deux-points dans le chiffré) est une erreur d'intégrité */
+    public function testMalformedProtectedValueParts(): void
+    {
+        $p = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        foreach (['pp1::QUJD', 'pp1:cle:QUJD:REVG'] as $valeur) {
+            try {
+                $p->lire('compte-a', 'todo:x:title', $valeur);
+                self::fail("intégrité attendue pour $valeur");
+            } catch (ChiffrementIntegriteException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /** @edge — plus d'un lot de tâches : reecrire parcourt tous les lots, une fois chacun */
+    public function testRewriteWalksEveryBatch(): void
+    {
+        $now = new \DateTimeImmutable('2026-01-01T00:00:00+00:00');
+        for ($i = 0; $i < ProtectedTodoRepository::LOT + 1; $i++) {
+            $this->stockage->save('compte-a', new Todo("t-$i", 'compte-a', "hérité $i", false, $now->modify("+$i seconds"), $now));
+        }
+        self::assertSame(ProtectedTodoRepository::LOT + 1, $this->todos->reecrire('compte-a', true));
+        self::assertStringStartsWith('pp1:', $this->brut('compte-a', 't-' . ProtectedTodoRepository::LOT));
+    }
+
+    /** @security SEC-K47 — après renouvellement, l'ancienne clé ne sert plus même depuis le cache de la requête, la nouvelle reste ouverte */
+    public function testRenewKeysClearsOldKeysFromRequestCache(): void
+    {
+        $p = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        $ancien = $p->proteger('compte-a', 'todo:x:title', 'avant');
+        $nouvelle = $p->renouveler('compte-a');
+        $recent = $p->proteger('compte-a', 'todo:y:title', 'après');
+        $p->detruireAnciennes('compte-a', $nouvelle, CoffreDeCles::MOTIF_COMPROMISSION, 60);
+        $this->chiffreur->desenveloppements = 0;
+        self::assertNull($p->lire('compte-a', 'todo:x:title', $ancien));
+        self::assertSame('après', $p->lire('compte-a', 'todo:y:title', $recent));
+        self::assertSame(0, $this->chiffreur->desenveloppements, 'la nouvelle clé reste ouverte');
     }
 }

@@ -17,7 +17,6 @@ final class ProtegerExistant
         private readonly AccountRepository $accounts,
         private readonly ProtectedTodoRepository $todos,
         private readonly Protecteur $protecteur,
-        private readonly int $taille = 100,
     ) {
     }
 
@@ -29,7 +28,7 @@ final class ProtegerExistant
         }
         $bilan = ['personnes' => 0, 'taches' => 0];
         $apres = null;
-        while (($lot = $this->accounts->ids($apres, max(1, $this->taille))) !== []) {
+        while (($lot = $this->accounts->ids($apres, ProtectedTodoRepository::LOT)) !== []) {
             foreach ($lot as $personne) {
                 $apres = $personne;
                 $bilan['personnes']++;
