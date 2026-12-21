@@ -30,7 +30,8 @@ run bash "$ROOT/harness/sast-autotest.sh"    # témoins : chaque règle signale 
 run bash "$ROOT/harness/mutants-autotest.sh" # le gate `mutants` est testé (tué, survivant, orphelin, sélection vide…)
 run bash "$ROOT/harness/run-mutants.sh"     # mutants déclarés, tirés des exigences SEC-Kxx, rattachés aux CWE
 run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, test par cas d'usage (A1-A5)
-run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts à jour vs OpenAPI (anti-drift)
+run bash "$ROOT/harness/run-contract.sh"    # client TYPÉ api.ts = celui que le contrat génère (opérations, schémas de sécurité, octets)
+run bash "$ROOT/harness/front-autotest.sh"  # témoins : un octet d'écart, une opération non générée rougissent le gate contrat
 run bash "$ROOT/harness/run-tests.sh"       # domaine + application (cargo test, sans DB) ; le code tient le contrat
 run bash "$ROOT/harness/run-conformite.sh"  # Schemathesis : réponses réelles conformes au contrat (foyer#90)
 run bash "$ROOT/harness/run-trace-sec.sh"   # chaque exigence SEC-xxx citée par un test (non joué sans conception)

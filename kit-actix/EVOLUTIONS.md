@@ -285,6 +285,20 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Conduite** : reprendre les deux ; la phase B (geste 1) écrit l'origine au registre, la règle
     s'arme alors : renommer les `TODO_*` au préfixe du projet (sauf dans le socle).
 
+- ➕ **Gate `contrat` : opérations et schémas de sécurité vérifiés, témoins**. `harness/run-contract.sh`
+  reprend celui de kit-fastapi : arbre monté en lecture seule, rouge si le client n'est pas
+  générable, s'il ne porte pas toutes les opérations du contrat, s'il lui manque un schéma de
+  sécurité lu dans `components.securitySchemes`, ou au premier octet d'écart. **Un ajout** : les
+  opérations de navigation (redirections OIDC, `navigations` du client) comptent parmi les
+  opérations générées ; sans elles, les deux redirections de ce kit rougiraient le gate (sans effet
+  sur un kit qui n'en a pas). `harness/front-autotest.sh`, **identique** à kit-fastapi, éprouve le
+  gate (dans `ci.sh`).
+  - **Mesuré** : contrat vert, 18 opérations ; front-autotest vert (un octet d'écart rouge, une
+    opération ajoutée au contrat rouge) ; témoin : un générateur qui oublie les navigations rouge
+    (« 16 opération(s) générée(s) sur 18 », code 1).
+  - **Zone** : code du projet (`harness/run-contract.sh`, `harness/front-autotest.sh`, `ci.sh`).
+  - **Conduite** : reprendre les deux ; jouer `contrat` puis `front-autotest`.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
