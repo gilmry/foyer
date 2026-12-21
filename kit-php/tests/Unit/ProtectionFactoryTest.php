@@ -15,7 +15,8 @@ use TodoApp\Domain\Protection\CleEnveloppee;
 /** Choix et refus de configuration de la protection par personne (ADR-002 du kit). */
 final class ProtectionFactoryTest extends TestCase
 {
-    private const SECRET = 'secret-de-test-de-32-caracteres-au-moins';
+    // Faible entropie, voulue : ce n'est pas un secret (le gate plancher, Gitleaks, ne le prend pas pour une clé).
+    private const SECRET = 'ssssssssssssssssssssssssssssssssssssssss';
 
     /** @param array<string,string> $protection */
     private static function config(array $protection, string $publicUrl = ''): array
