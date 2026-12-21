@@ -250,6 +250,29 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     lisait `AccountView` au login lit désormais `step` ; appliquer la migration 0006 ; les harnais
     du projet se connectent par `harness/connexion.py`.
 
+- ⚠️ **SAST : verdict commun aux trois kits, front analysé, témoins par règle**. Le verdict
+  `harness/sast/verdict.py` est remplacé par `harness/sast_verdict.py`, **identique** à celui de
+  kit-fastapi (référence du nivellement) : échec fermé sur une règle déclarée non chargée ou chargée hors liste,
+  une erreur ou un code non nul d'Opengrep, un fichier du produit non analysé, une extension
+  inconnue, un `.semgrepignore`, un tri périmé ou sans raison dans `TRIAGE.md`, une ligne au tri
+  pour une règle `sans_exception`. Le produit analysé devient `src/` **et** `frontend-todos/src`,
+  avec `harness/sast/front.yml` (identique à kit-fastapi : HTML brut Svelte et DOM, cadre
+  sans `sandbox`, accès réseau hors de `transport.ts`, lien `_blank` sans `rel`) ;
+  `--disable-nosem`, aucune borne de taille, exclusions par défaut annulées. Chaque règle a ses
+  témoins (`harness/sast/temoins/<règle>/`, lignes `SAST-ROUGE`) : les neuf règles Rust ont les
+  leurs, celles du front sont celles de kit-fastapi. `harness/sast-autotest.sh` (dans `ci.sh`,
+  environ une minute) joue Opengrep sur les témoins, puis vingt cas sur une copie jetable.
+  - **Mesuré** : produit vert, 7 constats acceptés (inchangés) ; témoins verts ; autotest vert. Le
+    premier passage sur le front a trouvé le mot `fetch` dans un commentaire du client généré :
+    commentaire reformulé dans `frontend-todos/scripts/gen-api.mjs`, client régénéré.
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast_verdict.py`,
+    `harness/sast/front.yml`, `harness/sast/temoins/`, `harness/sast-autotest.sh`, deux lignes de
+    `ci.sh`).
+  - **Conduite** : reprendre les cinq ; supprimer `harness/sast/verdict.py` ; si le front du projet
+    vit ailleurs que `frontend-todos/src`, réécrire `PRODUIT` et les `paths` de `front.yml` ; écrire
+    un témoin pour chaque règle ajoutée par le projet ; jouer `sast` puis `sast-autotest`, et trier
+    chaque nouveau constat du front.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

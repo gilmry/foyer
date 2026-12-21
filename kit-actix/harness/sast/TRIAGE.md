@@ -31,3 +31,12 @@ Sur une copie jetable du kit, le libellé interpolé dans l'`INSERT` de l'adapta
 Règles syntaxiques : une requête construite par `String::push_str` ou passée par une fonction
 intermédiaire n'est pas vue. `cargo audit` (RustSec) reste un rapport de jalon
 (`tools/gates/ADR-outillage.md`) ; le SCA de Trivy est joué par le gate `plancher`.
+
+## Front et verdict commun (2026-12-21)
+
+Le produit analysé comprend `frontend-todos/src` (`front.yml`, commun aux trois kits) et le verdict
+est `harness/sast_verdict.py`, commun aux trois kits (échec fermé). Premier passage : un constat
+`fetch-hors-transport` sur `frontend-todos/src/generated/api.ts`, le mot `fetch` d'un commentaire du
+client généré. **Corrigé**, pas accepté : le commentaire est reformulé dans
+`frontend-todos/scripts/gen-api.mjs` et le client régénéré. Les sept constats Rust restent les seuls
+acceptés.

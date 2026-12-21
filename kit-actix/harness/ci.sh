@@ -25,7 +25,8 @@ non_joues=()
 run bash "$ROOT/harness/run-verify.sh"      # structurel (G1/G2/G3/H1/C1/R1/K1)
 run bash "$ROOT/harness/run-plancher.sh"     # plancher mécanique : secrets, SBOM CycloneDX ; SCA en rapport de jalon
 run bash "$ROOT/harness/run-lint.sh"         # lint : rapport de jalon, jamais bloquant
-run bash "$ROOT/harness/run-sast.sh"         # SAST Opengrep, règles Rust locales : rouge hors du tri (plancher)
+run bash "$ROOT/harness/run-sast.sh"         # SAST (Opengrep, règles locales, src/ + front, sans réseau) : plancher, échec fermé
+run bash "$ROOT/harness/sast-autotest.sh"    # témoins : chaque règle signale ses témoins ; exceptions refusées ; rien de sauté
 run bash "$ROOT/harness/mutants-autotest.sh" # le gate `mutants` est testé (tué, survivant, orphelin, sélection vide…)
 run bash "$ROOT/harness/run-mutants.sh"     # mutants déclarés, tirés des exigences SEC-Kxx, rattachés aux CWE
 run bash "$ROOT/harness/run-architecture.sh" # sens des dépendances entre couches, test par cas d'usage (A1-A5)

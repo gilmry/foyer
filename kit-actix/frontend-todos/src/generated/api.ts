@@ -186,7 +186,7 @@ export const operationSecurity = {
   ]
 } as const;
 
-/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un fetch. */
+/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un appel du transport. */
 export const navigations = {
   "oidcStart": "/api/auth/oidc/start",
   "oidcCallback": "/api/auth/oidc/callback"

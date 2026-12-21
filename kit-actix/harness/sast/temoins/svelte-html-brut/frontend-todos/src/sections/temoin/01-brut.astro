@@ -1,0 +1,5 @@
+---
+const texte = Astro.props.texte;
+---
+<p>{texte}</p>
+<p>{@html texte}</p> <!-- SAST-ROUGE -->

@@ -1,0 +1,124 @@
+# Règles Opengrep du FRONT du kit (frontend-todos/src), versionnées avec lui ; aucune règle n'est
+# téléchargée. Expressions régulières (langage `generic`) : Opengrep n'analyse pas un .svelte comme
+# du TypeScript. Chaque règle a ses témoins sous harness/sast/temoins/<id>/ (sast-autotest.sh).
+#
+# Trois règles sont SANS EXCEPTION (svelte-html-brut, dom-html-brut, iframe-sans-sandbox) :
+# `sans_exception: true` dans leurs métadonnées ; aucune ligne au tri (sast_verdict.py), `nosemgrep`
+# désactivé (--disable-nosem dans run-sast.sh). Un projet dérivé dont le front vit ailleurs
+# (frontend/src…) réécrit les chemins `paths` ; il ajoute ses règles dans un autre fichier .yml.
+rules:
+  - id: svelte-html-brut
+    languages: [generic]
+    severity: ERROR
+    message: "HTML brut dans le gabarit ({@html}, bind:innerHTML). Un texte reçu s'affiche en texte ; un HTML assaini s'affiche dans un cadre sandbox par srcdoc. Sans exception."
+    metadata: {cwe: "CWE-79", sans_exception: true}
+    paths:
+      include:
+        - "frontend-todos/src/**/*.svelte"
+        - "frontend-todos/src/**/*.astro"
+        - "frontend-todos/src/**/*.ts"
+        - "frontend-todos/src/**/*.mts"
+        - "frontend-todos/src/**/*.cts"
+        - "frontend-todos/src/**/*.tsx"
+        - "frontend-todos/src/**/*.js"
+        - "frontend-todos/src/**/*.mjs"
+        - "frontend-todos/src/**/*.cjs"
+        - "frontend-todos/src/**/*.jsx"
+        - "frontend-todos/src/**/*.md"
+        - "frontend-todos/src/**/*.mdx"
+        - "frontend-todos/src/**/*.html"
+        - "frontend-todos/src/**/*.htm"
+    pattern-regex: '\{\s*@html\b|\bbind:innerHTML\b'
+
+  - id: dom-html-brut
+    languages: [generic]
+    severity: ERROR
+    message: "Écriture de HTML brut dans le DOM (innerHTML, outerHTML, insertAdjacentHTML, document.write, DOMParser, set:html…). Sans exception."
+    metadata: {cwe: "CWE-79", sans_exception: true}
+    paths:
+      include:
+        - "frontend-todos/src/**/*.svelte"
+        - "frontend-todos/src/**/*.astro"
+        - "frontend-todos/src/**/*.ts"
+        - "frontend-todos/src/**/*.mts"
+        - "frontend-todos/src/**/*.cts"
+        - "frontend-todos/src/**/*.tsx"
+        - "frontend-todos/src/**/*.js"
+        - "frontend-todos/src/**/*.mjs"
+        - "frontend-todos/src/**/*.cjs"
+        - "frontend-todos/src/**/*.jsx"
+        - "frontend-todos/src/**/*.md"
+        - "frontend-todos/src/**/*.mdx"
+        - "frontend-todos/src/**/*.html"
+        - "frontend-todos/src/**/*.htm"
+    pattern-regex: '\b(?:innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|setHTMLUnsafe|parseHTMLUnsafe|DOMParser|parseFromString)\b|\bset:html\b|\b(?:document|contentDocument|ownerDocument)\s*[?!]?\s*\.\s*write(?:ln)?\s*\('
+
+  - id: iframe-sans-sandbox
+    languages: [generic]
+    severity: ERROR
+    message: "Cadre sans bac à sable exactement vide (sandbox=\"\"), ou objet/embed/frame, ou cadre manipulé par script : aucun jeton allow-*. Sans exception."
+    metadata: {cwe: "CWE-79", sans_exception: true}
+    paths:
+      include:
+        - "frontend-todos/src/**/*.svelte"
+        - "frontend-todos/src/**/*.astro"
+        - "frontend-todos/src/**/*.ts"
+        - "frontend-todos/src/**/*.mts"
+        - "frontend-todos/src/**/*.cts"
+        - "frontend-todos/src/**/*.tsx"
+        - "frontend-todos/src/**/*.js"
+        - "frontend-todos/src/**/*.mjs"
+        - "frontend-todos/src/**/*.cjs"
+        - "frontend-todos/src/**/*.jsx"
+        - "frontend-todos/src/**/*.md"
+        - "frontend-todos/src/**/*.mdx"
+        - "frontend-todos/src/**/*.html"
+        - "frontend-todos/src/**/*.htm"
+    pattern-regex: '(?i)<iframe\b(?!(?=[^>]*\ssandbox\s*=\s*(?:""|'''')(?=[\s/>]))(?![^>]*\{\s*\.\.\.))[^>]*>|<(?:object|embed|frame)\b[^>]*\b(?:data|src|type)\s*=|<svelte:element\b[^>]*\bthis\s*=\s*\{?\s*["''`]?iframe\b|createElement\s*\(\s*["''`]iframe\b|\.srcdoc\s*=|setAttribute\s*\(\s*["''`](?:srcdoc|sandbox)\b|removeAttribute\s*\(\s*["''`]sandbox\b|\.sandbox\s*(?:\.\s*(?:add|value|replace|toggle|remove)\b|=)'
+
+  - id: fetch-hors-transport
+    languages: [generic]
+    severity: ERROR
+    message: "Accès réseau hors de frontend-todos/src/transport.ts (fetch, XHR, sendBeacon, EventSource, WebSocket, Worker, import() non littéral, client HTTP tiers). Passer par le client généré (D1 : découplage du front par le client typé)."
+    metadata: {cwe: "CWE-918"}
+    paths:
+      include:
+        - "frontend-todos/src/**/*.svelte"
+        - "frontend-todos/src/**/*.astro"
+        - "frontend-todos/src/**/*.ts"
+        - "frontend-todos/src/**/*.mts"
+        - "frontend-todos/src/**/*.cts"
+        - "frontend-todos/src/**/*.tsx"
+        - "frontend-todos/src/**/*.js"
+        - "frontend-todos/src/**/*.mjs"
+        - "frontend-todos/src/**/*.cjs"
+        - "frontend-todos/src/**/*.jsx"
+        - "frontend-todos/src/**/*.md"
+        - "frontend-todos/src/**/*.mdx"
+        - "frontend-todos/src/**/*.html"
+        - "frontend-todos/src/**/*.htm"
+      exclude: ["/frontend-todos/src/transport.ts"]
+    pattern-regex: '\bfetch\b|\bXMLHttpRequest\b|\bsendBeacon\b|\bnew\s+(?:EventSource|WebSocket|Worker|SharedWorker)\b|\bimport\s*\(\s*(?!["''][^"''`]*["'']\s*\))|(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*)["''](?:axios|ky|ofetch)(?:/[^"'']*)?["'']'
+
+  - id: lien-nouvel-onglet-sans-rel
+    languages: [generic]
+    severity: ERROR
+    message: "Nouvel onglet sans rel=\"noopener noreferrer\" (ou window.open sans noopener) : la page ouverte pilote l'onglet d'origine."
+    metadata: {cwe: "CWE-1022"}
+    paths:
+      include:
+        - "frontend-todos/src/**/*.svelte"
+        - "frontend-todos/src/**/*.astro"
+        - "frontend-todos/src/**/*.ts"
+        - "frontend-todos/src/**/*.mts"
+        - "frontend-todos/src/**/*.cts"
+        - "frontend-todos/src/**/*.tsx"
+        - "frontend-todos/src/**/*.js"
+        - "frontend-todos/src/**/*.mjs"
+        - "frontend-todos/src/**/*.cjs"
+        - "frontend-todos/src/**/*.jsx"
+        - "frontend-todos/src/**/*.md"
+        - "frontend-todos/src/**/*.mdx"
+        - "frontend-todos/src/**/*.html"
+        - "frontend-todos/src/**/*.htm"
+    pattern-regex: '(?i)<(?:a|area|form)\b(?=[^>]*\btarget\s*=\s*\{?\s*["''`]?_blank\b)(?![^>]*\brel\s*=\s*["''](?=[^"'']*\bnoopener\b)(?=[^"'']*\bnoreferrer\b)[^"'']*["''])[^>]*>|\.target\s*=\s*["''`]_blank\b|\bwindow\s*\.\s*open\s*\((?![^)]*\bnoopener\b)'
