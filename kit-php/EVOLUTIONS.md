@@ -13,6 +13,27 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Seconde barrière du cloisonnement sur MariaDB/MySQL (ADR-004 du kit, proposé ; SEC-K39)** :
+  migration `0006_seconde_barriere`, la table des tâches devient privée (`todos_lignes`) ;
+  l'application lit et écrit la vue `todos` (`SQL SECURITY DEFINER … WITH CASCADED CHECK OPTION`)
+  qui ne rend que le propriétaire posé par SA connexion (`todo_contexte` par `CONNECTION_ID()`,
+  posé et retiré par le décorateur `BarriereDeLigne` autour des deux dépôts). Ni variable de
+  session (1351), ni fonction stockée, ni déclencheur (1419 sous journal binaire). Deux comptes de
+  base facultatifs (`DB_MIGRATIONS_USER`, `DB_MIGRATIONS_PASSWORD`) : `bin/migrate.php` migre par
+  le compte des migrations puis n'accorde au login de l'application que les vues et les tables sans
+  propriétaire de ligne. Harnais local à deux comptes (`kit_php_mig`, `kit_php_app`) ; répétition :
+  `integration` sur MariaDB avec journal binaire, à deux comptes ; site déployé à un compte
+  (l'API de l'hébergeur n'en crée qu'un). Preuves : `integration` (catalogue, requêtes sans
+  filtre, droits), `verify` règle R1 (`harness/barriere_de_ligne.php`), mutants `M-SEC-K39-1..5`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (0006) ; (2) toute
+    requête écrite hors des dépôts du kit sur `todos` ne voit plus rien sans contexte : la faire
+    passer par le port, ou, pour un outil d'exploitation, lire `todos_lignes` par le compte des
+    migrations ; (3) une table à `owner_id` ajoutée par le projet suit le même modèle (vue DEFINER,
+    CHECK OPTION, `CONNECTION_ID()`), sinon `verify` R1 rougit ; (4) facultatif : créer un second
+    utilisateur de base propriétaire du schéma, avec `GRANT OPTION` sur sa base, et poser
+    `DB_MIGRATIONS_USER` et `DB_MIGRATIONS_PASSWORD` pour les migrations seulement (jamais dans la
+    configuration du serveur web) ; retour arrière : `php bin/migrate.php down` (0006).
+
 - ➕ **Protection par personne, suite (foyer#59, ADR-002 du kit)** : effacement par l'API
   (`DELETE /api/me`, `eraseAccount`, schémas `EffacementInput` et `Erased` de kit-actix ; depuis
   la session seulement, sous contrôle d'origine, phrase « effacer mon compte » ; 403 par jeton

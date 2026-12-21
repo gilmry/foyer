@@ -99,6 +99,20 @@ fait foi ; le harnais passe par les variables.
 - `var_dir` : journaux (`log/kit.log`), sessions. Jamais le répertoire temporaire du système.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).
+- `db_migrations` (`DB_MIGRATIONS_USER`, `DB_MIGRATIONS_PASSWORD`, facultatif) : compte de base des
+  **migrations** (seconde barrière, ADR-004). Posé, `bin/migrate.php` et `harness/reset-db.php`
+  migrent par lui et n'accordent au login de `db` que les vues et les tables sans propriétaire de
+  ligne ; à ne donner qu'aux migrations, jamais au serveur web. Absent : un seul compte.
+
+## Seconde barrière (ADR-004, SEC-K39)
+
+La table des tâches est privée (`todos_lignes`) ; l'application lit et écrit la vue `todos`
+(`SQL SECURITY DEFINER … WITH CASCADED CHECK OPTION`), qui ne rend que le propriétaire posé par
+la connexion (`mon_contexte`, `CONNECTION_ID()`). Le décorateur `Adapter/Todo/BarriereDeLigne`
+pose et retire ce contexte autour de chaque opération des deux dépôts. Toute table à `owner_id`
+suit ce modèle (règle **R1** de `verify`). Un outil qui compte ou lit les tâches de tous passe par
+`todos_lignes` et le compte des migrations (`kit_php_mig` dans le harnais), jamais par la vue.
+Le site déployé chez l'hébergeur est à un compte (son API n'en crée qu'un).
 
 ## Protection par personne (ADR-002, foyer#59)
 
@@ -148,7 +162,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 
 | Gate | Commande | DB requise |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/P1/D1/K1 ; C1 par opération servie : chaque opération de `Application::OPERATIONS` (vanilla) est au contrat sans y être plus ouverte, `harness/contrat_servi.py`, les opérations du contrat que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; apiplatform est jugé par la même règle au démarrage de chaque cible jetable, sur la documentation qu'il produit ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py`) | `bash harness/run-verify.sh` | non |
+| `verify` (G1/G2/H1/C1/P1/D1/R1/K1 ; R1 : toute table à `owner_id` des migrations est derrière une vue DEFINER, CASCADED CHECK OPTION, liée à `CONNECTION_ID()`, `harness/barriere_de_ligne.php` ; C1 par opération servie : chaque opération de `Application::OPERATIONS` (vanilla) est au contrat sans y être plus ouverte, `harness/contrat_servi.py`, les opérations du contrat que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; apiplatform est jugé par la même règle au démarrage de chaque cible jetable, sur la documentation qu'il produit ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py`) | `bash harness/run-verify.sh` | non |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | non (Docker ; réseau pour la base de Trivy) |
 | `lint` (PHPStan niveau 5 (JSON) et, pour les îlots, ESLint avec eslint-plugin-svelte et typescript-eslint (SARIF, `harness/lint-front.sh`, configuration `frontend-todos/eslint.config.mjs`, foyer#85), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `sast` (Opengrep sans réseau, règles locales `harness/sast/*.yml` (SARIF) sur `src/`, `bin/` et `frontend-todos/src` (`front.yml`, le même que kit-fastapi) ; **plancher, échec fermé** (`harness/sast_verdict.py`) : rouge sur tout constat absent de `harness/sast/acceptes.txt`, un tri périmé ou sans raison, une ligne au tri pour une règle `sans_exception`, une règle déclarée non chargée, une erreur ou une notification d'Opengrep (règle illisible), un fichier du produit non analysé, un `.semgrepignore`, ou sans rapport ; `nosemgrep` désactivé ; `harness/rapports/sast/` ; raisons : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` (le gate lui-même : `bash harness/sast-autotest.sh`, témoins `harness/sast/temoins/` ; tests du harnais : `python3 -I harness/tests_harnais.py`) | non |

@@ -99,7 +99,7 @@ done
 verifier "A et B écrivent" "201 201 201" "$(creer a "secret-a1") $(creer a "secret-a2") $(creer b "secret-b1")"
 verifier "chacun relit les siens" "secret-a1,secret-a2 secret-b1" "$(titres a) $(titres b)"
 verifier "aucun libellé en clair dans la base métier" "3 0" \
-  "$(sql "SELECT count(*) FROM todo.todos WHERE title LIKE 'pp1:%'") $(sql "SELECT count(*) FROM todo.todos WHERE title LIKE '%secret%'")"
+  "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE title LIKE 'pp1:%'") $(sql "SELECT count(*) FROM todo.todos_lignes WHERE title LIKE '%secret%'")"
 ID_COMPTE_A=$(sql "SELECT id FROM todo.accounts WHERE email = '$COURRIEL_A'")
 verifier "le coffre : deux clés enveloppées sous v1" "2 2" \
   "$(sql "SELECT count(*) FROM todo_cles.cles_personnes") $(sql "SELECT count(*) FROM todo_cles.cles_personnes WHERE cle_enveloppee LIKE 'vault:v1:%'")"
@@ -131,7 +131,7 @@ sauver --no-create-info todo_cles cles_personnes > "$T/cles.sql"
 cp "$T/a.hdr" "$T/a-avant.hdr"   # le jeton de A, volé avec la base
 verifier "account.php erase" "effacé : 1 clé(s) détruite(s), 2 tâche(s), compte supprimé" "$(compte erase "$COURRIEL_A" 2>&1 || true)"
 verifier "compte, jetons et tâches de A supprimés" "0 0 0" \
-  "$(sql "SELECT count(*) FROM todo.accounts WHERE id = '$ID_COMPTE_A'") $(sql "SELECT count(*) FROM todo.access_tokens WHERE account_id = '$ID_COMPTE_A'") $(sql "SELECT count(*) FROM todo.todos WHERE owner_id = '$ID_COMPTE_A'")"
+  "$(sql "SELECT count(*) FROM todo.accounts WHERE id = '$ID_COMPTE_A'") $(sql "SELECT count(*) FROM todo.access_tokens WHERE account_id = '$ID_COMPTE_A'") $(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A'")"
 verifier "le jeton de A ne sert plus" 401 "$(auth a -o /dev/null -w '%{http_code}' "$BASE/api/todos")"
 verifier "clé de A détruite, celle de B intacte" "0 1" \
   "$(sql "SELECT count(*) FROM todo_cles.cles_personnes WHERE personne_id = '$ID_COMPTE_A'") $(sql "SELECT count(*) FROM todo_cles.cles_personnes")"
@@ -144,9 +144,9 @@ verifier "B relit toujours les siens" "secret-b1" "$(titres b)"
 echo "[4. la sauvegarde de la base métier, restaurée, ne rend rien]"
 kit_reset_db >/dev/null
 restaurer todo < "$T/metier.sql"
-verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(sql "SELECT count(*) FROM todo.todos WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
+verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
 verifier "son jeton restauré répond, mais ne relit rien : sa clé n'existe plus" "200 0" "$(liste a-avant)"
-verifier "lire une de ses tâches : introuvable" 404 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos/$(sql "SELECT id FROM todo.todos WHERE owner_id = '$ID_COMPTE_A' LIMIT 1")")"
+verifier "lire une de ses tâches : introuvable" 404 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos/$(sql "SELECT id FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A' LIMIT 1")")"
 verifier "B relit les siens" "secret-b1" "$(titres b)"
 compte erase "$COURRIEL_A" >/dev/null   # l'effacement se rejoue sur la base restaurée
 

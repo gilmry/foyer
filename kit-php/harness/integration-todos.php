@@ -12,7 +12,11 @@ declare(strict_types=1);
  *  3. les DEUX adaptateurs de persistance (CQRS SQL pur ET Doctrine ORM), par les cas d'usage :
  *     parcours de référence, puis cloisonnement par propriétaire ;
  *  4. comptes et jetons : seuls des hachages en base ; le hacheur du kit et celui de Symfony
- *     (`auto`) se vérifient l'un l'autre.
+ *     (`auto`) se vérifient l'un l'autre ;
+ *  5. la seconde barrière (ADR-004, SEC-K39) : le catalogue de la base migrée (vues DEFINER,
+ *     CASCADED CHECK OPTION, liées à CONNECTION_ID()) et des requêtes SANS filtre par le login de
+ *     l'application. Avec deux comptes (`db_migrations`), les migrations passent par le compte des
+ *     migrations et le login de l'application ne doit avoir aucun droit sur les tables privées.
  */
 require __DIR__ . '/../src/bootstrap.php';
 $vendor = __DIR__ . '/../vendor/autoload.php';
@@ -26,7 +30,9 @@ use TodoApp\Adapter\Account\NativePasswordHasher;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\RandomTokenGenerator;
+use TodoApp\Adapter\Migration\Cloisonnement;
 use TodoApp\Adapter\Migration\Migrator;
+use TodoApp\Adapter\Todo\BarriereDeLigne;
 use TodoApp\Adapter\Todo\CqrsTodoRepository;
 use TodoApp\Adapter\Todo\Doctrine\EntityManagerFactory;
 use TodoApp\Adapter\Todo\DoctrineTodoRepository;
@@ -82,13 +88,16 @@ function throws(string $class, callable $fn): bool
 function drop_all(PDO $db): void
 {
     $db->exec('SET FOREIGN_KEY_CHECKS = 0');
-    foreach ($db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
-        $db->exec('DROP TABLE `' . str_replace('`', '``', (string) $table) . '`');
+    foreach ($db->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as [$table, $type]) {
+        $db->exec(($type === 'VIEW' ? 'DROP VIEW `' : 'DROP TABLE `') . str_replace('`', '``', (string) $table) . '`');
     }
     $db->exec('SET FOREIGN_KEY_CHECKS = 1');
 }
 
 $db = Database::connect($config);
+// Deux comptes (ADR-004) : le compte des migrations migre et inspecte ; sinon, un seul compte.
+$deux = Database::deuxComptes($config);
+$mig = Database::connectMigrations($config);
 
 // ---------------------------------------------------------------------------------------------
 fwrite(STDOUT, "\n[login sans privilège]\n");
@@ -101,23 +110,35 @@ check('SEC-K26 le login courant n\'a aucun privilège global (seulement USAGE su
 check('le login courant n\'a pas GRANT OPTION', array_filter($grants, static fn ($g): bool => stripos((string) $g, 'WITH GRANT OPTION') !== false) === []);
 check('le login courant n\'est pas root', !str_starts_with(strtolower($user), 'root@'));
 check('le login courant ne peut pas créer d\'utilisateur', throws(PDOException::class, static fn () => $db->exec("CREATE USER 'kit_intrus'@'localhost'")));
+fwrite(STDOUT, '  · seconde barrière : ' . ($deux ? 'deux comptes (migrations / application)' : 'un compte (celui de l\'application migre aussi)') . "\n");
+if ($deux) {
+    check('SEC-K39 deux comptes : le login de l\'application n\'a aucun droit sur la base entière (seulement objet par objet)',
+        array_filter($grants, static fn ($g): bool => (bool) preg_match('/ ON `?[^`.\s]+`?\.\* TO /i', (string) $g)) === []);
+}
 
 // ---------------------------------------------------------------------------------------------
 fwrite(STDOUT, "\n[outil de migration]\n");
-drop_all($db);
-$migrator = new Migrator($db, $migrations);
+drop_all($mig);
+$migrator = new Migrator($mig, $migrations);
 $first = $migrator->up();
-check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor']);
+check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere']);
 check('up rejoué : aucune migration rejouée', $migrator->up() === []);
-check('les migrations passées sont tracées avec leur somme de contrôle', (int) $db->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 5);
-$type = (string) $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todos' AND COLUMN_NAME = 'title'")->fetchColumn();
+check('les migrations passées sont tracées avec leur somme de contrôle', (int) $mig->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 6);
+$type = (string) $mig->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todos' AND COLUMN_NAME = 'title'")->fetchColumn();
 check('0004 : le libellé tient un chiffré pp1: (TEXT, ADR-002)', strtolower($type) === 'text');
-check('down : annule la dernière (0005), puis 0004, 0003, 0002', $migrator->down() === '0005_second_factor' && $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
-$columns = $db->query('SHOW COLUMNS FROM todos')->fetchAll(PDO::FETCH_COLUMN);
-$tables = $db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+check('down : annule la dernière (0006), puis 0005, 0004, 0003, 0002', $migrator->down() === '0006_seconde_barriere' && $migrator->down() === '0005_second_factor' && $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
+$columns = $mig->query('SHOW COLUMNS FROM todos')->fetchAll(PDO::FETCH_COLUMN);
+$tables = $mig->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 check('down : la colonne propriétaire et les tables de comptes ont disparu', !in_array('owner_id', $columns, true) && !in_array('accounts', $tables, true) && !in_array('access_tokens', $tables, true) && !in_array('attempt_windows', $tables, true)
-    && !in_array('second_factors', $tables, true) && !in_array('recovery_codes', $tables, true) && !in_array('preauth_sessions', $tables, true));
-check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor']);
+    && !in_array('second_factors', $tables, true) && !in_array('recovery_codes', $tables, true) && !in_array('preauth_sessions', $tables, true)
+    && !in_array('todos_lignes', $tables, true) && !in_array('todo_contexte', $tables, true));
+check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere']);
+if ($deux) {
+    $accordes = Cloisonnement::accorder($mig, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);
+    check('deux comptes : le compte des migrations accorde à l\'application les vues et les tables sans propriétaire, rien d\'autre',
+        in_array('todos', $accordes, true) && in_array('mon_contexte', $accordes, true) && in_array('accounts', $accordes, true)
+        && !in_array('todos_lignes', $accordes, true) && !in_array('todo_contexte', $accordes, true) && !in_array('schema_migrations', $accordes, true));
+}
 
 $copy = sys_get_temp_dir() . '/kit-migrations-' . bin2hex(random_bytes(4));
 mkdir($copy);
@@ -125,16 +146,16 @@ foreach (glob($migrations . '/*.sql') ?: [] as $file) {
     copy($file, $copy . '/' . basename($file));
 }
 file_put_contents($copy . '/0001_create_todos.up.sql', "\n-- modifiée après coup\n", FILE_APPEND);
-$tampered = new Migrator($db, $copy);
+$tampered = new Migrator($mig, $copy);
 check('une migration déjà passée puis MODIFIÉE : up refuse', throws(RuntimeException::class, static fn () => $tampered->up()));
 check('… et status la signale', in_array('modified', array_column($tampered->status(), 'state'), true));
 unlink($copy . '/0003_attempt_windows.up.sql');
-check('une migration passée dont le fichier a disparu : up refuse', throws(RuntimeException::class, static fn () => (new Migrator($db, $copy))->up()));
+check('une migration passée dont le fichier a disparu : up refuse', throws(RuntimeException::class, static fn () => (new Migrator($mig, $copy))->up()));
 array_map('unlink', glob($copy . '/*') ?: []);
 rmdir($copy);
-check('une instruction SQL fausse en milieu de fichier fait échouer la migration', throws(PDOException::class, static function () use ($db): void {
+check('une instruction SQL fausse en milieu de fichier fait échouer la migration', throws(PDOException::class, static function () use ($mig): void {
     foreach (Migrator::statements("SET @kit = 1;\nDROP TABLE table_qui_n_existe_pas;\nSET @kit = 2;\n") as $s) {
-        $db->exec($s);
+        $mig->exec($s);
     }
 }));
 
@@ -191,10 +212,10 @@ check('SEC-K03 un jeton révoqué ne se résout plus', $resolve->execute($fresh)
 
 // ---------------------------------------------------------------------------------------------
 /** @param callable():TodoRepository $repoFactory */
-function run(string $kind, PDO $db, callable $repoFactory, string $ownerA, string $ownerB): void
+function run(string $kind, PDO $mig, callable $repoFactory, string $ownerA, string $ownerB): void
 {
     fwrite(STDOUT, "\n[$kind]\n");
-    $db->exec('DELETE FROM todos');
+    $mig->exec('DELETE FROM todos_lignes');
     $clock = new RealClock();
     $ids = new UuidGenerator();
     $userA = new FixedCurrentUser($ownerA);
@@ -244,8 +265,84 @@ function run(string $kind, PDO $db, callable $repoFactory, string $ownerA, strin
     check("$kind: deleteAllOf rejoué : rien à effacer", $repoFactory()->deleteAllOf($ownerA) === 0);
 }
 
-run('cqrs', $db, static fn (): TodoRepository => new CqrsTodoRepository(Database::connect($config)), $a->id(), $b->id());
-run('doctrine', $db, static fn (): TodoRepository => new DoctrineTodoRepository(EntityManagerFactory::create($config)), $a->id(), $b->id());
+// Les dépôts tels que l'application les construit (RepositoryFactory) : derrière la barrière.
+run('cqrs', $mig, static function () use ($config): TodoRepository {
+    $pdo = Database::connect($config);
+
+    return BarriereDeLigne::pdo(new CqrsTodoRepository($pdo), $pdo);
+}, $a->id(), $b->id());
+run('doctrine', $mig, static function () use ($config): TodoRepository {
+    $em = EntityManagerFactory::create($config);
+
+    return BarriereDeLigne::doctrine(new DoctrineTodoRepository($em), $em);
+}, $a->id(), $b->id());
+
+// ---------------------------------------------------------------------------------------------
+fwrite(STDOUT, "\n[seconde barrière (ADR-004)]\n");
+// Comparateur sur le catalogue de la base migrée : chaque table à propriétaire est privée derrière
+// des vues DEFINER, CASCADED CHECK OPTION, liées à la connexion (ce que R1 lit dans les fichiers).
+$proprietaires = $mig->query("SELECT c.TABLE_NAME FROM information_schema.COLUMNS c JOIN information_schema.TABLES t
+    ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+    WHERE c.TABLE_SCHEMA = DATABASE() AND c.COLUMN_NAME = 'owner_id' AND t.TABLE_TYPE = 'BASE TABLE' ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
+check('catalogue : les tables à propriétaire sont todos_lignes et todo_contexte, rien d\'autre', $proprietaires === ['todo_contexte', 'todos_lignes']);
+$vues = [];
+foreach ($mig->query('SELECT TABLE_NAME, SECURITY_TYPE, CHECK_OPTION, LOWER(VIEW_DEFINITION) AS d FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE()')->fetchAll() as $v) {
+    $vues[(string) $v['TABLE_NAME']] = $v;
+}
+ksort($vues);
+check('catalogue : deux vues, todos et mon_contexte', array_keys($vues) === ['mon_contexte', 'todos']);
+foreach ($vues as $nom => $v) {
+    check("catalogue : la vue $nom est SQL SECURITY DEFINER", $v['SECURITY_TYPE'] === 'DEFINER');
+    check("catalogue : la vue $nom porte CASCADED CHECK OPTION", $v['CHECK_OPTION'] === 'CASCADED');
+    check("catalogue : la vue $nom est liée à la connexion (connection_id())", str_contains((string) $v['d'], 'connection_id()'));
+}
+check('catalogue : la vue todos lit todos_lignes, filtrée par le propriétaire du contexte', str_contains((string) ($vues['todos']['d'] ?? ''), 'todos_lignes') && str_contains((string) ($vues['todos']['d'] ?? ''), 'todo_contexte'));
+check('catalogue : aucun déclencheur ni fonction stockée (rien qui exige SUPER sous journal binaire)',
+    (int) $mig->query('SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()')->fetchColumn() === 0
+    && (int) $mig->query('SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()')->fetchColumn() === 0);
+
+// Requêtes SANS filtre, par le login de l'application, comme un adaptateur qui l'aurait oublié.
+$mig->exec('DELETE FROM todos_lignes');
+$mig->exec('DELETE FROM todo_contexte');
+$maintenant = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+$ligne = $mig->prepare('INSERT INTO todos_lignes (id, owner_id, title, done, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)');
+foreach ([['a1', $a->id()], ['a2', $a->id()], ['b1', $b->id()]] as [$id, $owner]) {
+    $ligne->execute([$id, $owner, "tâche $id", $maintenant, $maintenant]);
+}
+$app = Database::connect($config);
+$compte = static fn (string $sql): int => (int) $app->query($sql)->fetchColumn();
+$poser = static fn (string $owner): bool => $app->prepare('INSERT INTO mon_contexte (connexion, owner_id, pose_a) VALUES (CONNECTION_ID(), ?, UNIX_TIMESTAMP())')->execute([$owner]);
+$inserer = static fn (string $id, string $owner): bool => $app->prepare('INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)')->execute([$id, $owner, 'x', $maintenant, $maintenant]);
+check('@negative SEC-K39 sans contexte, SELECT * FROM todos ne rend rien', $compte('SELECT COUNT(*) FROM todos') === 0);
+check('@negative SEC-K39 sans contexte, une insertion est refusée par le moteur', throws(PDOException::class, static fn () => $inserer('n1', $a->id())));
+check('@negative SEC-K39 un contexte au nom d\'une AUTRE connexion est refusé', throws(PDOException::class, static fn () => $app->prepare('INSERT INTO mon_contexte (connexion, owner_id, pose_a) VALUES (CONNECTION_ID() + 1, ?, UNIX_TIMESTAMP())')->execute([$a->id()])));
+$poser($a->id());
+check('@security SEC-K39 sous le contexte de A, SELECT sans filtre ne rend que les deux tâches de A', $compte('SELECT COUNT(*) FROM todos') === 2 && $compte("SELECT COUNT(*) FROM todos WHERE owner_id <> " . $app->quote($a->id())) === 0);
+check('@security SEC-K39 un seul contexte par connexion (le second est refusé)', throws(PDOException::class, static fn () => $poser($b->id())));
+check('@negative SEC-K39 sous A, une écriture au nom de B est refusée', throws(PDOException::class, static fn () => $inserer('n2', $b->id())));
+check('@negative SEC-K39 sous A, faire passer une tâche de A à B est refusé', throws(PDOException::class, static fn () => $app->exec("UPDATE todos SET owner_id = " . $app->quote($b->id()))));
+check('@security SEC-K39 sous A, UPDATE sans WHERE ne touche que A', $app->exec('UPDATE todos SET done = 1') === 2
+    && (int) $mig->query("SELECT COUNT(*) FROM todos_lignes WHERE id = 'b1' AND done = 0")->fetchColumn() === 1);
+check('@security SEC-K39 sous A, DELETE sans WHERE n\'efface que A', $app->exec('DELETE FROM todos') === 2
+    && (int) $mig->query('SELECT COUNT(*) FROM todos_lignes')->fetchColumn() === 1);
+check('@security SEC-K39 le contexte se lit et se retire par la vue de la connexion', $compte('SELECT COUNT(*) FROM mon_contexte') === 1 && $app->exec('DELETE FROM mon_contexte') === 1);
+check('@negative SEC-K39 contexte retiré : plus rien', $compte('SELECT COUNT(*) FROM todos') === 0);
+$poser($b->id());
+$mig->exec('UPDATE todo_contexte SET pose_a = UNIX_TIMESTAMP() - 301');
+check('@edge SEC-K39 un contexte posé il y a plus de cinq minutes ne rend plus rien', $compte('SELECT COUNT(*) FROM todos') === 0);
+$app->exec('DELETE FROM mon_contexte');
+$app = null;
+if ($deux) {
+    $app = Database::connect($config);
+    check('@negative SEC-K39 deux comptes : l\'application ne lit pas la table privée todos_lignes', throws(PDOException::class, static fn () => $app->query('SELECT COUNT(*) FROM todos_lignes')));
+    check('@negative SEC-K39 deux comptes : l\'application ne lit pas les contextes des autres (todo_contexte)', throws(PDOException::class, static fn () => $app->query('SELECT COUNT(*) FROM todo_contexte')));
+    check('@negative SEC-K39 deux comptes : l\'application ne lit pas schema_migrations', throws(PDOException::class, static fn () => $app->query('SELECT COUNT(*) FROM schema_migrations')));
+    check('@negative SEC-K39 deux comptes : l\'application ne peut pas remplacer la vue', throws(PDOException::class, static fn () => $app->exec('CREATE OR REPLACE VIEW todos AS SELECT * FROM todos_lignes')));
+    $droits = implode("\n", $app->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN));
+    check('SEC-K39 deux comptes : SHOW GRANTS ne nomme ni todos_lignes ni todo_contexte', !str_contains($droits, 'todos_lignes') && !str_contains($droits, 'todo_contexte'));
+} else {
+    fwrite(STDOUT, "  · un compte : la vue filtre, mais le propriétaire du schéma peut lire todos_lignes (ADR-004, mode un compte)\n");
+}
 
 fwrite(STDOUT, sprintf("\nintegration: %s (%d assertions, %d échecs)\n", $failures === 0 ? '🟢' : '🔴', $assertions, $failures));
 exit($failures === 0 ? 0 : 1);

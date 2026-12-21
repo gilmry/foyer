@@ -6,6 +6,7 @@ _kit_root() { cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd; }
 # Version mineure de PHP de l'image du kit. Elle doit être celle du site chez l'hébergeur.
 KIT_PHP_VERSION="${KIT_PHP_VERSION:-8.3}"
 KIT_APP_DB_USER=kit_php_app
+KIT_MIG_DB_USER=kit_php_mig
 
 ensure_php_image() {
   local root; root="$(_kit_root)"
@@ -39,10 +40,24 @@ kit_env_file() {
   printf '%s' "$f"
 }
 
-# MySQL éphémère de dev (image publique mysql:8.0), en écoute sur 127.0.0.1 seulement, avec un
-# utilisateur applicatif SANS PRIVILÈGE : `kit_php_app` n'a de droits que sur la base `todo`
-# (ni root, ni SUPER, ni GRANT OPTION), comme le login d'un hébergeur infogéré. Tous les gates
-# s'y connectent ; le compte root du conteneur ne sert qu'ici, à créer cet utilisateur.
+# Compte des MIGRATIONS (seconde barrière, ADR-004, deux comptes) : propriétaire du schéma et
+# DEFINER des vues. Fichier 600 hors dépôt, SÉPARÉ de kit.env : il n'est transmis qu'aux outils qui
+# migrent ou inspectent la base (kit_php_mig), jamais au serveur du kit.
+kit_migrations_env_file() {
+  local root; root="$(_kit_root)"
+  local f="$root/var/harness/kit-migrations.env"
+  if [ ! -s "$f" ]; then
+    mkdir -p "$root/var/harness"
+    ( umask 077; printf 'DB_MIGRATIONS_USER=%s\nDB_MIGRATIONS_PASSWORD=%s\n' "$KIT_MIG_DB_USER" "$(openssl rand -hex 24)" > "$f" )
+  fi
+  printf '%s' "$f"
+}
+
+# MySQL éphémère de dev (image publique mysql:8.0), en écoute sur 127.0.0.1 seulement, avec DEUX
+# comptes sans SUPER (ADR-004 du kit) : `kit_php_mig` détient la base `todo` (et GRANT OPTION sur
+# elle seule) ; `kit_php_app`, le login de l'application, n'a AUCUN droit sur la base hors ceux que
+# bin/migrate.php lui accorde après chaque migration (les vues et les tables sans propriétaire de
+# ligne). Le compte root du conteneur ne sert qu'ici, à créer ces utilisateurs.
 ensure_mysql() {
   docker ps --filter name='^todo-mysql$' --format '{{.Names}}' | grep -qx todo-mysql || {
     docker rm -f todo-mysql >/dev/null 2>&1 || true
@@ -55,12 +70,15 @@ ensure_mysql() {
     sleep 1
   done
   [ "$pret" = 1 ] || { echo "[kit] MySQL n'a pas démarré à temps" >&2; return 1; }
-  local env; env="$(kit_env_file)"
-  # Le mot de passe passe par l'entrée standard du client, jamais par un argument.
-  ( pw="$(sed -n 's/^DB_PASSWORD=//p' "$env")"
-    printf "CREATE DATABASE IF NOT EXISTS todo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nCREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s';\nALTER USER '%s'@'%%' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON todo.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" \
-      "$KIT_APP_DB_USER" "$pw" "$KIT_APP_DB_USER" "$pw" "$KIT_APP_DB_USER" ) \
-    | docker exec -i todo-mysql mysql -uroot -proot >/dev/null 2>&1
+  local env mig; env="$(kit_env_file)"; mig="$(kit_migrations_env_file)"
+  # Les mots de passe passent par l'entrée standard du client, jamais par un argument. Le REVOKE
+  # retire au login applicatif les droits sur toute la base qu'un harnais plus ancien lui donnait.
+  ( pw="$(sed -n 's/^DB_PASSWORD=//p' "$env")"; mpw="$(sed -n 's/^DB_MIGRATIONS_PASSWORD=//p' "$mig")"
+    printf "CREATE DATABASE IF NOT EXISTS todo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nCREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s';\nALTER USER '%s'@'%%' IDENTIFIED BY '%s';\nCREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s';\nALTER USER '%s'@'%%' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON todo.* TO '%s'@'%%' WITH GRANT OPTION;\n" \
+      "$KIT_APP_DB_USER" "$pw" "$KIT_APP_DB_USER" "$pw" "$KIT_MIG_DB_USER" "$mpw" "$KIT_MIG_DB_USER" "$mpw" "$KIT_MIG_DB_USER"
+    printf "REVOKE ALL PRIVILEGES ON todo.* FROM '%s'@'%%';\n" "$KIT_APP_DB_USER" ) \
+    | docker exec -i todo-mysql mysql -uroot -proot --force >/dev/null 2>&1
+  return 0
 }
 
 # vendor/ Composer (API Platform, Symfony, Doctrine) : installé dans le dépôt monté, d'après
@@ -92,8 +110,13 @@ kit_php() {
     --env-file "$(kit_env_file)" ${KIT_RUN_ENV:-} -v "$root":/app -w /app todo-kit-php:local "$@"
 }
 
-# Base vide puis migrations par l'outil du kit (bin/migrate.php via harness/reset-db.php).
-kit_reset_db() { kit_php php harness/reset-db.php; }
+# Comme kit_php, avec en plus le compte des migrations (deux comptes, ADR-004) : pour les outils
+# qui migrent la base ou l'inspectent sans filtre (reset-db, integration, dump-auth todos).
+kit_php_mig() { KIT_RUN_ENV="--env-file $(kit_migrations_env_file) ${KIT_RUN_ENV:-}" kit_php "$@"; }
+
+# Base vide puis migrations par l'outil du kit (bin/migrate.php via harness/reset-db.php), par le
+# compte des migrations, qui accorde ensuite au login applicatif ses seuls droits.
+kit_reset_db() { kit_php_mig php harness/reset-db.php; }
 
 # Sert le kit sur 127.0.0.1:8080 par le serveur intégré de PHP (conteneur `todo-web`), avec
 # l'adaptateur HTTP et la persistance demandés, à QUATRE processus (comme un vrai serveur : les

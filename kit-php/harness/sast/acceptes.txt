@@ -3,4 +3,5 @@
 # Le gate est rouge sur toute règle ou tout fichier absent d'ici, et sur un nombre qui dépasse
 # celui écrit ici. Accepter un constat, c'est changer ce fichier : le diff le montre au relecteur.
 sql-construit-par-interpolation src/Adapter/Migration/Migrator.php 4
+sql-construit-par-interpolation src/Adapter/Migration/Cloisonnement.php 1
 hachage-faible src/Domain/Account/Totp.php 1

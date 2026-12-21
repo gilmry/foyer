@@ -66,7 +66,9 @@ echo "▶ cible jetable (Debian 12, $MONTAGE, PHP $KIT_PHP_VERSION, sshd, compte
 docker build -q -t "$IMAGE_CIBLE" --build-arg PHP_VERSION="$KIT_PHP_VERSION" --build-arg VARIANTE="$VARIANTE" "$ROOT/harness/cible" >/dev/null
 docker network create "$RESEAU" >/dev/null
 ( umask 077; printf 'MARIADB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$TMP/mariadb.env" )
-docker run -d --name "$BASE_DB" --network "$RESEAU" --env-file "$TMP/mariadb.env" mariadb:lts >/dev/null
+# Journal binaire actif, comme une base gérée répliquée : la seconde barrière (ADR-004) n'y doit
+# exiger ni SUPER ni log_bin_trust_function_creators (ni fonction stockée, ni déclencheur).
+docker run -d --name "$BASE_DB" --network "$RESEAU" --env-file "$TMP/mariadb.env" mariadb:lts --log-bin=kit-binlog >/dev/null
 docker run -d --name "$CIBLE" --network "$RESEAU" -p "127.0.0.1:$PORT_SSH:22" -p "127.0.0.1:$PORT_SITE:443" "$IMAGE_CIBLE" >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$TMP/cle"
 docker exec -i -u "$COMPTE" "$CIBLE" sh -c 'umask 077; cat > ~/.ssh/authorized_keys' < "$TMP/cle.pub"
@@ -105,14 +107,19 @@ creer_base() {
   printf "CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nGRANT ALL PRIVILEGES ON %s.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" "$1" "$1" "$1" | admin_sql
 }
 export -f creer_utilisateur creer_base admin_sql; export BASE_DB
-( umask 077; printf 'DB_HOST=%s\nDB_PORT=3306\nDB_NAME=%s\nDB_USER=%s\nDB_PASSWORD=%s\n' "$BASE_DB" "$DB_INTEG" "$DB_INTEG" "$(openssl rand -hex 24)" > "$TMP/integ.env" )
+# Le gate integration y joue la seconde barrière à DEUX comptes (ADR-004) : `<base>_mig` détient la
+# base (GRANT OPTION sur elle seule), le login de l'application n'y a aucun droit de base. Le site
+# déployé, lui, reste à un compte : l'API de l'hébergeur ne crée qu'un utilisateur par base.
+( umask 077; printf 'DB_HOST=%s\nDB_PORT=3306\nDB_NAME=%s\nDB_USER=%s\nDB_PASSWORD=%s\nDB_MIGRATIONS_USER=%s_mig\nDB_MIGRATIONS_PASSWORD=%s\n' \
+    "$BASE_DB" "$DB_INTEG" "$DB_INTEG" "$(openssl rand -hex 24)" "$DB_INTEG" "$(openssl rand -hex 24)" > "$TMP/integ.env" )
 {
   printf "CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n" "$DB_INTEG"
   printf "CREATE USER '%s'@'%%' IDENTIFIED BY '%s';\n" "$DB_INTEG" "$(sed -n 's/^DB_PASSWORD=//p' "$TMP/integ.env")"
-  printf "GRANT ALL PRIVILEGES ON %s.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" "$DB_INTEG" "$DB_INTEG"
+  printf "CREATE USER '%s_mig'@'%%' IDENTIFIED BY '%s';\n" "$DB_INTEG" "$(sed -n 's/^DB_MIGRATIONS_PASSWORD=//p' "$TMP/integ.env")"
+  printf "GRANT ALL PRIVILEGES ON %s.* TO '%s_mig'@'%%' WITH GRANT OPTION;\nFLUSH PRIVILEGES;\n" "$DB_INTEG" "$DB_INTEG"
 } | admin_sql
 
-echo "▶ gate integration rejoué sur MariaDB, login sans privilège (CQRS et Doctrine)"
+echo "▶ gate integration rejoué sur MariaDB, login sans privilège, deux comptes (CQRS et Doctrine)"
 if docker run --rm --network "$RESEAU" -u "$(id -u):$(id -g)" -e HOME=/tmp -e TZ=UTC --env-file "$TMP/integ.env" \
      -v "$ROOT":/app -w /app todo-kit-php:local php harness/integration-todos.php > "$TMP/integ.log" 2>&1; then
   ok "$(tail -1 "$TMP/integ.log") sur $VERSION_BASE"; INTEG_MARIADB=oui
@@ -169,7 +176,7 @@ verifier "la base, son utilisateur et le site ont été créés par l'API (3 cr�
 verifier "le site créé est un site PHP, racine sur courant/public" grep -q '"type":"php","path":"kit/courant/public"' "$JOURNAL.1"
 refus_retour() { ! revenir > "$TMP/revenir-0.log" 2>&1 && grep -q 'aucune version précédente' "$TMP/revenir-0.log" && [ "$(sur_cible "basename \$(readlink $DOSSIER/courant)")" = "$V1" ]; }
 verifier "retour arrière sans version précédente : refusé, rien n'est changé" refus_retour
-verifier "les cinq migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 5 appliquée(s)' "$JOURNAL.1"
+verifier "les six migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 6 appliquée(s)' "$JOURNAL.1"
 verifier "configuration de l'instance : droits 600, hors de la racine du site" sur_cible "test \"\$(stat -c %a $DOSSIER/config.php)\" = 600 && test \"\$(stat -c %a $DOSSIER/.dbpass)\" = 600"
 verifier "la configuration ferme l'inscription et vise l'adaptateur de référence" sur_cible "grep -q \"'registration' => 'closed'\" $DOSSIER/config.php && grep -q \"'http' => 'apiplatform'\" $DOSSIER/config.php"
 verifier "vendor/ est arrivé par l'archive (le serveur n'a pas Composer)" sur_cible "test -f $DOSSIER/courant/vendor/autoload.php"
@@ -211,7 +218,7 @@ verifier "rien n'est recréé chez l'hébergeur : toujours 3 créations, aucune 
 verifier "configuration inchangée (même somme de contrôle)" test "$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")" = "$SOMME_CONFIG"
 verifier "version précédente présente, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V1 && test -f $DOSSIER/versions/$V1/public/index.php"
 verifier "données intactes : la donnée témoin est toujours là" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage'"
-verifier "les migrations tracées sont toujours cinq" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 5
+verifier "les migrations tracées sont toujours six" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 6
 verifier "le login de l'application n'a aucun privilège global" bash -c "echo \"SHOW GRANTS FOR '$DB'@'%';\" | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | grep 'ON \*\.\*' | grep -q 'GRANT USAGE'"
 if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 
@@ -227,7 +234,7 @@ echo "▶ retour arrière (revenir.sh), puis retour à la version quittée"
 if revenir > "$TMP/revenir-1.log" 2>&1; then ok "revenir.sh sort en 0"; else ko "revenir.sh"; cat "$TMP/revenir-1.log"; fi
 verifier "retour arrière vu AUSSITÔT par tous les processus PHP ($V1, 12 requêtes de suite, sans redémarrer PHP)" toutes_versions "$V1"
 verifier "la version quittée est gardée, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V2"
-verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 5 ]"
+verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 6 ]"
 if revenir > "$TMP/revenir-2.log" 2>&1; then ok "revenir.sh rejoué sort en 0"; else ko "revenir.sh rejoué"; cat "$TMP/revenir-2.log"; fi
 verifier "rejoué, le script remet la version quittée ($V2, 12 requêtes de suite)" toutes_versions "$V2"
 verifier "les retours n'ont rien créé chez l'hébergeur" test "$(creations)" = 3
@@ -288,7 +295,7 @@ E2E_PROFIL=public E2E_PAUSE=0 E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EX
   E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke-public.log" 2>&1 && r=0 || r=$?
 if [ "$r" = 0 ]; then ok "profil public du smoke : vert ($(grep -c '✓' "$TMP/smoke-public.log" || true) vérifications)"
 else grep -E '✗' "$TMP/smoke-public.log" | sed 's/^/    /'; ko "profil public du smoke : rouge"; fi
-verifier "le smoke a nettoyé derrière lui : seule la donnée témoin reste" test "$(echo "SELECT COUNT(*) FROM $DB.todos;" | admin_sql | tail -1)" = 1
+verifier "le smoke a nettoyé derrière lui : seule la donnée témoin reste" test "$(echo "SELECT COUNT(*) FROM $DB.todos_lignes;" | admin_sql | tail -1)" = 1
 
 echo "▶ @security — base injoignable : 503 générique, sans trace ni identifiant"
 docker stop "$BASE_DB" >/dev/null

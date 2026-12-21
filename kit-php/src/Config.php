@@ -73,6 +73,16 @@ final class Config
                 'openbao_role_id' => '',
                 'openbao_secret_id' => '',
             ],
+            // Seconde barrière (ADR-004) : compte de base des MIGRATIONS, propriétaire du schéma et
+            // DEFINER des vues. Absent : un seul compte (celui de `db`) joue les migrations et sert
+            // l'application, la vue filtre toujours, mais ce compte peut lire la table privée.
+            // Présent : bin/migrate.php accorde au compte de `db` les seuls droits dont il a besoin.
+            'db_migrations' => [
+                'username' => '',
+                'password' => '',
+                // Hôte du compte de l'application dans les GRANT (`'<utilisateur>'@'<hôte>'`).
+                'app_host' => '%',
+            ],
             // Coffre de clés : base SÉPARÉE de la base métier (ADR-002, point 2).
             'cles_db' => [
                 'host' => '',
@@ -123,6 +133,9 @@ final class Config
             $config['cles_db'][$key] = self::env($name) ?? $config['cles_db'][$key];
         }
         $config['cles_db']['port'] = (int) $config['cles_db']['port'];
+        foreach (['username' => 'DB_MIGRATIONS_USER', 'password' => 'DB_MIGRATIONS_PASSWORD'] as $key => $name) {
+            $config['db_migrations'][$key] = self::env($name) ?? $config['db_migrations'][$key];
+        }
         foreach (['login_ip_limit', 'session_idle', 'session_max'] as $key) {
             $config[$key] = max(0, (int) $config[$key]);
         }

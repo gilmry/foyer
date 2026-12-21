@@ -26,6 +26,10 @@ return [
         'password' => '',
         'charset' => 'utf8mb4',
     ],
+    // Seconde barrière (ADR-004), facultatif : compte des MIGRATIONS, propriétaire du schéma. Ne le
+    // poser que pour `php bin/migrate.php` (par DB_MIGRATIONS_USER et DB_MIGRATIONS_PASSWORD), jamais
+    // dans la configuration lue par le serveur web. Vide : un seul compte.
+    // 'db_migrations' => ['username' => '', 'password' => '', 'app_host' => '%'],
     // Secret de l'instance (noyau Symfony, clé des empreintes de jetons) : `openssl rand -hex 32`,
     // tiré sur le serveur. Le changer révoque tous les jetons porteurs. Jamais de valeur ici.
     'secret' => '',

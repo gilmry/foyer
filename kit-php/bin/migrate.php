@@ -11,8 +11,12 @@ declare(strict_types=1);
  *   status  liste les migrations et leur état
  *
  * PDO seul, sans Composer : c'est une commande courte, jouable par SSH sur un hébergeur infogéré.
- * La connexion vient de la configuration de l'instance (src/Config.php). Code de sortie 0 = fait.
+ * La connexion vient de la configuration de l'instance (src/Config.php) : le compte des migrations
+ * s'il est configuré (`db_migrations`, ADR-004), sinon celui de l'application. Avec deux comptes,
+ * `up` accorde ensuite au compte de l'application ses seuls droits (Cloisonnement). Code de sortie
+ * 0 = fait.
  */
+use TodoApp\Adapter\Migration\Cloisonnement;
 use TodoApp\Adapter\Migration\Migrator;
 use TodoApp\Config;
 use TodoApp\Database;
@@ -28,7 +32,8 @@ if (!in_array($command, ['up', 'down', 'status'], true)) {
 try {
     $config = Config::load();
     $dir = getenv('KIT_MIGRATIONS_DIR') ?: dirname(__DIR__) . '/database/migrations/pending';
-    $migrator = new Migrator(Database::connect($config), $dir);
+    $db = Database::connectMigrations($config);
+    $migrator = new Migrator($db, $dir);
 
     if ($command === 'status') {
         $labels = ['applied' => 'appliquée', 'pending' => 'en attente', 'modified' => 'MODIFIÉE', 'missing' => 'ABSENTE'];
@@ -43,6 +48,11 @@ try {
             echo "  appliquée : $version\n";
         }
         printf("migrations : %d appliquée(s)\n", count($done));
+        Cloisonnement::purgerContextes($db);
+        if (Database::deuxComptes($config)) {
+            $accordes = Cloisonnement::accorder($db, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);
+            printf("droits du compte de l'application : %d objet(s) (vues et tables sans propriétaire de ligne)\n", count($accordes));
+        }
         exit(0);
     }
     $undone = $migrator->down();

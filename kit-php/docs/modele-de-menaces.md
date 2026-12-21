@@ -80,6 +80,7 @@ sous ses identifiants, pour chacun de ses agrégats.
 | SEC-K31 | L'objet d'autrui et l'objet inexistant rendent la même réponse, octet pour octet | énumération des identifiants | ADR-001 §1 |
 | SEC-K32 | Le propriétaire ne vient jamais de la requête ; un objet sans propriétaire n'existe pas | attribution d'un objet à un autre compte | ADR-001 §1 |
 | SEC-K33 | Une vue ne porte ni le propriétaire ni le hachage du mot de passe | fuite par la sérialisation | ADR-001 §1 |
+| SEC-K39 | Seconde barrière : la table à propriétaire est privée ; l'application lit et écrit une vue `SQL SECURITY DEFINER … WITH CHECK OPTION` qui ne rend que les lignes du propriétaire posé par SA connexion (`CONNECTION_ID()`, posé et retiré par le port) ; sans contexte, rien ; une écriture au nom d'un autre est refusée par le moteur ; avec deux comptes de base, celui de l'application n'a aucun droit sur la table privée (gates `verify` R1, `integration`) | requête de l'adaptateur qui oublie son filtre, fuite ou écriture inter-comptes | ADR-004 |
 | SEC-K34 | Un libellé est stocké tel quel et servi en JSON ; l'échappement revient à l'écran | script stocké | `tests/Unit/TodoTest.php` |
 
 ## Hors test, avec leur raison

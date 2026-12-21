@@ -280,3 +280,53 @@ avant = "$taches = $this->todos->reecrire($personne);"
 apres = "$taches = 0;"
 tests = ["tests/Application/ProtectionTest.php"]
 note = "Anciennes clés détruites avant que les données soient réécrites : la personne perd tout."
+
+[[mutant]]
+id = "M-SEC-K39-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "CREATE SQL SECURITY DEFINER VIEW todos AS"
+apres = "CREATE SQL SECURITY INVOKER VIEW todos AS"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Vue INVOKER : l'application doit avoir les droits sur la table privée, la seconde barrière tombe."
+
+[[mutant]]
+id = "M-SEC-K39-2"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "AND c.pose_a >= UNIX_TIMESTAMP() - 300)\n  WITH CASCADED CHECK OPTION;"
+apres = "AND c.pose_a >= UNIX_TIMESTAMP() - 300);"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Sans CHECK OPTION : une écriture au nom d'un autre propriétaire passe par la vue."
+
+[[mutant]]
+id = "M-SEC-K39-3"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "  WHERE owner_id = (SELECT c.owner_id FROM todo_contexte c\n                    WHERE c.connexion = CONNECTION_ID() AND c.pose_a >= UNIX_TIMESTAMP() - 300)\n"
+apres = ""
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Vue sans filtre : une requête qui oublie son WHERE rend les tâches de tous."
+
+[[mutant]]
+id = "M-SEC-K39-4"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "src/Adapter/Todo/BarriereDeLigne.php"
+avant = "        } finally {\n            ($this->executer)(self::RETIRER, []);\n        }"
+apres = "        } finally {\n        }"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Contexte laissé sur la connexion : une connexion persistante réutilisée sert le propriétaire précédent."
+
+[[mutant]]
+id = "M-SEC-K39-5"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "src/Adapter/Todo/BarriereDeLigne.php"
+avant = "($this->executer)(self::POSER, [$ownerId]);"
+apres = "($this->executer)(self::RETIRER, []);"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Contexte jamais posé : la vue ne rend rien, ou rend celui laissé par un autre appel."

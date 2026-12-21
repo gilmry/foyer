@@ -54,7 +54,7 @@ for combi in "vanilla cqrs" "vanilla doctrine" "apiplatform cqrs" "apiplatform d
   demarrer local $combi
   id="$(creer a "$TITRE")"
   relu="$(curl -s "$BASE/api/todos/$id" -H "@$T/a.hdr" | sed -n 's/.*"title":"\([^"]*\)".*/\1/p')"
-  brut="$(sql "SELECT title FROM todo.todos WHERE id = '$id'")"
+  brut="$(sql "SELECT title FROM todo.todos_lignes WHERE id = '$id'")"
   assert "@happy $combi : relu en clair, stocké pp1:" "$TITRE pp1" "$relu ${brut%%:*}"
   assert "@security SEC-K30 $combi : B ne lit pas la tâche de A" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/todos/$id" -H "@$T/b.hdr")"
 done
@@ -66,7 +66,7 @@ for variante in clair local openbao; do
   creer b "titre de b" >/dev/null
   relu="$(curl -s "$BASE/api/todos/$id" -H "@$T/a.hdr")"
   assert "@happy relit le libellé" "$TITRE" "$(printf '%s' "$relu" | sed -n 's/.*"title":"\([^"]*\)".*/\1/p')"
-  brut="$(sql "SELECT title FROM todo.todos WHERE id = '$id'")"
+  brut="$(sql "SELECT title FROM todo.todos_lignes WHERE id = '$id'")"
   cles="$(sql "SELECT count(*) FROM todo_cles.cles_personnes")"
   case "$variante" in
     clair)
@@ -105,7 +105,7 @@ for chemin in "/api/todos/$id" /api/todos; do
 done
 c="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/todos" -H "@$T/a.hdr" -H 'Content-Type: application/json' --data-binary '{"title":"x"}')"
 assert "@negative SEC-K41 écriture sans service de clés → 503 (jamais écrite en clair)" 503 "$c"
-assert "@negative SEC-K41 rien d'écrit en clair" 0 "$(sql "SELECT count(*) FROM todo.todos WHERE title = 'x'")"
+assert "@negative SEC-K41 rien d'écrit en clair" 0 "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE title = 'x'")"
 
 # @negative — l'instance repasse en `clair` sur des données protégées : 503, jamais le chiffré.
 echo "[@negative données protégées, instance en clair]"

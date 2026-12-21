@@ -5,6 +5,8 @@
 # sur l'hébergeur), aucun port publié : ni la cible ni l'outil ne joignent l'extérieur, et la base
 # partagée des gates (`todo-mysql`) n'est pas touchée. Le code est monté en lecture seule ; `var/`
 # est un tmpfs. Les secrets passent par un fichier d'environnement (droits 600), jamais en argument.
+# Seconde barrière (ADR-004) en mode UN compte, comme le site déployé : le login de la cible migre
+# et sert ; la vue `todos` filtre toujours ce que le fuzz et le DAST demandent.
 #   cible_demarrer <nom> <apiplatform|vanilla> <dossier des journaux>  → écrit $CIBLE_JETON, 0 si prête ;
 #                    écrit aussi <dossier>/contrat-servi.json : le contrat RÉDUIT aux opérations que
 #                    l'adaptateur sert (harness/contrat_servi.py, qui y joue C1 par opération servie)

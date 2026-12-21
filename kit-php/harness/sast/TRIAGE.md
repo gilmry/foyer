@@ -21,6 +21,10 @@ Analysés au premier passage : `src/`, `bin/`, `public/`. Quatre constats, tous 
 Ces quatre acceptations tiennent tant que ce qui est concaténé reste une constante de la classe. La
 règle reste active : une cinquième occurrence sera à trier.
 
+| Règle | Fichier | Raison de l'acceptation (2026-12-22, seconde barrière, ADR-004) |
+|---|---|---|
+| `sql-construit-par-interpolation` | `src/Adapter/Migration/Cloisonnement.php` (`accorder`, un `GRANT`) | `GRANT` n'admet pas de paramètres liés pour ses identifiants ; le compte et l'hôte viennent de la configuration de l'instance, les objets du catalogue de la base ; tous sont vérifiés par expression régulière (lettres, chiffres, `_` ; hôte : `%`, `.`, `-` en plus) AVANT d'être cités, sinon l'outil s'arrête ; aucune entrée de requête HTTP n'y arrive (joué par `bin/migrate.php` seulement) |
+
 ## Témoin
 
 Une requête construite par concaténation d'une valeur reçue, posée exprès dans

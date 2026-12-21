@@ -243,7 +243,7 @@ e2e_base_injoignable() {
 
 # (mode local) Nombre de lignes de la table todos : sert à prouver qu'un refus 401 n'a exécuté
 # aucun cas d'usage (rien n'a été écrit).
-e2e_compte_todos() { kit_php php harness/dump-auth.php todos 2>/dev/null | sed -n 's/^TODOS=//p'; }
+e2e_compte_todos() { kit_php_mig php harness/dump-auth.php todos 2>/dev/null | sed -n 's/^TODOS=//p'; }
 
 # Connexion en deux temps (ADR-003), comme un navigateur : mot de passe, puis enrôlement du second
 # facteur (premier passage) ou code TOTP (passages suivants). Le secret et le dernier pas accepté

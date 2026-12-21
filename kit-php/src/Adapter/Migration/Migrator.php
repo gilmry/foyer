@@ -23,7 +23,7 @@ use RuntimeException;
  */
 final class Migrator
 {
-    private const TABLE = 'schema_migrations';
+    public const TABLE = 'schema_migrations';
 
     public function __construct(private readonly PDO $db, private readonly string $dir)
     {
