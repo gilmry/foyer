@@ -30,7 +30,8 @@ Domain (pur)  →  Application (use-cases + ports)  →  Adapter (HTTP / persist
 - `app/domain/protection/` — protection par personne (ADR-005) : ports `Chiffreur` et
   `CoffreDeCles`, service `Protecteur`, décorateurs `TodosProteges` (le titre chiffré sous la clé de
   son propriétaire) et `ComptesProteges` (le courriel chiffré, retrouvé par son index aveugle, au-dessus
-  du port de stockage `AccountStore`). `app/application/protection/` — `EffacerPersonne`, `RenouvelerCles`,
+  du port de stockage `AccountStore`), boîte `BoiteParPersonne` (le secret TOTP sous la clé de la
+  personne). `app/application/protection/` — `EffacerPersonne`, `RenouvelerCles`,
   `ProtegerExistant`, `ReenvelopperCles`, `RejouerJournal`.
 - `app/adapter/` — implémentations concrètes (voir « adaptateurs enfichables » ci-dessous) ;
   `app/adapter/factory.py` choisit la persistance.
@@ -88,8 +89,8 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   clés injoignable → 503. **Effacement** : `DELETE /api/auth/me` (session, phrase « effacer mon
   compte ») détruit d'abord les clés, puis le compte. Sous `clair` (défaut), anciens standards.
   Le courriel est chiffré lui aussi et retrouvé par son **index aveugle** (HMAC sous la clé
-  `<OPENBAO_CLE>-index`, qui ne quitte pas OpenBao ; migration `0006`) : tout s'efface
-  avec la clé.
+  `<OPENBAO_CLE>-index`, qui ne quitte pas OpenBao ; migration `0006`), le secret TOTP scellé
+  sous la clé de la personne (`TODO_MFA_KEY` n'est plus exigée) : tout s'efface avec la clé.
   Un champ personnel nouveau passe par le `Protecteur`, avec son contexte (`<objet>:<id>:<champ>`).
 - **L'identité est résolue dans `app/http/common.py`**, puis passée aux cas d'usage : pas de
   `Depends`/`Security` dans l'application.
@@ -111,7 +112,7 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
 | `TODO_ENV` | `production` \| `development` (cookie sans `Secure`, clé facultative) | `production` |
 | `TODO_SECRET_KEY` | clé de l'instance, 32 caractères au moins ; **exigée hors développement** | — |
 | `TODO_REGISTRATION` | `open` \| `closed` : route d'inscription | `closed` |
-| `TODO_MFA_KEY` | clé du second facteur, 64 caractères hexadécimaux (`openssl rand -hex 32`), distincte de `TODO_SECRET_KEY` ; **exigée** sauf sous `suspendu` ; la perdre ferme tous les seconds facteurs | — |
+| `TODO_MFA_KEY` | clé du second facteur, 64 caractères hexadécimaux (`openssl rand -hex 32`), distincte de `TODO_SECRET_KEY` ; **exigée** sauf sous `suspendu` ou `TODO_PROTECTION=par-personne` (le secret passe alors par le Chiffreur ; donnée, elle relit les secrets enrôlés avant) ; la perdre ferme tous les seconds facteurs qu'elle chiffre | — |
 | `TODO_MFA_KEY_ANCIENNES` | anciennes clés du second facteur, séparées par des virgules, lues seulement (rotation) | — |
 | `TODO_SECOND_FACTEUR` | `exige` \| `facultatif` \| `suspendu` (incident : le mot de passe suffit, journalisé au démarrage) | `exige` |
 | `TODO_PUBLIC_URL` | adresse publique (`https://hôte[:port]`) ; origine attendue des requêtes à cookie ; **exigée hors développement** | — |
@@ -173,7 +174,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `e2e` (uvicorn réel ; parcours, identité, cloisonnement) | `bash harness/e2e-smoke.sh` | PostgreSQL (auto) |
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
-| `chiffrement` (protection par personne, ADR-005 : clair, local, openbao, openbao-cache ; rien en clair en base hors du témoin clair, ni titre, ni courriel (index aveugle) ; OpenBao arrêté → 503 sans donnée ; cache pendant son TTL puis 503) | `bash harness/e2e-chiffrement.sh` | PostgreSQL, OpenBao dev (auto) |
+| `chiffrement` (protection par personne, ADR-005 : clair, local, openbao, openbao-cache ; rien en clair en base hors du témoin clair, ni titre, ni courriel (index aveugle), secret TOTP sous la clé de la personne ; OpenBao arrêté → 503 sans donnée ; cache pendant son TTL puis 503) | `bash harness/e2e-chiffrement.sh` | PostgreSQL, OpenBao dev (auto) |
 | `effacement` (deux bases ; chiffré seul ; rotation, `rewrap`, enveloppe ancienne refusée ; effacement journalisé sans donnée personnelle ; sauvegarde métier illisible ; sauvegarde du coffre corrigée par `replay-journal`) | `bash harness/e2e-effacement.sh` | PostgreSQL, OpenBao dev (auto) |
 | `doc-vivante` (preuve de valeur ; **bloquant**, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette en deux temps (mot de passe, puis code), voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | Docker (image Prism épinglée, projet compose à lui, détruit en fin) |

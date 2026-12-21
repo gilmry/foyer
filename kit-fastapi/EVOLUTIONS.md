@@ -13,6 +13,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Secret du second facteur par le Chiffreur** (ADR-005 §10) : sous `par-personne`, le secret
+  TOTP est scellé sous la clé de sa personne (`BoiteParPersonne`, `key_id` en `pp:<clé>`) et
+  s'efface avec elle, sauvegardes comprises ; `TODO_MFA_KEY` n'y est plus exigée. Exigence `SEC-K45`.
+  - **Zone** : code du projet. **Conduite** : sous `clair`, rien ne change (la clé d'instance reste
+    exigée). En passant à `par-personne`, garder `TODO_MFA_KEY` tant que des secrets enrôlés avant
+    existent (ils se relisent par elle ; un nouvel enrôlement passe par la personne), puis la
+    retirer une fois chaque compte réenrôlé (`reset-second-factor`).
 - ⚠️ **Index aveugle du courriel** (ADR-005 §9, point 11 de l'ADR-002 de `kit-actix`) : sous
   `par-personne`, le courriel est chiffré sous la clé de sa personne et retrouvé par un HMAC calculé
   par OpenBao (clé `<OPENBAO_CLE>-index`, type hmac, `OPENBAO_CLE_INDEX`) ; un compte dont la clé

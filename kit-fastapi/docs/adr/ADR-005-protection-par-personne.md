@@ -73,7 +73,7 @@ son journal, ou l'on rejoue le journal le plus récent.
 `harness/e2e-chiffrement.sh` (les quatre variantes, rien en clair en base, 503 sans OpenBao, cache
 pendant le TTL puis 503) ; `harness/e2e-effacement.sh` (deux bases, chiffré seul, rotation et
 `rewrap`, enveloppe v1 refusée, effacement journalisé, sauvegarde métier illisible, sauvegarde du
-coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K44` du modèle de menaces.
+coffre corrigée par le journal). Exigences `SEC-K40` à `SEC-K45` du modèle de menaces.
 
 **9. Index aveugle du courriel** (repris du point 11 de l'ADR-002 de `kit-actix`). Le courriel est
 chiffré sous la clé de sa personne (contexte `compte:<id>:email`) comme tout autre champ, et
@@ -97,6 +97,13 @@ standards, l'index est le courriel lui-même : rien ne change.
 - Une inscription en doublon laisse une clé de personne orpheline : elle ne chiffre rien et ne
   nomme personne.
 
+**10. Secret du second facteur par le Chiffreur.** Sous `par-personne`, le secret TOTP est chiffré
+sous la clé de sa personne (contexte `compte:<id>:totp`, `BoiteParPersonne`, `key_id` en
+`pp:<clé>`) : il s'efface avec elle, sauvegardes comprises, et un backend volé ne le livre pas sans
+le service de clés. `TODO_MFA_KEY` (ADR-003) n'est alors plus exigée ; donnée, elle ne sert qu'à
+relire les secrets enrôlés avant le passage aux nouveaux standards. Sous `clair`, rien ne change :
+la clé d'instance reste exigée (sauf `suspendu`).
+
 ## Alternatives écartées
 
 - **Chiffrer la base entière (TDE, disque)** : protège du vol du disque, pas d'une sauvegarde
@@ -118,5 +125,3 @@ standards, l'index est le courriel lui-même : rien ne change.
   à reprendre de `kit-actix`.
 - **Restauration de la clé maîtresse** par SOPS et age (clés temporaires dans les gates) : gate
   `e2e-restauration-cle.sh` à reprendre de `kit-actix`.
-- **Secrets TOTP** : chiffrés sous `TODO_MFA_KEY` (ADR-003), pas sous la clé de la personne ; les
-  passer par le `Chiffreur` les effacerait avec elle (proposition).

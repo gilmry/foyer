@@ -19,6 +19,8 @@ from starlette.responses import JSONResponse, Response
 
 from app import config
 from app.adapter.factory import Persistence, second_factor_box, second_factor_secrets
+from app.domain.protection.boite_par_personne import BoiteParPersonne
+from app.domain.protection.protection import Protection
 from app.adapter.identity.argon2_password_hasher import Argon2PasswordHasher
 from app.adapter.identity.random_token_generator import RandomTokenGenerator
 from app.adapter.todo.real_clock import RealClock
@@ -178,8 +180,14 @@ def second_factor_required_for(account: Account) -> bool:
     return False
 
 
-def _box():
-    return second_factor_box(config.mfa_keys())
+def _box(p: Persistence):
+    """Sous `par-personne`, le secret TOTP passe par le Chiffreur, sous la clé de sa personne
+    (ADR-005 §10) ; la clé d'instance, si elle est donnée, ne sert plus qu'à relire les secrets
+    enrôlés avant. Sous `clair`, la clé d'instance `TODO_MFA_KEY` (ADR-003)."""
+    ancienne = second_factor_box(config.mfa_keys())
+    if p.protecteur is not None and p.protecteur.niveau is Protection.PAR_PERSONNE:
+        return BoiteParPersonne(p.protecteur, ancienne)
+    return ancienne
 
 
 def log_in(p: Persistence, email: str, password: str) -> IssuedToken:
@@ -194,20 +202,20 @@ def login_view(issued: IssuedToken, email: str) -> dict:
 
 
 def start_enrolment(p: Persistence, caller: Caller) -> dict:
-    return StartSecondFactorEnrolment(p.accounts, p.factors, _box(), second_factor_secrets(),
+    return StartSecondFactorEnrolment(p.accounts, p.factors, _box(p), second_factor_secrets(),
                                       RealClock()).execute(caller.identity)
 
 
 def confirm_enrolment(p: Persistence, caller: Caller, code: str) -> tuple[dict, IssuedToken]:
     codes, issued = ConfirmSecondFactorEnrolment(
-        p.accounts, p.factors, p.recovery, _box(), second_factor_secrets(), p.tokens, p.attempts,
+        p.accounts, p.factors, p.recovery, _box(p), second_factor_secrets(), p.tokens, p.attempts,
         RandomTokenGenerator(), RealClock(), UuidGenerator(), config.secret_key(),
     ).execute(caller.identity, caller.token, code, config.session_ttl())
     return {"recoveryCodes": codes}, issued
 
 
 def verify_second_factor(p: Persistence, caller: Caller, code: str) -> IssuedToken:
-    return VerifySecondFactor(p.accounts, p.factors, p.recovery, _box(), p.tokens, p.attempts,
+    return VerifySecondFactor(p.accounts, p.factors, p.recovery, _box(p), p.tokens, p.attempts,
                               RandomTokenGenerator(), RealClock(), UuidGenerator(),
                               config.secret_key()).execute(caller.identity, caller.token, code,
                                                            config.session_ttl())

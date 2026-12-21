@@ -13,7 +13,8 @@ Identité (ADR-001) :
 Second facteur (ADR-003) :
   TODO_SECOND_FACTEUR exige (défaut) | facultatif | suspendu. Toute autre valeur : refus de démarrer.
   TODO_MFA_KEY        clé d'instance du chiffrement des secrets TOTP, 64 caractères hexadécimaux
-                      (32 octets) ; exigée sauf sous `suspendu` ; tirée sur le serveur par
+                      (32 octets) ; exigée sauf sous `suspendu` ou sous TODO_PROTECTION=par-personne
+                      (le secret passe alors par le Chiffreur, ADR-005 §10) ; tirée sur le serveur par
                       deployer.sh. `TODO_MFA_KEY_ANCIENNES` : anciennes clés, séparées par des
                       virgules, encore lues (rotation)."""
 from __future__ import annotations
@@ -110,13 +111,17 @@ def _hex_key(name: str, value: str) -> bytes:
 
 
 def mfa_keys() -> tuple[bytes, ...]:
-    """Clés du second facteur, la courante d'abord ; vide sous `suspendu` sans clé."""
+    """Clés d'instance du second facteur, la courante d'abord ; vide sans clé sous `suspendu` ou
+    `par-personne`."""
     from app.domain.identity.second_factor import SUSPENDU
     current = os.environ.get("TODO_MFA_KEY", "")
     if not current.strip():
-        if second_factor_setting() == SUSPENDU:
+        # Sous par-personne, le secret TOTP passe par le Chiffreur (ADR-005 §10) : pas de clé
+        # d'instance à tenir.
+        if second_factor_setting() == SUSPENDU or protection() == "par-personne":
             return ()
-        raise ConfigError("TODO_MFA_KEY est absente : elle est exigée sauf sous TODO_SECOND_FACTEUR=suspendu.")
+        raise ConfigError("TODO_MFA_KEY est absente : elle est exigée sauf sous TODO_SECOND_FACTEUR=suspendu"
+                          " ou TODO_PROTECTION=par-personne.")
     keys = [_hex_key("TODO_MFA_KEY", current)]
     for old in os.environ.get("TODO_MFA_KEY_ANCIENNES", "").split(","):
         if old.strip():

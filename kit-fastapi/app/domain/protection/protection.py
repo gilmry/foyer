@@ -267,6 +267,32 @@ class Protecteur:
         except ChiffrementError as exc:
             raise traduire(exc) from None
 
+    def sceller_octets(self, personne: str, contexte: str, clair: bytes) -> tuple[CleId, bytes]:
+        """Chiffre des octets (un secret, pas un champ texte) sous la clé active de la personne ;
+        rend l'identifiant de la clé et le chiffré (nonce ‖ corps ‖ étiquette)."""
+        ouvertes = ClesOuvertes()
+        try:
+            cle_id, cle = self._cle_active(personne, ouvertes)
+            texte = base64.b64encode(clair).decode("ascii")
+            return cle_id, self.chiffreur.chiffrer_champ(cle, contexte, texte)
+        except ChiffrementError as exc:
+            raise traduire(exc) from None
+        finally:
+            ouvertes.fermer()
+
+    def ouvrir_octets(self, personne: str, contexte: str, cle_id: CleId, chiffre: bytes) -> bytes | None:
+        """Inverse de `sceller_octets` ; None si la clé a été détruite."""
+        ouvertes = ClesOuvertes()
+        try:
+            cle = self._ouvrir(personne, cle_id, ouvertes)
+            if cle is None:
+                return None
+            return base64.b64decode(self.chiffreur.dechiffrer_champ(cle, contexte, chiffre).encode("ascii"))
+        except ChiffrementError as exc:
+            raise traduire(exc) from None
+        finally:
+            ouvertes.fermer()
+
     def indexer(self, contexte: str, valeur: str) -> str:
         """Clé de recherche d'une valeur (le courriel) : la valeur elle-même aux anciens standards,
         son index aveugle aux nouveaux. Un service de clés sans clé d'index est un refus, jamais

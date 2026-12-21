@@ -303,3 +303,40 @@ def test_compte_dont_la_cle_est_detruite_introuvable() -> None:  # @security SEC
     store.comptes = sauvegarde  # la sauvegarde de la base métier est restaurée
     assert comptes.find_by_email("a@exemple.invalid") is None
     assert comptes.find(A.id()) is None
+
+
+def test_le_secret_totp_est_scelle_sous_la_cle_de_sa_personne_et_s_efface_avec_elle() -> None:  # @security SEC-K45
+    from app.adapter.identity.aes_gcm_secret_box import AesGcmSecretBox
+    from app.domain.identity.second_factor import SecretIllisible
+    from app.domain.protection.boite_par_personne import BoiteParPersonne
+    _, coffre, protecteur, _ = _monde()
+    boite = BoiteParPersonne(protecteur)
+    secret = os.urandom(20)
+    chiffre, cle_id = boite.chiffrer(secret, A.id().encode())
+    (cle_a,) = coffre.cles(A.id())
+    assert cle_id == f"pp:{cle_a.valeur}" and secret not in chiffre and len(chiffre) >= 48
+    assert boite.dechiffrer(chiffre, cle_id, A.id().encode()) == secret
+    with pytest.raises(SecretIllisible):  # recopié sur un autre compte : illisible
+        boite.dechiffrer(chiffre, cle_id, B.id().encode())
+    # Transition : un secret enrôlé sous la clé d'instance se relit par l'ancienne boîte seulement.
+    instance = AesGcmSecretBox(os.urandom(32))
+    ancien, ancien_id = instance.chiffrer(secret, A.id().encode())
+    with pytest.raises(SecretIllisible):
+        boite.dechiffrer(ancien, ancien_id, A.id().encode())
+    assert BoiteParPersonne(protecteur, instance).dechiffrer(ancien, ancien_id, A.id().encode()) == secret
+    # Effacement : la clé détruite emporte le secret, sauvegardes comprises.
+    protecteur.detruire_tout(A.id(), Motif.EFFACEMENT, timedelta(days=1))
+    with pytest.raises(SecretIllisible):
+        boite.dechiffrer(chiffre, cle_id, A.id().encode())
+
+
+def test_secret_totp_sans_service_de_cles_refus() -> None:  # @negative SEC-K45
+    from app.domain.protection.boite_par_personne import BoiteParPersonne
+
+    class Injoignable(Local):
+        def nouvelle_cle(self):
+            raise Indisponible("injoignable")
+    _, coffre, protecteur, _ = _monde(chiffreur=Injoignable(os.urandom(32)))
+    with pytest.raises(ProtectionIndisponible):
+        BoiteParPersonne(protecteur).chiffrer(os.urandom(20), A.id().encode())
+    assert coffre.cles(A.id()) == []

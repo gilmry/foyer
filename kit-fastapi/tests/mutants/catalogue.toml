@@ -255,3 +255,15 @@ avant = "return None if clair is None else replace(stocke, email=clair)"
 apres = "return stocke"
 tests = ["tests/application/test_protection.py"]
 note = "Un compte dont la clé est détruite rendu tel quel : la personne effacée revient d'une sauvegarde."
+
+[[mutant]]
+id = "M-SEC-K45-totp-1"
+protege = "SEC-K45"
+cwe = ["CWE-212"]
+fichier = "app/domain/protection/boite_par_personne.py"
+avant = """        if ouvert is None:  # clé détruite : le secret n'existe plus
+            raise SecretIllisible()"""
+apres = """        if ouvert is None:  # clé détruite : le secret n'existe plus
+            return b"""""
+tests = ["tests/application/test_protection.py"]
+note = "Clé détruite, secret rendu vide au lieu d'illisible : le second facteur d'une personne effacée ne serait plus refusé."

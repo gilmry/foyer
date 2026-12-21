@@ -26,13 +26,14 @@ docker run --rm --network host -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app "${
   todo-kit-fastapi:local python -m app.migrate --cles up >/dev/null
 
 demarrer() {  # $1 = variante
-  local protection=par-personne env=production
-  [ "$1" = clair ] && protection=clair
+  local protection=par-personne env=production mfa=()
+  # Sous par-personne, aucune clé d'instance du second facteur : le secret passe par le Chiffreur.
+  [ "$1" = clair ] && protection=clair && mfa=(-e TODO_MFA_KEY="$(kit_alea 32)")
   [ "$1" = local ] && env=development
   arreter
   cid=$(docker run -d --rm --network host -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app "${DB_ENV[@]}" \
     "${CLES_ENV[@]}" "${OPENBAO_ENV[@]}" -e TODO_ENV="$env" \
-    -e TODO_SECRET_KEY="$(kit_alea 32)" -e TODO_MFA_KEY="$(kit_alea 32)" -e TODO_REGISTRATION=open \
+    -e TODO_SECRET_KEY="$(kit_alea 32)" "${mfa[@]}" -e TODO_REGISTRATION=open \
     -e TODO_PUBLIC_URL="$BASE" -e TODO_PROTECTION="$protection" -e CHIFFREMENT="$1" \
     -e CHIFFREMENT_CLE_LOCALE="$(kit_alea 32)" -e CHIFFREMENT_CACHE_TTL_S=$TTL \
     todo-kit-fastapi:local uvicorn app.http.app:app --host 127.0.0.1 --port "$PORT" --log-level warning)
@@ -76,17 +77,20 @@ for variante in clair local openbao openbao-cache; do
   brut=$(stocke "$qui" "$id")
   cles=$(cles_sql "SELECT count(*) FROM cles_personnes WHERE personne_id = '$qui'")
   courriel=$(kit_sql "SELECT email || ' ' || email_index FROM accounts WHERE id = '$qui'")
+  totp=$(kit_sql "SELECT left(key_id, 3) FROM second_factors WHERE account_id = '$qui' AND active")
   case "$variante" in
     clair)
       assert "@security témoin : la variante clair range le titre en clair" "$titre" "$brut"
       assert "@security aucune clé sans protection" 0 "$cles"
-      assert "@security témoin : courriel clair, index = courriel" 2 "$(printf '%s' "$courriel" | grep -o '@exemple.invalid' | wc -l | tr -d ' ')" ;;
+      assert "@security témoin : courriel clair, index = courriel" 2 "$(printf '%s' "$courriel" | grep -o '@exemple.invalid' | wc -l | tr -d ' ')"
+      assert "@security témoin : secret TOTP sous la clé d'instance" k "${totp:0:1}" ;;
     *)
       assert "@security titre absent de la base métier" 0 "$(printf '%s' "$brut" | grep -c "$titre" || true)"
       assert "@security titre rangé chiffré (pp1:)" pp1 "${brut:0:3}"
       assert "@security une clé pour la personne" 1 "$cles"
       assert "@security courriel absent de la base métier (chiffré, index aveugle)" "0 pp1 vault:v1:" \
         "$(printf '%s' "$courriel" | grep -c '@' || true) ${courriel:0:3} $(printf '%s' "$courriel" | cut -d' ' -f2 | cut -c1-9)"
+      assert "@security secret TOTP scellé sous la clé de la personne" "pp:" "$totp"
       if [ "$variante" = local ]; then
         assert "@security clé enveloppée (nonce, clé, étiquette : 60 octets)" 60 \
           "$(cles_sql "SELECT length(cle_enveloppee) FROM cles_personnes WHERE personne_id = '$qui'")"
