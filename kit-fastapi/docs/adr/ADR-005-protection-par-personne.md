@@ -74,7 +74,7 @@ son journal, ou l'on rejoue le journal le plus récent.
 pendant le TTL puis 503) ; `harness/e2e-effacement.sh` (deux bases, chiffré seul, rotation et
 `rewrap`, enveloppe v1 refusée, effacement journalisé, sauvegarde métier illisible, sauvegarde du
 coffre corrigée par le journal, reconstruction totale, §13) ; `harness/e2e-coffre-serveur.sh` (§11) ;
-`harness/e2e-restauration-cle.sh` (§12). Exigences `SEC-K40` à `SEC-K45` du modèle de menaces.
+`harness/e2e-restauration-cle.sh` (§12). Exigences `SEC-K40` à `SEC-K44` du modèle de menaces.
 
 **9. Index aveugle du courriel** (repris du point 11 de l'ADR-002 de `kit-actix`). Le courriel est
 chiffré sous la clé de sa personne (contexte `compte:<id>:email`) comme tout autre champ, et
@@ -98,12 +98,14 @@ standards, l'index est le courriel lui-même : rien ne change.
 - Une inscription en doublon laisse une clé de personne orpheline : elle ne chiffre rien et ne
   nomme personne.
 
-**10. Secret du second facteur par le Chiffreur.** Sous `par-personne`, le secret TOTP est chiffré
-sous la clé de sa personne (contexte `compte:<id>:totp`, `BoiteParPersonne`, `key_id` en
-`pp:<clé>`) : il s'efface avec elle, sauvegardes comprises, et un backend volé ne le livre pas sans
-le service de clés. `TODO_MFA_KEY` (ADR-003) n'est alors plus exigée ; donnée, elle ne sert qu'à
-relire les secrets enrôlés avant le passage aux nouveaux standards. Sous `clair`, rien ne change :
-la clé d'instance reste exigée (sauf `suspendu`).
+**10. Secret du second facteur : secret d'authentification de l'instance** (décision
+d'alignement des trois kits, sur l'ADR-009 de `kit-actix`). Le secret TOTP ne passe pas par le
+`Chiffreur` : il reste chiffré AES-256-GCM sous `TODO_MFA_KEY` (ADR-003), l'identifiant du compte en
+donnée associée (un secret recopié sur un autre compte ne s'ouvre pas), avec rotation par
+`TODO_MFA_KEY_ANCIENNES`. L'effacement de la personne le supprime : `second_factors` et
+`recovery_codes` référencent le compte `ON DELETE CASCADE` (migration `0003`), le gate `effacement`
+le vérifie. Une sauvegarde métier restaurée en ramène le chiffré, mais il ne sert à rien : le compte
+de la personne effacée ne se retrouve plus (courriel illisible, §9). Point ouvert clos.
 
 **11. OpenBao en mode serveur, l'application par AppRole** (gate `harness/e2e-coffre-serveur.sh`,
 même nom et mêmes outils que `kit-actix` et `kit-php`). En production, OpenBao a un stockage

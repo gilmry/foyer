@@ -65,6 +65,7 @@ demarrer_bao() {
 scelle() { curl -s "$BAO/v1/sys/seal-status" | jq -r .sealed; }
 
 CLE_INSTANCE="$(kit_alea 32)"   # la même d'un démarrage à l'autre : le jeton porteur reste valide
+CLE_MFA="$(kit_alea 32)"
 # L'application : accès AppRole par fichier (jamais en argument), coffre de clés dans sa base.
 demarrer_app() {
   arreter_app
@@ -72,7 +73,7 @@ demarrer_app() {
   [ "${TEMOIN_ROUGE:-}" = 1 ] && chiffrement=(-e CHIFFREMENT=openbao-cache -e CHIFFREMENT_CACHE_TTL_S=300)
   cid=$(docker run -d --rm --network host -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app "${DB_ENV[@]}" \
     "${CLES_ENV[@]}" --env-file "$PROJET/.secrets/openbao-app.env" -e TODO_PROTECTION=par-personne "${chiffrement[@]}" \
-    -e OPENBAO_ADDR="$BAO" -e OPENBAO_CLE="$OPENBAO_CLE" -e TODO_SECRET_KEY="$CLE_INSTANCE" \
+    -e OPENBAO_ADDR="$BAO" -e OPENBAO_CLE="$OPENBAO_CLE" -e TODO_SECRET_KEY="$CLE_INSTANCE" -e TODO_MFA_KEY="$CLE_MFA" \
     -e TODO_REGISTRATION=open -e TODO_PUBLIC_URL="$BASE" \
     todo-kit-fastapi:local uvicorn app.http.app:app --host 127.0.0.1 --port "$PORT" --log-level warning)
   for _ in $(seq 1 60); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && return 0; sleep 0.5; done

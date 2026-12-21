@@ -13,6 +13,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Second facteur sous la protection par personne : secret de l'instance** (ADR-003 §3,
+  ADR-005 §10, alignement des trois kits sur l'ADR-009 de `kit-actix`) : le secret TOTP reste chiffré
+  sous `TODO_MFA_KEY` (compte en donnée associée, rotation par `TODO_MFA_KEY_ANCIENNES`), il ne passe
+  pas par le `Chiffreur` ; l'effacement le supprime avec le compte (`ON DELETE CASCADE`, vérifié par
+  le gate `effacement`).
+  - **Zone** : documentation. **Conduite** : aucune ; `TODO_MFA_KEY` reste exigée sous
+    `par-personne`.
 - ➕ **Atelier : le back redémarre** (`e2e-atelier.sh` rouge, « le back ne répond pas ») : deux
   causes. Le gate ne demandait plus le profil `complet` depuis l'arrivée de la maquette (ni base ni
   back démarrés) ; il le demande, comme `atelier/lancer.sh`. Et le back n'avait pas de
@@ -56,13 +63,6 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   aussi dans l'OpenBao de développement ; `.secrets/` ignoré par git.
   - **Zone** : outillage du projet. **Conduite** : créer la clé maîtresse (`cle-maitresse.sh creer`)
     pour au moins deux détenteurs, deux clés age chacun ; ne jamais versionner `.secrets/`.
-- ➕ **Secret du second facteur par le Chiffreur** (ADR-005 §10) : sous `par-personne`, le secret
-  TOTP est scellé sous la clé de sa personne (`BoiteParPersonne`, `key_id` en `pp:<clé>`) et
-  s'efface avec elle, sauvegardes comprises ; `TODO_MFA_KEY` n'y est plus exigée. Exigence `SEC-K45`.
-  - **Zone** : code du projet. **Conduite** : sous `clair`, rien ne change (la clé d'instance reste
-    exigée). En passant à `par-personne`, garder `TODO_MFA_KEY` tant que des secrets enrôlés avant
-    existent (ils se relisent par elle ; un nouvel enrôlement passe par la personne), puis la
-    retirer une fois chaque compte réenrôlé (`reset-second-factor`).
 - ⚠️ **Index aveugle du courriel** (ADR-005 §9, point 11 de l'ADR-002 de `kit-actix`) : sous
   `par-personne`, le courriel est chiffré sous la clé de sa personne et retrouvé par un HMAC calculé
   par OpenBao (clé `<OPENBAO_CLE>-index`, type hmac, `OPENBAO_CLE_INDEX`) ; un compte dont la clé

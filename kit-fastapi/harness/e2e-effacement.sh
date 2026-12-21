@@ -5,7 +5,8 @@
 # dans le dépôt (SOPS, clés age temporaires ; mêmes outils que kit-actix et kit-php).
 #
 #   1. la base métier ne contient que du chiffré (titres, courriels retrouvés par leur index
-#      aveugle, secrets TOTP), le coffre que des clés enveloppées (v1) ;
+#      aveugle ; secrets TOTP sous la clé d'instance TODO_MFA_KEY, ADR-005 §10), le coffre que des
+#      clés enveloppées (v1) ;
 #   2. rotation de la clé maîtresse : tourner dans le dépôt, importer, `accounts rewrap`, relever
 #      `min_decryption_version` ; tout se relit, une enveloppe v1 volée ne s'ouvre plus, même avec
 #      l'accès de l'application ;
@@ -80,12 +81,13 @@ PROTECTION=(-e TODO_PROTECTION=par-personne -e CHIFFREMENT=openbao -e OPENBAO_AD
 demarrer_app() {
   arreter_app
   cid=$(docker run -d --rm --network host -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app "${DB_ENV[@]}" \
-    "${CLES_ENV[@]}" "${PROTECTION[@]}" -e TODO_SECRET_KEY="$CLE_INSTANCE" -e TODO_REGISTRATION=open \
+    "${CLES_ENV[@]}" "${PROTECTION[@]}" -e TODO_SECRET_KEY="$CLE_INSTANCE" -e TODO_MFA_KEY="$CLE_MFA" -e TODO_REGISTRATION=open \
     -e TODO_PUBLIC_URL="$BASE" todo-kit-fastapi:local uvicorn app.http.app:app --host 127.0.0.1 --port "$PORT" --log-level warning)
   for _ in $(seq 1 60); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && return 0; sleep 0.5; done
   echo "  ✗ serveur injoignable"; docker logs "$cid" 2>&1 | tail -5; return 1
 }
 CLE_INSTANCE="$(kit_alea 32)"   # la même d'un démarrage à l'autre : les sessions restent valides
+CLE_MFA="$(kit_alea 32)"        # secret d'authentification de l'instance, gardé comme elle
 demarrer_app
 cli() {
   docker run --rm --network host -v "$ROOT":/app:ro -w /app -e PYTHONPATH=/app "${DB_ENV[@]}" "${CLES_ENV[@]}" \
@@ -124,7 +126,8 @@ assert "A relit ses deux todos" "200 2" "$(lus a)"
 assert "aucun titre clair dans la base métier" 0 "$(metier "$A" "SELECT count(*) FROM todos WHERE title NOT LIKE 'pp1:%' OR title LIKE '%secret%'")"
 assert "aucun courriel en clair : chiffré sous la clé de sa personne, index aveugle" "2 0" \
   "$(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
-assert "secrets TOTP scellés sous la clé de leur personne" 2 "$(kit_sql "SELECT count(*) FROM second_factors WHERE active AND key_id LIKE 'pp:%'")"
+assert "secrets TOTP chiffrés sous la clé d'instance, pas sous celle de la personne" 2 \
+  "$(kit_sql "SELECT count(*) FROM second_factors WHERE active AND key_id NOT LIKE 'pp:%'")"
 assert "la clé d'index vient du dépôt (hmac, sans rotation)" 1 "$(grep -c 'kit-fastapi-index importée (hmac)' "$T/amorcage.log" || true)"
 assert "le courriel se relit en clair par l'API seulement" "$(sed -n 's/.*"email":"\([^"]*\)".*/\1/p' "$T/a.json")" \
   "$(champ email "$(curl -s -H "@$T/a.session" "$BASE/api/auth/me")")"
@@ -169,6 +172,8 @@ assert "le journal ne contient ni la personne ni son courriel" 0 \
   "$(cles_sql "SELECT count(*) FROM destructions d WHERE row_to_json(d)::text LIKE '%$A%' OR row_to_json(d)::text LIKE '%@%'")"
 assert "compte de A supprimé" 0 "$(metier "$A" "SELECT count(*) FROM accounts WHERE id = '$A'")"
 assert "todos de A supprimés" 0 "$(metier "$A" "SELECT count(*) FROM todos")"
+assert "second facteur et codes de A supprimés avec son compte (ON DELETE CASCADE)" "0 0" \
+  "$(kit_sql "SELECT (SELECT count(*) FROM second_factors WHERE account_id = '$A') || ' ' || (SELECT count(*) FROM recovery_codes WHERE account_id = '$A')")"
 assert "A ne se connecte plus" 1 "$(python3 -I "$ROOT/harness/connexion.py" session "$BASE" "$T/a.json" >/dev/null 2>&1; echo $?)"
 assert "B intacte" "200 1" "$(lus b)"
 

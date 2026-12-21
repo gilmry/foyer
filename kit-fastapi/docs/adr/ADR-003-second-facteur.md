@@ -48,8 +48,15 @@ AES-256-GCM (`cryptography`), nonce aléatoire de 96 bits par chiffrement, l'ide
 **donnée associée** (recopié sur un autre compte, le chiffré ne se déchiffre pas). La clé
 d'instance `TODO_MFA_KEY` (64 caractères hexadécimaux) est **tirée sur le serveur** par
 `deployer.sh`, jamais en base ni dans le dépôt. Chaque chiffré porte l'identifiant de sa clé : la
-boîte accepte plusieurs clés, la première chiffre (rotation, à outiller). **Perdre cette clé ferme
-tous les seconds facteurs** : chaque compte devra être remis à zéro par l'opérateur.
+boîte accepte plusieurs clés, la première chiffre : rotation par `TODO_MFA_KEY_ANCIENNES` (anciennes
+clés, lues seulement). **Perdre cette clé ferme tous les seconds facteurs** : chaque compte devra
+être remis à zéro par l'opérateur.
+
+C'est un **secret d'authentification de l'instance**, pas une donnée de la personne : sous la
+protection par personne (ADR-005 §10), il ne passe pas par le `Chiffreur` et reste sous
+`TODO_MFA_KEY`, comme dans `kit-actix` (ADR-009) et `kit-php`. L'effacement de la personne le
+supprime avec son compte (`second_factors` et `recovery_codes` en `ON DELETE CASCADE`, migration
+`0003`).
 
 ### 4. Codes de récupération
 
