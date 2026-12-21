@@ -2,16 +2,20 @@
 
     python3 -I harness/dast/verdict.py <dossier du rapport> <mode> <persistance> <durée> <acceptes.txt>
 
-Le dossier porte `zap.sarif` (constats de ZAP) et `cible.txt` (journal du serveur, qui écrit une
-ligne `réponse 5xx …` par erreur du serveur). Vert (0) seulement si le rapport se lit, que chaque
-règle de ZAP est au tri, que le journal du serveur existe, et qu'il ne porte ni réponse 5xx ni
-panique. Rouge (1) sinon.
+Le dossier porte `zap.sarif` (constats de ZAP) et `cible.txt` (journal du serveur : une ligne
+d'accès par réponse, src/http/mod.rs). Les règles hors du tri et les statuts lus au journal sont
+jugés par `harness/dast_verdict.py`, commun aux trois kits : rouge sur une règle hors du tri, sur
+une réponse 5xx, et quand aucune réponse n'est lue (échec fermé). Ce fichier n'ajoute que ce qui
+est propre à Rust : une panique coupe la connexion sans écrire de réponse, elle se lit à part
+(`panicked at`) ; et le journal doit montrer le démarrage du serveur.
 """
 import collections
 import json
 import os
-import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import dast_verdict  # noqa: E402  (harness/dast_verdict.py, commun aux trois kits)
 
 
 def main(sortie, mode, persistance, duree, acceptes_txt):
@@ -23,7 +27,7 @@ def main(sortie, mode, persistance, duree, acceptes_txt):
     try:
         journal = open(os.path.join(sortie, "cible.txt"), encoding="utf-8", errors="replace").read()
     except OSError:
-        print("dast : 🔴 journal de la cible absent : les réponses 5xx ne peuvent pas être comptées")
+        print("dast : 🔴 journal de la cible absent : les réponses ne peuvent pas être comptées")
         return 1
     if "écoute sur" not in journal:
         print("dast : 🔴 journal de la cible sans démarrage du serveur")
@@ -33,18 +37,22 @@ def main(sortie, mode, persistance, duree, acceptes_txt):
     regles = sorted({r.get("ruleId", "?") for r in resultats})
     acceptes = {l.split()[0] for l in open(acceptes_txt, encoding="utf-8") if l.strip() and not l.startswith("#")}
     hors_tri = [r for r in regles if r not in acceptes]
-    erreurs = len(re.findall(r"^réponse 5xx ", journal, re.M))
+    statuts = dast_verdict.codes(journal)
+    raisons = dast_verdict.raisons_du_rouge(statuts, hors_tri)
     paniques = journal.count("panicked at")
+    if paniques:
+        raisons.append("%d panique(s) de la cible" % paniques)
     for r in hors_tri:
         texte = next((x.get("message", {}).get("text", "") for x in resultats if x.get("ruleId") == r), "")
         print("  ✗ règle %s hors du tri : %s" % (r, (texte.splitlines() or [""])[0][:100]))
-    if erreurs or paniques:
-        print("  ✗ %d réponse(s) 5xx et %d panique(s) de la cible (harness/rapports/%s/cible.txt)" % (erreurs, paniques, os.path.basename(sortie.rstrip("/"))))
-    ok = not hors_tri and not erreurs and not paniques
-    print("dast : %s ZAP %s sur %s, %d constat(s) (%s), %d règle(s), %d réponse(s) 5xx — harness/rapports/%s/zap.sarif, %s s"
-          % ("🟢" if ok else "🔴", mode, persistance, sum(par_niveau.values()),
-             ", ".join("%s %d" % kv for kv in sorted(par_niveau.items())) or "aucun", len(regles), erreurs, os.path.basename(sortie.rstrip("/")), duree))
-    return 0 if ok else 1
+    for r in raisons:
+        if not r.startswith("règle "):
+            print("  ✗ %s (harness/rapports/%s/cible.txt)" % (r, os.path.basename(sortie.rstrip("/"))))
+    print("dast : %s ZAP %s sur %s, %d constat(s) (%s), %d règle(s) ; réponses de la cible : %s — harness/rapports/%s/zap.sarif, %s s"
+          % ("🔴" if raisons else "🟢", mode, persistance, sum(par_niveau.values()),
+             ", ".join("%s %d" % kv for kv in sorted(par_niveau.items())) or "aucun", len(regles),
+             ", ".join("%sxx %d" % kv for kv in sorted(statuts.items())) or "?", os.path.basename(sortie.rstrip("/")), duree))
+    return 1 if raisons else 0
 
 
 if __name__ == "__main__":

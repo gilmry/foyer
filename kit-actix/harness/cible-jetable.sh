@@ -6,8 +6,8 @@
 #   cible_construire                                          → compile le serveur (volume du kit)
 #   cible_demarrer <nom> <cqrs|orm> <dossier des journaux>    → écrit $CIBLE_JETON, 0 si prête
 #   cible_nettoyer                                            → retire conteneurs et réseau
-# Le serveur journalise chaque réponse 5xx (`réponse 5xx …`, src/http/mod.rs) : le verdict les
-# compte dans <dossier>/cible.txt, avec les paniques.
+# Le serveur journalise chaque réponse (`réponse "GET /api/todos HTTP/1.1" 200`, src/http/mod.rs) :
+# les verdicts en lisent les statuts dans <dossier>/cible.txt (harness/dast_verdict.py), avec les paniques.
 CIBLE_PG="postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f"
 # Image d'appoint, déjà épinglée par le kit, pour ouvrir le compte de la sonde (Python).
 CIBLE_OUTIL="schemathesis/schemathesis:v4.34.4@sha256:1d25affc81d9ba08d6a6720ec645d6b95722b510d6ca69ff4395ef146d3270fe"

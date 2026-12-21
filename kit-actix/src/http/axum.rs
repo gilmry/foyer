@@ -6,7 +6,7 @@
 //! `super` (gate `architecture`, règle A4).
 //!
 //! Comme actix : corps limités à 16 Kio (413), en-têtes de sécurité sur toutes les réponses,
-//! journal d'une ligne par réponse 5xx (code, méthode, gabarit de route), front statique servi
+//! journal d'une ligne par réponse (méthode, gabarit de route, version, code), front statique servi
 //! depuis `PUBLIC_DIR` seulement, fichiers cachés jamais servis.
 
 use ::axum::body::{Body, Bytes};
@@ -246,11 +246,13 @@ async fn noter_motif(motif: MatchedPath, req: Request, next: Next) -> Response {
     rep
 }
 
-/// En-têtes de sécurité sur toutes les réponses ; une ligne `réponse 5xx <code> <méthode> <motif>`
-/// par erreur du serveur, jamais le chemin réel ni la requête (CWE-532). Les fichiers cachés
-/// (`.env`, `.git`), même encodés, sont introuvables avant d'atteindre le front statique.
+/// En-têtes de sécurité sur toutes les réponses ; une ligne d'accès par réponse
+/// ([`super::ligne_de_journal`] : motif de route, jamais le chemin réel ni la requête, CWE-532).
+/// Les fichiers cachés (`.env`, `.git`), même encodés, sont introuvables avant d'atteindre le front
+/// statique.
 async fn enveloppe(req: Request, next: Next) -> Response {
     let methode = req.method().clone();
+    let version = req.version();
     let cache = req
         .uri()
         .path()
@@ -264,10 +266,8 @@ async fn enveloppe(req: Request, next: Next) -> Response {
             h.entry(nom).or_insert(HeaderValue::from_static(valeur));
         }
     }
-    if rep.status().is_server_error() {
-        let motif = rep.extensions().get::<Motif>().map(|m| m.0.clone()).unwrap_or_else(|| "(hors route)".into());
-        eprintln!("réponse 5xx {} {} {}", rep.status().as_u16(), methode, motif);
-    }
+    let motif = rep.extensions().get::<Motif>().map(|m| m.0.clone()).unwrap_or_else(|| "(hors route)".into());
+    eprintln!("{}", super::ligne_de_journal(methode.as_str(), &motif, version, rep.status().as_u16()));
     rep
 }
 

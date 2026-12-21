@@ -306,6 +306,26 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   `tests/harness/test_politique_de_ligne.py` verts.
   - **Zone** : code du projet. **Conduite** : rien à faire.
 
+- ⚠️ **Journal d'accès du serveur et verdict commun des contrôles dynamiques**. Le serveur (actix
+  et Axum) écrit **une ligne par réponse** sur la sortie d'erreur,
+  `réponse "GET /api/todos/{id} HTTP/1.1" 200` (motif de route, jamais le chemin réel ni la
+  requête : CWE-532), au lieu d'une ligne par seule réponse 5xx. `harness/dast_verdict.py`,
+  **identique** à kit-fastapi, y lit les statuts : les gates `dast` et `fuzz` rougissent sur une
+  5xx **et quand aucune réponse n'est lue** (échec fermé, qu'un journal à 5xx seules ne permettait
+  pas : un serveur muet passait pour un serveur sans erreur). `harness/dast/verdict.py` et
+  `harness/fuzz/verdict.py` gardent ce qui est propre à Rust : la panique (`panicked at`), qui
+  coupe la connexion sans écrire de réponse. Les lectures du harnais en bibliothèque standard ont
+  leurs tests unittest (`tests/harness/`), joués par `harness/run-tests.sh`.
+  - **Mesuré** : voir la vérification de la vague (tests, fuzz, dast, `ci.sh`) ; témoins du verdict
+    sur le journal réel : lignes d'accès retirées → rouge « aucune réponse … lue » ; une 5xx
+    ajoutée → rouge.
+  - **Zone** : code du projet (`src/http/mod.rs` : `journal_reponses` remplace `journal_5xx`,
+    `ligne_de_journal` ; `src/http/axum.rs`, `src/main.rs`, `harness/dast_verdict.py`,
+    `harness/dast/verdict.py`, `harness/fuzz/verdict.py`, `harness/run-tests.sh`).
+  - **Conduite** : reprendre ; un projet qui lit le journal du serveur (supervision, alertes) passe
+    de `réponse 5xx <code> <méthode> <motif>` à la ligne d'accès, et compte les 5xx sur le statut ;
+    le volume du journal croît d'une ligne par requête.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

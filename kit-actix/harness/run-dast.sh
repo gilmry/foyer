@@ -9,8 +9,9 @@
 #                               appartient à un tiers.
 #   DAST_MODE=passif          : ZAP observe, il n'attaque pas (diagnostic seulement).
 # ZAP tourne `-silent` sur un réseau Docker interne : aucune requête ne sort. `logout` est retiré du
-# contrat importé : il révoquerait le jeton du passage. Les 5xx se comptent au journal du serveur
-# (`journal_5xx`, src/http/mod.rs). Verdict : harness/dast/verdict.py (échoue fermé).
+# contrat importé : il révoquerait le jeton du passage. Les statuts se lisent au journal d'accès du
+# serveur (`journal_reponses`, src/http/mod.rs) par harness/dast_verdict.py, commun aux trois kits ;
+# harness/dast/verdict.py y ajoute les paniques (échoue fermé, aussi sans réponse lue).
 # Rapport : harness/rapports/dast/zap.sarif (SARIF), zap.txt (journal de ZAP), cible.txt.
 # DAST_PERSISTANCE=cqrs (défaut) | orm. Durée : environ 4 min en actif. Dans ci.sh.
 set -uo pipefail

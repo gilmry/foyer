@@ -157,20 +157,24 @@ fn repo<'a>(state: &'a AppState, s: &'a RepoChoisi) -> TodoProtege<'a, RepoChois
     TodoProtege { store: s, protecteur: protecteur(state) }
 }
 
-/// Journal des réponses 5xx : une ligne `réponse 5xx <code> <méthode> <motif de route>` sur la
-/// sortie d'erreur, jamais le chemin réel ni la requête (identifiants, paramètres : CWE-532). Les
-/// contrôles dynamiques (`fuzz`, `dast`) comptent ces lignes : sans elles, une erreur du serveur
-/// sous attaque ne laisserait aucune trace.
-pub async fn journal_5xx(
+/// Journal d'accès : une ligne [`ligne_de_journal`] par réponse sur la sortie d'erreur, avec le
+/// **motif** de la route, jamais le chemin réel ni la requête (identifiants, paramètres : CWE-532).
+/// Les contrôles dynamiques (`fuzz`, `dast`) y lisent les statuts (`harness/dast_verdict.py`,
+/// commun aux trois kits) : sans réponse lue, ils rougissent ; une 5xx sous attaque y laisse sa trace.
+pub async fn journal_reponses(
     req: actix_web::dev::ServiceRequest,
     next: actix_web::middleware::Next<impl actix_web::body::MessageBody>,
 ) -> Result<actix_web::dev::ServiceResponse<impl actix_web::body::MessageBody>, actix_web::Error> {
     let res = next.call(req).await?;
-    if res.status().is_server_error() {
-        let motif = res.request().match_pattern().unwrap_or_else(|| "(hors route)".into());
-        eprintln!("réponse 5xx {} {} {}", res.status().as_u16(), res.request().method(), motif);
-    }
+    let motif = res.request().match_pattern().unwrap_or_else(|| "(hors route)".into());
+    eprintln!("{}", ligne_de_journal(res.request().method().as_str(), &motif, res.request().version(), res.status().as_u16()));
     Ok(res)
+}
+
+/// `réponse "<MÉTHODE> <motif> HTTP/1.1" <code>` : la forme d'une ligne d'accès, lue par
+/// `harness/dast_verdict.py` comme celle d'uvicorn (kit-fastapi).
+pub fn ligne_de_journal(methode: &str, motif: &str, version: impl std::fmt::Debug, code: u16) -> String {
+    format!("réponse \"{methode} {motif} {version:?}\" {code}")
 }
 
 /// En-têtes de sécurité ([`EN_TETES_SECURITE`]) posés sur **toutes** les réponses actix.
@@ -306,4 +310,15 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                 .route(web::patch().to(toggle))
                 .route(web::delete().to(delete)),
         );
+}
+
+#[cfg(test)]
+mod journal {
+    #[test] // @security — la ligne d'accès porte le motif de route et le statut, rien de la requête
+    fn ligne_lue_par_le_verdict_commun() {
+        assert_eq!(
+            super::ligne_de_journal("GET", "/api/todos/{id}", actix_web::http::Version::HTTP_11, 503),
+            "réponse \"GET /api/todos/{id} HTTP/1.1\" 503"
+        );
+    }
 }
