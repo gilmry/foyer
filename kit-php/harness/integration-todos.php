@@ -94,10 +94,17 @@ function drop_all(PDO $db): void
     $db->exec('SET FOREIGN_KEY_CHECKS = 1');
 }
 
-$db = Database::connect($config);
 // Deux comptes (ADR-004) : le compte des migrations migre et inspecte ; sinon, un seul compte.
+// À deux comptes, le login de l'application n'a de droits que ceux que les migrations lui
+// accordent : sans eux, il ne pourrait même pas ouvrir la base. On migre donc d'abord.
 $deux = Database::deuxComptes($config);
 $mig = Database::connectMigrations($config);
+if ($deux) {
+    drop_all($mig);
+    (new Migrator($mig, $migrations))->up();
+    Cloisonnement::accorder($mig, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);
+}
+$db = Database::connect($config);
 
 // ---------------------------------------------------------------------------------------------
 fwrite(STDOUT, "\n[login sans privilège]\n");

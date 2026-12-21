@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 /**
  * Harnais : remet la base à zéro puis pose le schéma PAR L'OUTIL DE MIGRATION du kit (jamais en
- * exécutant un fichier SQL à la main). Joué avec le login applicatif sans privilège : il n'a de
- * droits que sur sa base, ce qui suffit. Réservé au harnais local — jamais sur un déploiement.
+ * exécutant un fichier SQL à la main). Joué par le compte des migrations s'il est configuré
+ * (ADR-004 : il accorde ensuite au login de l'application ses seuls droits), sinon par le login
+ * applicatif, sans privilège hors de sa base. Réservé au harnais local — jamais sur un déploiement.
  */
 use TodoApp\Adapter\Migration\Cloisonnement;
 use TodoApp\Adapter\Migration\Migrator;
