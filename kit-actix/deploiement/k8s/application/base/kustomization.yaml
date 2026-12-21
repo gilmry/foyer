@@ -1,6 +1,7 @@
 # L'application, sans profil : un Deployment non-root à système de fichiers en lecture seule,
 # sa migration en Job, son Service et son Ingress HTTPS. Les secrets sont posés par l'opérateur
-# (ou le gate), jamais versionnés : kit-pg-app (CNPG), kit-cles-acces, kit-openbao-acces.
+# (ou le gate), jamais versionnés : kit-pg-app (CNPG), kit-cles-acces, kit-openbao-acces,
+# kit-mfa (clé du second facteur, ADR-009).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: kit-production

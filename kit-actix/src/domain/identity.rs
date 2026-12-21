@@ -257,6 +257,10 @@ impl Lock {
 pub enum TokenKind {
     Session,
     Bearer,
+    /// Session partielle : mot de passe juste, code du second facteur attendu (ADR-009).
+    Mfa,
+    /// Session partielle : mot de passe juste, second facteur à enrôler (ADR-009).
+    Enrolement,
 }
 
 impl TokenKind {
@@ -264,12 +268,15 @@ impl TokenKind {
         match self {
             TokenKind::Session => "session",
             TokenKind::Bearer => "bearer",
+            TokenKind::Mfa => "mfa",
+            TokenKind::Enrolement => "enrolement",
         }
     }
     pub fn ttl(&self) -> i64 {
         match self {
             TokenKind::Session => SESSION_TTL_S,
             TokenKind::Bearer => BEARER_TTL_S,
+            TokenKind::Mfa | TokenKind::Enrolement => super::second_facteur::SESSION_PARTIELLE_S,
         }
     }
 }
@@ -309,6 +316,11 @@ pub trait TokenRepository {
     /// L'identité d'un jeton de cette nature, non échu ; `None` sinon.
     async fn resolve(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<CurrentUser>, RepoError>;
     async fn revoke(&self, digest: &str) -> Result<(), RepoError>;
+    /// Consomme (supprime) le jeton de ce type s'il est valide à `now` : **atomique**, un seul
+    /// succès sous des requêtes simultanées (session partielle du second facteur, ADR-009).
+    async fn consume(&self, digest: &str, kind: TokenKind, now: i64) -> Result<bool, RepoError>;
+    /// Date d'émission (secondes Unix) du jeton de ce type, s'il est valide à `now`.
+    async fn issued_at(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<i64>, RepoError>;
     /// Révoque toutes les sessions et tous les jetons d'un compte ; rend leur nombre.
     async fn revoke_all(&self, account_id: &str) -> Result<u64, RepoError>;
 }

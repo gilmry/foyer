@@ -54,6 +54,7 @@ pub fn depuis_erreur(e: Error) -> Reponse {
         Error::Validation(errors) => Reponse::json(400, &serde_json::json!({ "errors": errors })),
         // « Compte inconnu » et « mauvais mot de passe » : même code, même corps.
         Error::Unauthenticated => Reponse::erreur(401, "Authentification requise ou identifiants incorrects."),
+        Error::Refuse(m) => Reponse::erreur(401, m),
         // Un todo d'autrui et un identifiant inexistant : même 404, même corps.
         Error::NotFound(_) => Reponse::erreur(404, "Tâche introuvable."),
         Error::Conflict(m) => Reponse::erreur(409, &m),

@@ -212,6 +212,44 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     la politique** (superutilisateur ou `BYPASSRLS`) : sous le login applicatif, `pg_dump` ne lit plus
     aucun todo. Une console sous ce login ne voit plus rien sans poser la variable.
 
+- ⚠️ **Second facteur : TOTP, codes de récupération, verrou commun, exigé par défaut** (ADR-009,
+  SEC-K24 à SEC-K26, foyer#47 ; repris de kit-fastapi, même contrat). La connexion se fait en deux
+  temps : `POST /api/auth/login` rend `LoginView` (`step` : `complete`, `mfa`, `enrolement`) et
+  pose, s'il le faut, une session **partielle** (`__Host-todo_preauth`, dix minutes) qui n'ouvre
+  que trois routes nouvelles (`/api/auth/second-factor/verify`, `…/enrolment`,
+  `…/enrolment/confirm`). TOTP RFC 6238 (±1 pas, rejeu refusé), dix codes de récupération à usage
+  unique, codes faux comptés dans le verrou des mots de passe, que seule une connexion complète
+  remet à zéro ; secret chiffré en AES-256-GCM sous la clé d'instance `TODO_MFA_KEY` (rotation par
+  `TODO_MFA_KEY_ANCIENNES`) ; jeton porteur seulement depuis une session de moins de cinq minutes ;
+  `TODO_SECOND_FACTEUR=exige|facultatif|suspendu` (`Health.secondFactor`), crochet par rôle
+  `second_facteur_exige_pour` ; commande `accounts reset-second-factor <courriel>`. Servi à
+  l'identique par Actix et Axum. En identité OIDC, le second facteur est **délégué au
+  fournisseur** (routes en 403, `secondFactor: delegue`, pas de clé). Le secret TOTP ne passe pas
+  par le `Chiffreur` (raison : ADR-009).
+  - **Mesuré** : unit (dont vecteurs RFC 6238 et dix tests d'application), integration (huit
+    consommations simultanées, un seul succès, pour l'activation, le pas, le code de récupération
+    et la session partielle ; migration 0006 défaite puis rejouée), e2e (actix, axum, orm), visuel
+    (trois goldens nouveaux : `todo-enrolement`, `todo-codes-recuperation`, `todo-code`, clé et
+    codes masqués), doc vivante, oidc (routes en 403, `delegue`), conformite, fuzz, effacement,
+    deploiement (clé tirée sur la cible), quatre mutants déclarés `M-SEC-K24`…`M-SEC-K26` tués.
+    Témoins rouges sur copie jetable : la condition de rejeu retirée de l'`UPDATE` (integration,
+    code 1), le contrat changé sans client régénéré (contrat, code 1), le golden de l'écran
+    « code » remplacé (visuel, code 1), l'exigence par défaut retirée du domaine (e2e, code 1 : le compte neuf n'a plus de facteur). Le rejeu
+    accepté par le seul domaine laisse l'e2e vert : la base le refuse aussi (double garde), et le
+    mutant `M-SEC-K25-rejeu-1` le tue au niveau des tests.
+  - **Zone** : socle intact ; code du projet : domaine (`second_facteur.rs`, `identity.rs`),
+    application, adaptateur (`src/adapter/identity/second_facteur.rs`), HTTP, migration
+    `0006_second_factor`, contrat 2.1.0, îlot et client généré, `harness/connexion.py` et les
+    harnais qui démarrent un serveur, `deploiement/alwaysdata/deployer.sh`, `deploiement/k8s/`
+    (secret `kit-mfa`), `atelier/`.
+  - **Conduite** : générer `TODO_MFA_KEY` (64 hex, gardée : la perdre ferme tous les facteurs ;
+    `deployer.sh` la tire sur le serveur et l'ajoute au `.env` s'il manque ; k8s : secret
+    `kit-mfa`) ; prévenir les utilisateurs qu'ils enrôleront un facteur à leur prochaine connexion,
+    ou régler `TODO_SECOND_FACTEUR=facultatif` le temps de prévenir ; un client d'API se
+    reconnecte pour obtenir un jeton (session de moins de cinq minutes) ; un îlot ou un client qui
+    lisait `AccountView` au login lit désormais `step` ; appliquer la migration 0006 ; les harnais
+    du projet se connectent par `harness/connexion.py`.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

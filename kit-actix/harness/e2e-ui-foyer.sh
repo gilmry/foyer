@@ -24,6 +24,7 @@ PORT_PILOTAGE="${UI_GATE_PORT:-23200}"
 PORT_APP="${UI_GATE_PORT_APP:-24521}"
 COPIE="$(mktemp -d)"
 
+TODO_MFA_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"; export TODO_MFA_KEY  # second facteur (ADR-009)
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP"
 export COMPOSE_PROFILES=maquette ATELIER_MODE=maquette ATELIER_API=http://simulation:4010 AGENT_HARNAIS=shell
 if [ -f "$ROOT/../pilote/BOOTSTRAP.md" ]; then export FOYER_DEPOT; FOYER_DEPOT="$(cd "$ROOT/.." && pwd)"; fi

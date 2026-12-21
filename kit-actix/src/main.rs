@@ -20,6 +20,7 @@ use std::sync::Arc;
 use actix_web::{web, App, HttpServer};
 use todo::adapter::chiffrement::{ChiffreurChoisi, Compteurs};
 use todo::adapter::coffre::{self, ProtectionMontee};
+use todo::adapter::identity::second_facteur::BoiteAes;
 use todo::adapter::identity::Argon2Hasher;
 use todo::adapter::oidc::{OidcClient, OidcConfig};
 use todo::adapter::{connect_pool, connect_pool_lazy, migrations, Persistance};
@@ -82,6 +83,12 @@ async fn composer(http: Http) -> (AppState, String, u16, String) {
             OidcConfig::from_env().and_then(OidcClient::new).unwrap_or_else(|e| refus(format!("identité déléguée : {e}"))),
         ),
     };
+    // Second facteur (ADR-009) : la clé d'instance est exigée en mode interne, sauf sous
+    // `suspendu` ; en mode `oidc`, le second facteur est celui du fournisseur.
+    let boite_mfa = match identity.mode {
+        IdentityMode::Internal => BoiteAes::depuis_env(identity.second_facteur).unwrap_or_else(|e| refus(format!("second facteur : {e}"))),
+        IdentityMode::Delegated => None,
+    };
     let compteurs = Arc::new(Compteurs::default());
     let protection = ProtectionMontee::depuis_env(compteurs.clone()).unwrap_or_else(|e| refus(format!("protection : {e}")));
     if let (true, Some(cles)) = (migrer, protection.pool()) {
@@ -99,15 +106,16 @@ async fn composer(http: Http) -> (AppState, String, u16, String) {
     };
     let public = std::env::var("PUBLIC_DIR").unwrap_or_else(|_| "./public".into());
     eprintln!(
-        "écoute sur {host} port {port}, http {}, persistance {}, protection {}, identité {}, inscription {}",
+        "écoute sur {host} port {port}, http {}, persistance {}, protection {}, identité {}, inscription {}, second facteur {}",
         if http == Http::Axum { "axum" } else { "actix" },
         persistance.nom(),
         protection.niveau.as_str(),
         identity.mode.as_str(),
-        if identity.registration_open { "ouverte" } else { "fermée" }
+        if identity.registration_open { "ouverte" } else { "fermée" },
+        identity.second_facteur_affiche()
     );
     let hasher = Argon2Hasher::new();
-    let state = AppState { pool, persistance, mesure, identity, hasher, oidc, protection: Arc::new(protection) };
+    let state = AppState { pool, persistance, mesure, identity, hasher, oidc, protection: Arc::new(protection), boite_mfa };
     (state, host, port, public)
 }
 

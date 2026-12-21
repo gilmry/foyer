@@ -30,19 +30,18 @@ ensure_rust_image && ensure_postgres || rouge "rapport non produit (images ou ba
 docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server \
   || rouge "rapport non produit (le serveur ne compile pas)"
 reset_schema
+TODO_MFA_KEY="$(alea 32)"; export TODO_MFA_KEY  # second facteur exigé (ADR-009), par l'environnement
 cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
-  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT="$PORT" -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open -e TODO_HTTP="${TODO_HTTP:-actix}" \
+  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT="$PORT" -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open -e TODO_MFA_KEY -e TODO_HTTP="${TODO_HTTP:-actix}" \
   todo-kit-rust:local ./target/debug/server) || rouge "rapport non produit (le serveur ne démarre pas)"
 for _ in $(seq 1 60); do curl -s -f "$BASE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
 curl -s -f "$BASE/api/health" >/dev/null || rouge "rapport non produit (le serveur ne répond pas)"
 
-# Un compte, une session, puis un jeton porteur (seulement depuis une session) pour le passage.
+# Un compte, une session complète (mot de passe, enrôlement du second facteur), puis un jeton
+# porteur délivré depuis cette session récente, pour le passage (harness/connexion.py).
 printf '{"email":"conformite-%s@exemple.test","password":"%s"}' "$(alea 4)" "$(alea)" > "$T/id.json"
 curl -s -o /dev/null -H 'Content-Type: application/json' --data-binary @"$T/id.json" "$BASE/api/auth/register"
-curl -s -o /dev/null -c "$T/jar" -H 'Content-Type: application/json' --data-binary @"$T/id.json" "$BASE/api/auth/login"
-csrf="$(awk '$6 == "todo_csrf" {print $7}' "$T/jar")"
-printf 'X-CSRF-Token: %s\n' "$csrf" > "$T/csrf"
-jeton="$(curl -s -b "$T/jar" -H @"$T/csrf" -X POST "$BASE/api/auth/token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+jeton="$(python3 -I -B "$ROOT/harness/connexion.py" jeton "$BASE" "$T/id.json")"
 [ -n "$jeton" ] || rouge "rapport non produit (aucun jeton porteur pour le passage)"
 # Le jeton passe par un fichier d'en-têtes monté, jamais par la ligne de commande.
 printf 'Authorization: Bearer %s\n' "$jeton" > "$SORTIE/.entete"; chmod 600 "$SORTIE/.entete"

@@ -14,7 +14,7 @@ use ::axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
 use ::axum::extract::{DefaultBodyLimit, FromRequestParts, MatchedPath, Path, Query, Request, State};
 use ::axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use ::axum::http::request::Parts;
-use ::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use ::axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use ::axum::middleware::{self, Next};
 use ::axum::response::{IntoResponse, Response};
 use ::axum::routing::{get, post};
@@ -75,6 +75,7 @@ impl FromRequestParts<AppState> for Ident {
             methode: parts.method.as_str(),
             authorization: parts.headers.get(AUTHORIZATION).map(|v| v.as_bytes()),
             cookie_session: cookie(&parts.headers, state.identity.cookie_session()),
+            cookie_preauth: None,
             cookie_csrf: cookie(&parts.headers, state.identity.cookie_csrf()),
             entete_csrf: parts.headers.get(ENTETE_CSRF).map(|v| v.as_bytes()),
         };
@@ -155,6 +156,37 @@ async fn connecter(State(s): State<AppState>, entetes: HeaderMap, corps: Result<
 
 async fn jeton(State(s): State<AppState>, Ident(id): Ident) -> Response {
     vers_axum(auth::token_n(&s, &id).await)
+}
+
+/// Entrées d'identité d'une route du second facteur : cookies de session, partiel et
+/// anti-falsification ; jamais l'en-tête `Authorization` (un jeton porteur n'y vaut rien).
+fn entrees_second_facteur<'a>(methode: &'a Method, entetes: &'a HeaderMap, s: &AppState) -> EntreesIdentite<'a> {
+    EntreesIdentite {
+        methode: methode.as_str(),
+        authorization: None,
+        cookie_session: cookie(entetes, s.identity.cookie_session()),
+        cookie_preauth: cookie(entetes, s.identity.cookie_preauth()),
+        cookie_csrf: cookie(entetes, s.identity.cookie_csrf()),
+        entete_csrf: entetes.get(ENTETE_CSRF).map(|v| v.as_bytes()),
+    }
+}
+
+async fn second_facteur_verifier(State(s): State<AppState>, methode: Method, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
+    match corps_lu(corps) {
+        Ok(c) => vers_axum(auth::verify_n(&s, entrees_second_facteur(&methode, &entetes, &s), type_contenu(&entetes), &c).await),
+        Err(r) => r,
+    }
+}
+
+async fn second_facteur_enroler(State(s): State<AppState>, methode: Method, entetes: HeaderMap) -> Response {
+    vers_axum(auth::enrolment_n(&s, entrees_second_facteur(&methode, &entetes, &s)).await)
+}
+
+async fn second_facteur_confirmer(State(s): State<AppState>, methode: Method, entetes: HeaderMap, corps: Result<Bytes, BytesRejection>) -> Response {
+    match corps_lu(corps) {
+        Ok(c) => vers_axum(auth::confirm_n(&s, entrees_second_facteur(&methode, &entetes, &s), type_contenu(&entetes), &c).await),
+        Err(r) => r,
+    }
 }
 
 async fn deconnecter(State(s): State<AppState>, Ident(id): Ident) -> Response {
@@ -247,6 +279,9 @@ pub fn routeur(state: AppState, public: &str) -> Router {
         .route("/api/auth/register", post(inscrire))
         .route("/api/auth/login", post(connecter))
         .route("/api/auth/token", post(jeton))
+        .route("/api/auth/second-factor/verify", post(second_facteur_verifier))
+        .route("/api/auth/second-factor/enrolment", post(second_facteur_enroler))
+        .route("/api/auth/second-factor/enrolment/confirm", post(second_facteur_confirmer))
         .route("/api/auth/logout", post(deconnecter))
         .route("/api/auth/me", get(moi).delete(effacer))
         .route("/api/auth/oidc/start", get(oidc_debut))

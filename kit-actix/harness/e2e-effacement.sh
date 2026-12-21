@@ -88,13 +88,16 @@ SOPS_AGE_KEY_FILE="$ID_A" "$ROOT/harness/secrets/coffre-serveur.sh" amorcer > "$
   || { cat "$T/amorcage.log"; echo "  ✗ amorçage"; exit 1; }
 operer() { SOPS_AGE_KEY_FILE="$ID_B" "$ROOT/harness/secrets/coffre-serveur.sh" "$@"; }
 
+# Second facteur exigé (ADR-009) : une clé d'instance pour tout le passage (redémarrages et
+# restaurations gardent les facteurs enrôlés), par l'environnement.
+TODO_MFA_KEY="$(alea 32)"; export TODO_MFA_KEY
 PROTECTION=(-e TODO_PROTECTION=par-personne -e CHIFFREMENT=openbao-cache -e CHIFFREMENT_CACHE_TTL_S=$TTL
   -e OPENBAO_ADDR="$BAO" -e OPENBAO_CLE="$OPENBAO_CLE" -e CLES_DATABASE_URL="$CLES_URL"
   --env-file "$PROJET/.secrets/openbao-app.env")
 demarrer_app() {
   arreter_app
   cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" "${PROTECTION[@]}" \
-    -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT -e TODO_MIGRER=1 -e TODO_REGISTRATION=open \
+    -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT -e TODO_MIGRER=1 -e TODO_REGISTRATION=open -e TODO_MFA_KEY \
     todo-kit-rust:local ./target/debug/server)
   for _ in $(seq 1 40); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && return 0; sleep 0.5; done
   echo "  ✗ serveur injoignable"; docker logs "$cid" 2>&1 | tail -5; return 1
@@ -108,11 +111,13 @@ JSON=(-H 'Content-Type: application/json')
 # Identifiants et cookies par fichier, jamais en argument (comme e2e-smoke).
 identifiants() { printf '{"email":"%s","password":"%s"}' "$2" "$3" > "$T/$1.json"; }
 session() {
-  curl -s -D "$T/$1.entetes" -o /dev/null -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/$1.json"
-  grep -i '^set-cookie:' "$T/$1.entetes" | tr -d '\r' > "$T/$1.poses" || true
-  printf 'Cookie: %s\n' "$(sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' "$T/$1.poses" | paste -sd ';' - | sed 's/;/; /g')" > "$T/$1.cookie"
-  printf 'X-CSRF-Token: %s\n' "$(sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p' "$T/$1.poses")" > "$T/$1.csrf"
-  sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/$1.entetes"
+  # Connexion complète, second facteur compris (harness/connexion.py, ADR-009) : l'état du facteur
+  # reste à côté des identifiants ($T/$1.json.2fa). Affiche 200, ou le code HTTP du refus.
+  if CONNEXION_POSES="$T/$1.poses" python3 -I -B "$ROOT/harness/connexion.py" session "$BASE" "$T/$1.json" > "$T/$1.sortie" 2> "$T/$1.refus"; then
+    sed -n 1p "$T/$1.sortie" > "$T/$1.cookie"; sed -n 2p "$T/$1.sortie" > "$T/$1.csrf"; echo 200
+  else
+    sed -n 's/.*→ \([0-9]*\).*/\1/p' "$T/$1.refus" | grep . || echo refus   # le code HTTP du refus
+  fi
 }
 auth() { curl -s -H "@$T/$1.cookie" -H "@$T/$1.csrf" "${@:2}"; }
 titres() { auth "$1" "$BASE/api/todos" | jq -r '[.items[].title] | sort | join(",")'; }

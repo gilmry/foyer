@@ -97,7 +97,8 @@ Le script fait cinq choses, toujours les mêmes, au premier passage comme aux su
    jamais été préparée (voir « Avant le premier déploiement »). Rien n'est envoyé avant ;
 1. construit `server`, `migrate` et le front sur le poste ;
 2. les envoie sous un autre nom ;
-3. crée `.env` sur le serveur **s'il n'existe pas** (il n'est jamais réécrit), garde la version
+3. crée `.env` sur le serveur **s'il n'existe pas** (il n'est jamais réécrit ; seule la clé du
+   second facteur `TODO_MFA_KEY` s'y ajoute une fois si elle manque, tirée sur le serveur, ADR-009), garde la version
    précédente (`server.precedent`, `migrate.precedent`, `lancer.sh.precedent`,
    `public.precedent`), puis remplace les fichiers par renommage ;
 4. pose le témoin `.migrer` et redémarre le site : le lanceur joue les migrations **manquantes**

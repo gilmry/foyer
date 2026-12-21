@@ -4,15 +4,21 @@
 //! l'identité (Argon2id en base, verrouillage sous essais simultanés), et la SECONDE BARRIÈRE du
 //! cloisonnement (ADR-008, SEC-K23) : un comparateur lit le schéma migré dans le catalogue, puis des
 //! requêtes SANS filtre ne voient et ne touchent que les lignes du propriétaire de la transaction.
+//! Le SECOND FACTEUR en base (ADR-009) : consommations atomiques sous requêtes simultanées (pas
+//! accepté, code de récupération, session partielle), secret jamais en clair, cascade, migration
+//! réversible.
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use futures_util::future::join_all;
+use todo::adapter::identity::second_facteur::{BoiteAes, SqlxSecondFactorRepository};
 use todo::adapter::identity::{Argon2Hasher, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
 use todo::adapter::orm::{connect as orm_connect, OrmTodoRepository};
 use todo::adapter::{connect_pool, migrations, CqrsTodoRepository, RealClock, UuidGenerator};
 use todo::application::identity::{LogIn, RegisterAccount};
 use todo::application::{CreateTodo, DeleteTodo, Error, GetTodo, ListTodos, ToggleTodo};
-use todo::domain::identity::{CurrentUser, PasswordHasher, FAILURES_BEFORE_LOCK};
+use todo::domain::identity::{CurrentUser, PasswordHasher, TokenKind, TokenRepository, FAILURES_BEFORE_LOCK};
+use todo::domain::second_facteur::{BoiteASecret, Reglage, SecondFactor, SecondFactorRepository};
+use todo::domain::Clock;
 use todo::adapter::chiffrement::SansEffet;
 use todo::domain::comptes::AccountProtege;
 use todo::domain::protection::{Protecteur, Protection, SansCoffre};
@@ -168,7 +174,17 @@ async fn identite() -> u32 {
     let accounts = comptes_clairs(&store);
     let tokens = SqlxTokenRepository::new(pool.clone());
     let hasher = Compteur { inner: Argon2Hasher::new(), n: AtomicU32::new(0) };
-    let uc = LogIn { accounts: &accounts, hasher: &hasher, tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    let factors = SqlxSecondFactorRepository::new(pool.clone());
+    let uc = LogIn {
+        accounts: &accounts,
+        hasher: &hasher,
+        tokens: &tokens,
+        generator: &RandomTokenGenerator,
+        clock: &RealClock,
+        factors: &factors,
+        reglage: Reglage::Suspendu,
+        exige_pour: |_| false,
+    };
     let essais = join_all((0..12).map(|_| uc.execute("a@exemple.test", "mauvais mot de passe !"))).await;
     let refus_401 = essais.iter().filter(|r| matches!(r, Err(Error::Unauthenticated))).count();
     let refus_429 = essais.iter().filter(|r| matches!(r, Err(Error::Locked(_)))).count();
@@ -193,6 +209,66 @@ async fn identite() -> u32 {
     v.check("les essais ne gardent que des empreintes (aucun courriel) ; B, connecté, est oublié", sujets == 2 && en_clair == 0);
     let jetons: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_tokens WHERE length(digest) = 64").fetch_one(&pool).await.unwrap();
     v.check("la session de B est conservée en empreinte SHA-256 seulement", jetons == 1);
+    v.failures
+}
+
+/// Le second facteur en base, par le port et ses adaptateurs réels : chaque consommation est
+/// atomique (huit requêtes simultanées, un seul succès), le secret n'est jamais en clair, tout part
+/// avec le compte, et la migration 0006 se défait puis se rejoue.
+/// @security SEC-K25 SEC-K24 (docs/modele-de-menaces.md).
+async fn second_facteur_en_base() -> u32 {
+    let mut v = Verifs { kind: "second facteur", failures: 0 };
+    let pool = connect_pool().await.unwrap();
+    let (a, b) = deux_comptes().await;
+    let factors = SqlxSecondFactorRepository::new(pool.clone());
+    let tokens = SqlxTokenRepository::new(pool.clone());
+    let boite = BoiteAes::new(vec![[7u8; 32]]);
+    let now = RealClock.unix();
+    let clair = b"secret-totp-clair-0123";
+    for compte in [&a, &b] {
+        let (chiffre, cle_id) = boite.chiffrer(clair, compte.id()).unwrap();
+        let facteur = SecondFactor { account_id: compte.id().to_string(), secret_chiffre: chiffre, cle_id, dernier_pas: None, actif: false, cree_le: now };
+        factors.open_enrolment(&facteur).await.unwrap();
+    }
+    let activations = join_all((0..8).map(|_| factors.activate(a.id(), 100, now - 600, now))).await;
+    v.check("huit confirmations simultanées : une seule active le facteur", activations.iter().filter(|r| matches!(r, Ok(true))).count() == 1);
+    let lu = factors.active(a.id()).await.unwrap().map(|f| boite.dechiffrer(&f.secret_chiffre, &f.cle_id, a.id()));
+    v.check("le secret relu se déchiffre pour son compte", lu == Some(Some(clair.to_vec())));
+    let en_clair: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM second_factors WHERE position($1::bytea IN secret_encrypted) > 0")
+        .bind(&clair[..])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    v.check("le secret n'est nulle part en clair dans la table", en_clair == 0);
+    let pas = join_all((0..8).map(|_| factors.accept_step(a.id(), 101))).await;
+    v.check("huit vérifications simultanées du même pas : une seule acceptée (rejeu)", pas.iter().filter(|r| matches!(r, Ok(true))).count() == 1);
+    v.check("un pas antérieur au dernier accepté est refusé", !factors.accept_step(a.id(), 100).await.unwrap());
+    let empreintes: Vec<String> = (0..10).map(|i| format!("{i:064x}")).collect();
+    factors.replace_codes(a.id(), &empreintes, now).await.unwrap();
+    let un = vec![empreintes[3].clone()];
+    let codes = join_all((0..8).map(|_| factors.use_code(a.id(), &un, now))).await;
+    v.check("huit présentations simultanées d'un code de récupération : un seul succès", codes.iter().filter(|r| matches!(r, Ok(true))).count() == 1);
+    v.check("le code d'un compte ne sert pas à un autre", !factors.use_code(b.id(), &[empreintes[4].clone()], now).await.unwrap());
+    let partielle = "e".repeat(64);
+    tokens.insert(&partielle, TokenKind::Mfa, a.id(), now, now + 600).await.unwrap();
+    v.check("la session partielle porte sa date d'émission", tokens.issued_at(&partielle, TokenKind::Mfa, now).await.unwrap() == Some(now));
+    v.check("une session partielle ne se résout pas comme une session", tokens.resolve(&partielle, TokenKind::Session, now).await.unwrap().is_none());
+    let consommees = join_all((0..8).map(|_| tokens.consume(&partielle, TokenKind::Mfa, now))).await;
+    v.check("huit vérifications simultanées : la session partielle n'est consommée qu'une fois", consommees.iter().filter(|r| matches!(r, Ok(true))).count() == 1);
+    v.check("remise à zéro : le facteur et les codes du compte disparaissent", factors.delete(a.id()).await.unwrap() && factors.active(a.id()).await.unwrap().is_none());
+    let codes_a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM recovery_codes WHERE account_id = $1").bind(a.id()).fetch_one(&pool).await.unwrap();
+    v.check("aucun code de récupération ne reste au compte remis à zéro", codes_a == 0);
+    sqlx::query("DELETE FROM accounts WHERE id = $1").bind(b.id()).execute(&pool).await.unwrap();
+    let restes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM second_factors WHERE account_id = $1").bind(b.id()).fetch_one(&pool).await.unwrap();
+    v.check("le compte effacé emporte son facteur (clé étrangère en cascade)", restes == 0);
+    let derniere = migrations::down(&pool).await.unwrap();
+    let parties: bool = sqlx::query_scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    v.check(&format!("après down ({derniere:?}) : les tables du second facteur sont parties"), parties);
+    migrations::up(&pool).await.unwrap();
+    v.check("la migration se rejoue", factors.active(a.id()).await.is_ok());
     v.failures
 }
 
@@ -299,8 +375,12 @@ async fn seconde_barriere_au_catalogue() -> u32 {
         .await
         .unwrap();
     v.check("le login n'est pas dispensé de la politique (BYPASSRLS)", !dispense);
-    // La migration se défait et se rejoue : après down, la table sort de la politique.
-    let derniere = migrations::down(&pool).await.unwrap();
+    // La migration se défait et se rejoue : après down, la table sort de la politique. Les
+    // migrations postérieures à la 0005 (second facteur) se défont d'abord.
+    let mut derniere = migrations::down(&pool).await.unwrap();
+    while derniere.as_ref().is_some_and(|v| *v > 5) {
+        derniere = migrations::down(&pool).await.unwrap();
+    }
     let sortie: bool = sqlx::query_scalar(
         "SELECT NOT relrowsecurity AND NOT relforcerowsecurity AND to_regproc('todo_proprietaire') IS NULL \
          AND to_regproc('todo_refuser_truncate') IS NULL FROM pg_class WHERE oid = 'todos'::regclass",
@@ -436,6 +516,10 @@ async fn main() {
     println!("\n[seconde barrière : requêtes sans filtre, adoption, effacement]");
     reset_schema().await;
     failures += seconde_barriere_a_l_usage().await;
+
+    println!("\n[second facteur en base]");
+    reset_schema().await;
+    failures += second_facteur_en_base().await;
 
     println!("\n[identité]");
     reset_schema().await;

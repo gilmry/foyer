@@ -56,7 +56,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image Prism épinglée, projet compose à lui (auto, détruit en fin) |
 | `ui-foyer` (UI Foyer v0 : le journal refuse ce qui n'a pas sa forme, les hooks ne gardent que le nom d'une commande `/foyer-*`, le garde écarte les lignes piégées, la page affiche qui pilote en texte, le bouton « État » écrit `/foyer-status` dans le terminal et le soumet ; Chromium sur une copie jetable, agent shell, #78) | `bash harness/e2e-ui-foyer.sh`. Sauté avec `atelier` par `KIT_ATELIER=0` | image du gate visuel, projet compose à lui (auto, détruit en fin) |
 | `deploiement` (répétition locale sur une cible jetable) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto) |
-| `trace-sec` (chaque exigence `SEC-xxx` du modèle de menaces citée par un test, aucune citation inconnue ; exigences du kit `SEC-K01`…`SEC-K22` dans `docs/modele-de-menaces.md`, celles qu'aucun test ne peut porter motivées dans `docs/sec-hors-test.md` ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion) | `bash harness/run-trace-sec.sh` | — |
+| `trace-sec` (chaque exigence `SEC-xxx` du modèle de menaces citée par un test, aucune citation inconnue ; exigences du kit `SEC-K01`…`SEC-K26` dans `docs/modele-de-menaces.md`, celles qu'aucun test ne peut porter motivées dans `docs/sec-hors-test.md` ; `TRACE_SEC_EXIGE` pour la story, `TRACE_SEC_COMPLET=1` avant promotion) | `bash harness/run-trace-sec.sh` | — |
 | `mutants` (mutants **déclarés** dans `tests/mutants/catalogue.toml`, chacun tiré d'une exigence SEC-Kxx et rattaché à sa CWE, joués sur une copie par `cargo test` dans l'image du kit (ou `python3 -I` pour une sélection `.py`) ; rouge si la réalité diffère de la déclaration ; `MUTANTS_BASE=<commit>` ne joue que les fichiers changés ; décision `skills/ADR-mutants-declares.md` de Foyer ; environ 5 min) | `bash harness/run-mutants.sh` (le gate lui-même : `bash harness/mutants-autotest.sh`) | — |
 | `mutation` (cargo-mutants, image `docker/mutants.Dockerfile`, sans réseau ; **plancher** : rouge sous le seuil de `harness/mutation/seuil.txt`, passe de référence rouge, ou sans rapport ; périmètre borné à `src/application/mod.rs`, environ 2 min (11 à froid) ; `MUTATION_FICHIERS='src/domain/** src/application/**'` au jalon, environ trois heures ; triage : `harness/mutation/TRIAGE.md`) | `bash harness/run-mutation.sh` | — |
 | `fuzz` (Schemathesis depuis le contrat, sqlx CQRS **et** sea-orm, cible jetable sur réseau interne et base à elle ; **plancher** : rouge sur toute réponse 5xx ou panique de la cible (journal `réponse 5xx`), une persistance sans passage, ou sans rapport ; `harness/rapports/fuzz/` ; environ 4 min) | `bash harness/run-fuzz.sh` (`FUZZ_EXEMPLES`, `FUZZ_PERSISTANCES`) | Docker |
@@ -160,6 +160,16 @@ créer ce login (`harness/ensure-images.sh`).
 | `TODO_HTTP` | adaptateur HTTP : `actix` ou `axum` (autre valeur : refus de démarrer, code 78) | `actix` |
 | `PUBLIC_DIR` | dossier du front statique, le seul servi | `./public` |
 | `TODO_MIGRER` | `1` : appliquer les migrations manquantes avant d'écouter | absent |
+| `TODO_SECOND_FACTEUR` | second facteur (ADR-009) : `exige`, `facultatif` ou `suspendu` (autre valeur : refus de démarrer, code 78) ; sans effet sous `TODO_IDENTITE=oidc` (délégué au fournisseur) | `exige` |
+| `TODO_MFA_KEY` | clé d'instance du second facteur, 64 caractères hexadécimaux (secret TOTP chiffré, empreintes des codes de récupération) ; **exigée** en identité interne hors `suspendu`, sinon refus de démarrer ; la perdre ferme tous les facteurs | **aucun** |
+| `TODO_MFA_KEY_ANCIENNES` | anciennes clés encore lues après rotation, séparées par des virgules | vide |
+
+**Second facteur** (ADR-009) : connexion en deux temps (`step` : `complete`, `mfa`, `enrolement`),
+TOTP et dix codes de récupération, verrou commun aux mots de passe et aux codes, jeton porteur
+seulement depuis une session de moins de cinq minutes. Remise à zéro d'un compte (facteur perdu) :
+`accounts reset-second-factor <courriel>` (révoque aussi ses sessions et jetons). Les harnais se
+connectent par `harness/connexion.py`. Exiger le facteur pour un rôle : crochet
+`second_facteur_exige_pour` de `src/http/auth.rs`, instance réglée à `facultatif`.
 
 Le serveur pose lui-même les en-têtes de sécurité sur toutes ses réponses (HSTS,
 `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).

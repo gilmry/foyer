@@ -58,6 +58,8 @@ demarrer_bao() {
 scelle() { curl -s "$BAO/v1/sys/seal-status" | jq -r .sealed; }
 
 docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server
+# Second facteur exigé (ADR-009) : clé d'instance tirée pour ce passage, par l'environnement.
+TODO_MFA_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"; export TODO_MFA_KEY
 reset_schema_mesure
 
 demarrer_app() {
@@ -66,7 +68,7 @@ demarrer_app() {
     -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT \
     -e CHIFFREMENT=openbao-cache -e CHIFFREMENT_CACHE_TTL_S=$TTL \
     -e OPENBAO_ADDR="$BAO" -e OPENBAO_CLE="$OPENBAO_CLE" --env-file "$PROJET/.secrets/openbao-app.env" \
-    todo-kit-rust:local ./target/debug/server)
+    -e TODO_MFA_KEY todo-kit-rust:local ./target/debug/server)
   for _ in $(seq 1 40); do curl -sf "$BASE/api/mesure/compteurs" >/dev/null 2>&1 && return 0; sleep 0.5; done
   echo "  ✗ serveur injoignable"; docker logs "$cid" 2>&1 | tail -5; return 1
 }

@@ -49,6 +49,8 @@ pub struct AppState {
     pub oidc: Option<OidcClient>,
     /// Protection des données (`TODO_PROTECTION`) : niveau, chiffreur, coffre de clés.
     pub protection: std::sync::Arc<ProtectionMontee>,
+    /// Boîte du secret TOTP (`TODO_MFA_KEY`) ; `None` en mode `oidc`, ou sous `suspendu` sans clé.
+    pub boite_mfa: Option<crate::adapter::identity::second_facteur::BoiteAes>,
 }
 
 /// Vue publique d'un todo : le propriétaire n'en sort jamais.
@@ -81,6 +83,9 @@ pub(crate) struct Health {
     status: &'static str,
     identite: &'static str,
     protection: &'static str,
+    /// Réglage du second facteur de l'instance : exige, facultatif ou suspendu (ADR-009)
+    #[serde(rename = "secondFactor")]
+    second_factor: &'static str,
 }
 
 /// Corps d'erreur ; décrit pour le contrat (les erreurs sont écrites par `reponse::depuis_erreur`).
@@ -186,6 +191,7 @@ pub async fn sante_n(state: &AppState) -> Reponse {
         status: if base && coffre { "ok" } else { "indisponible" },
         identite: state.identity.mode.as_str(),
         protection: state.protection.niveau.as_str(),
+        second_factor: state.identity.second_facteur_affiche(),
     };
     Reponse::json(if base && coffre { 200 } else { 503 }, &corps)
 }

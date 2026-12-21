@@ -70,6 +70,9 @@ services:
       TODO_PROTECTION: par-personne
       CHIFFREMENT: local
       TODO_ENV: development
+      # Second facteur exigé (ADR-009) : clé d'instance tirée par lancer.sh (ou le gate) à chaque
+      # montage ; sans elle, le back refuse de démarrer.
+      TODO_MFA_KEY: ${TODO_MFA_KEY:-}
       TODO_REGISTRATION: open
       CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
     depends_on:

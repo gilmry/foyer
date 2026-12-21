@@ -9,7 +9,12 @@
 //!   Un jeton porteur n'est pas ambiant : il n'y est pas soumis.
 //! - Jeton porteur : `Authorization: Bearer …`, 30 jours, délivré **seulement depuis une session**.
 //! - Mode `oidc` : l'authentification est déléguée (adaptateur `adapter::oidc`) ; la session qui
-//!   en sort est la même. Les routes par mot de passe répondent alors 403.
+//!   en sort est la même. Les routes par mot de passe répondent alors 403, celles du second
+//!   facteur aussi : le second facteur est celui du fournisseur (ADR-009).
+//! - Second facteur (ADR-009) : un mot de passe juste n'ouvre, s'il est attendu, qu'une session
+//!   PARTIELLE de dix minutes, sur son propre cookie `__Host-todo_preauth` (`todo_preauth` en
+//!   développement), avec son cookie anti-falsification ; elle n'ouvre que les routes
+//!   `/api/auth/second-factor/*`, jamais un jeton porteur ni une route métier.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -25,14 +30,17 @@ use super::{ErrorBody, ErrorList};
 
 use super::reponse::{ascii_visible, corps_json, depuis_erreur, egaux_temps_constant, Reponse};
 use super::{vers_actix, AppState};
+use crate::adapter::identity::second_facteur::{BoiteAes, OutilsReels, SqlxSecondFactorRepository};
 use crate::adapter::identity::{iso_de_unix, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
 use crate::adapter::oidc::OidcError;
 use crate::adapter::{RealClock, UuidGenerator};
 use crate::application::identity::{
     GetAccount, IssueBearerToken, LogIn, LogInExternal, LogOut, RegisterAccount, ResolveIdentity,
 };
+use crate::application::second_facteur::{ConfirmEnrolment, StartEnrolment, VerifySecondFactor};
 use crate::application::Error;
 use crate::domain::identity::{Account, CurrentUser, IdentityMode, IssuedToken, TokenKind, SESSION_TTL_S};
+use crate::domain::second_facteur::{Reglage, SESSION_PARTIELLE_S};
 
 pub const ENTETE_CSRF: &str = "X-CSRF-Token";
 /// Corps refusé au-delà (413), avant toute lecture complète.
@@ -44,6 +52,8 @@ pub struct IdentityConfig {
     pub mode: IdentityMode,
     pub cookie_secure: bool,
     pub registration_open: bool,
+    /// `TODO_SECOND_FACTEUR` : exige (défaut), facultatif ou suspendu (ADR-009).
+    pub second_facteur: Reglage,
 }
 
 impl IdentityConfig {
@@ -65,7 +75,8 @@ impl IdentityConfig {
             "open" => true,
             autre => return Err(format!("TODO_REGISTRATION invalide : « {autre} » (attendu : open ou closed)")),
         };
-        Ok(Self { mode, cookie_secure, registration_open })
+        let second_facteur = Reglage::lire(&std::env::var("TODO_SECOND_FACTEUR").unwrap_or_default())?;
+        Ok(Self { mode, cookie_secure, registration_open, second_facteur })
     }
 
     /// Le préfixe `__Host-` interdit à un autre site du même domaine parent de poser ce cookie à
@@ -75,6 +86,14 @@ impl IdentityConfig {
     }
     pub fn cookie_csrf(&self) -> &'static str {
         if self.cookie_secure { "__Host-todo_csrf" } else { "todo_csrf" }
+    }
+    /// Session partielle du second facteur (ADR-009).
+    pub fn cookie_preauth(&self) -> &'static str {
+        if self.cookie_secure { "__Host-todo_preauth" } else { "todo_preauth" }
+    }
+    /// Ce que la sonde de santé dit du second facteur : le réglage, ou `delegue` en mode `oidc`.
+    pub fn second_facteur_affiche(&self) -> &'static str {
+        if self.mode == IdentityMode::Internal { self.second_facteur.as_str() } else { "delegue" }
     }
 }
 
@@ -97,6 +116,8 @@ pub struct EntreesIdentite<'a> {
     /// En-tête `Authorization`, brut ; présent mais illisible : refus, jamais repli sur le cookie.
     pub authorization: Option<&'a [u8]>,
     pub cookie_session: Option<String>,
+    /// Session partielle du second facteur ; seules ses routes la lisent.
+    pub cookie_preauth: Option<String>,
     pub cookie_csrf: Option<String>,
     pub entete_csrf: Option<&'a [u8]>,
 }
@@ -156,6 +177,40 @@ pub async fn resoudre(state: &AppState, e: EntreesIdentite<'_>) -> Result<Identi
     Ok(Identity { user, via: Via::Session(secret) })
 }
 
+/// Routes du second facteur : la session partielle (cookie propre) d'un des types `partielles`, ou,
+/// si `session_permise`, la session complète (enrôlement depuis un compte connecté). Jamais un
+/// jeton porteur. Toujours en POST : double soumission comme pour la session.
+pub async fn resoudre_second_facteur(
+    state: &AppState,
+    e: &EntreesIdentite<'_>,
+    partielles: &[TokenKind],
+    session_permise: bool,
+) -> Result<(CurrentUser, String, TokenKind), Refus> {
+    let partielle = e.cookie_preauth.clone().filter(|s| !s.is_empty());
+    let session = if session_permise { e.cookie_session.clone().filter(|s| !s.is_empty()) } else { None };
+    if partielle.is_none() && session.is_none() {
+        return Err(Refus::NonAuthentifie);
+    }
+    if !csrf_valide(e) {
+        return Err(Refus::Csrf);
+    }
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let resolve = ResolveIdentity { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    if let Some(secret) = partielle {
+        for kind in partielles {
+            if let Some(user) = resolve.execute(&secret, *kind).await.map_err(Refus::Erreur)? {
+                return Ok((user, secret, *kind));
+            }
+        }
+    }
+    if let Some(secret) = session {
+        if let Some(user) = resolve.execute(&secret, TokenKind::Session).await.map_err(Refus::Erreur)? {
+            return Ok((user, secret, TokenKind::Session));
+        }
+    }
+    Err(Refus::NonAuthentifie)
+}
+
 impl FromRequest for Identity {
     type Error = actix_web::Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self, Self::Error>>>>;
@@ -171,6 +226,7 @@ impl FromRequest for Identity {
                 methode: req.method().as_str(),
                 authorization: req.headers().get(AUTHORIZATION).map(|v| v.as_bytes()),
                 cookie_session: req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()),
+                cookie_preauth: None,
                 cookie_csrf: req.cookie(state.identity.cookie_csrf()).map(|c| c.value().to_string()),
                 entete_csrf: req.headers().get(ENTETE_CSRF).map(|v| v.as_bytes()),
             };
@@ -210,12 +266,63 @@ impl<'a> From<&'a Account> for AccountView<'a> {
     }
 }
 
+fn etapes() -> utoipa::openapi::schema::Object { valeurs(&["complete", "mfa", "enrolement"]) }
+
+/// Premier temps de la connexion : le compte et l'étape qui suit (ADR-009).
+#[derive(Serialize, ToSchema)]
+pub(crate) struct LoginView<'a> {
+    id: &'a str,
+    email: &'a str,
+    #[schema(schema_with = etapes)]
+    step: &'static str,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CodeInput {
+    #[schema(max_length = 64)]
+    code: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct EnrolmentView {
+    secret: String,
+    #[serde(rename = "otpauthUri")]
+    otpauth_uri: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct RecoveryCodesView {
+    #[serde(rename = "recoveryCodes")]
+    recovery_codes: Vec<String>,
+}
+
+/// CROCHET DU PROJET (ADR-009) : rendre vrai pour les comptes qui doivent présenter un second
+/// facteur même quand l'instance le règle `facultatif` (un rôle d'administration, par exemple).
+/// Le kit n'a pas de rôle : aucun compte.
+pub fn second_facteur_exige_pour(_compte: &Account) -> bool {
+    false
+}
+
+fn cookie_efface(nom: &'static str, cfg: &IdentityConfig) -> Cookie<'static> {
+    let mut c = Cookie::build(nom, "").path("/").secure(cfg.cookie_secure).same_site(SameSite::Strict).finish();
+    c.make_removal();
+    c
+}
+
 /// Pose les cookies d'une nouvelle session ; le jeton anti-falsification est tiré pour l'occasion.
+/// Session complète : son cookie ; session partielle : celui du second facteur (dix minutes).
+/// L'autre est effacé : jamais une session d'avant à côté de la nouvelle.
 fn poser_session(rep: Reponse, cfg: &IdentityConfig, session: &IssuedToken) -> Reponse {
     use crate::domain::identity::TokenGenerator as _;
-    let duree = CookieDuration::seconds(SESSION_TTL_S);
-    rep.cookie(
-        Cookie::build(cfg.cookie_session(), session.secret.clone())
+    let partielle = session.kind != TokenKind::Session;
+    let (nom, autre, duree) = if partielle {
+        (cfg.cookie_preauth(), cfg.cookie_session(), CookieDuration::seconds(SESSION_PARTIELLE_S))
+    } else {
+        (cfg.cookie_session(), cfg.cookie_preauth(), CookieDuration::seconds(SESSION_TTL_S))
+    };
+    rep.cookie(cookie_efface(autre, cfg)).cookie(
+        Cookie::build(nom, session.secret.clone())
             .path("/")
             .http_only(true)
             .secure(cfg.cookie_secure)
@@ -235,12 +342,14 @@ fn poser_session(rep: Reponse, cfg: &IdentityConfig, session: &IssuedToken) -> R
 }
 
 fn effacer_session(mut rep: Reponse, cfg: &IdentityConfig) -> Reponse {
-    for nom in [cfg.cookie_session(), cfg.cookie_csrf()] {
-        let mut c = Cookie::build(nom, "").path("/").secure(cfg.cookie_secure).same_site(SameSite::Strict).finish();
-        c.make_removal();
-        rep = rep.cookie(c);
+    for nom in [cfg.cookie_session(), cfg.cookie_preauth(), cfg.cookie_csrf()] {
+        rep = rep.cookie(cookie_efface(nom, cfg));
     }
     rep
+}
+
+fn second_facteur_delegue() -> Reponse {
+    Reponse::erreur(403, "Second facteur délégué au fournisseur d'identité.")
 }
 
 fn par_mot_de_passe_refuse() -> Reponse {
@@ -329,20 +438,120 @@ pub async fn login_n(state: &AppState, type_contenu: Option<&str>, body: &[u8]) 
     let store = SqlxAccountRepository::new(state.pool.clone());
     let accounts = super::comptes(state, &store);
     let tokens = SqlxTokenRepository::new(state.pool.clone());
-    let uc = LogIn { accounts: &accounts, hasher: &state.hasher, tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
+    let factors = SqlxSecondFactorRepository::new(state.pool.clone());
+    let uc = LogIn {
+        accounts: &accounts,
+        hasher: &state.hasher,
+        tokens: &tokens,
+        generator: &RandomTokenGenerator,
+        clock: &RealClock,
+        factors: &factors,
+        reglage: state.identity.second_facteur,
+        exige_pour: second_facteur_exige_pour,
+    };
     match uc.execute(&input.email, &input.password).await {
+        Ok((account, session, etape)) => {
+            let vue = LoginView { id: account.id(), email: account.email().as_str(), step: etape.as_str() };
+            poser_session(Reponse::json(200, &vue), &state.identity, &session)
+        }
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+fn outils() -> &'static OutilsReels {
+    &OutilsReels
+}
+
+/// `POST /api/auth/second-factor/verify` : second temps de la connexion.
+pub async fn verify_n(state: &AppState, e: EntreesIdentite<'_>, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    if state.identity.mode != IdentityMode::Internal {
+        return second_facteur_delegue();
+    }
+    let (user, partielle, _) = match resoudre_second_facteur(state, &e, &[TokenKind::Mfa], false).await {
+        Ok(r) => r,
+        Err(r) => return r.into(),
+    };
+    let input: CodeInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let factors = SqlxSecondFactorRepository::new(state.pool.clone());
+    let uc = VerifySecondFactor {
+        accounts: &accounts,
+        factors: &factors,
+        boite: state.boite_mfa.as_ref(),
+        outils: outils(),
+        tokens: &tokens,
+        generator: &RandomTokenGenerator,
+        clock: &RealClock,
+    };
+    match uc.execute(&user, &partielle, &input.code).await {
         Ok((account, session)) => poser_session(Reponse::json(200, &AccountView::from(&account)), &state.identity, &session),
         Err(e) => depuis_erreur(e),
     }
 }
 
-pub async fn token_n(state: &AppState, id: &Identity) -> Reponse {
-    if !matches!(id.via, Via::Session(_)) {
-        return Reponse::erreur(403, "Un jeton porteur s'obtient depuis une session.");
+/// `POST /api/auth/second-factor/enrolment` : secret tiré, rendu une fois.
+pub async fn enrolment_n(state: &AppState, e: EntreesIdentite<'_>) -> Reponse {
+    if state.identity.mode != IdentityMode::Internal {
+        return second_facteur_delegue();
     }
+    let (user, _, _) = match resoudre_second_facteur(state, &e, &[TokenKind::Enrolement], true).await {
+        Ok(r) => r,
+        Err(r) => return r.into(),
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let factors = SqlxSecondFactorRepository::new(state.pool.clone());
+    let uc = StartEnrolment::<_, _, BoiteAes> { accounts: &accounts, factors: &factors, boite: state.boite_mfa.as_ref(), outils: outils(), clock: &RealClock };
+    match uc.execute(&user).await {
+        Ok(en) => Reponse::json(200, &EnrolmentView { secret: en.secret, otpauth_uri: en.lien }),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+/// `POST /api/auth/second-factor/enrolment/confirm` : premier code, codes de récupération.
+pub async fn confirm_n(state: &AppState, e: EntreesIdentite<'_>, type_contenu: Option<&str>, body: &[u8]) -> Reponse {
+    if state.identity.mode != IdentityMode::Internal {
+        return second_facteur_delegue();
+    }
+    let (user, presentee, kind) = match resoudre_second_facteur(state, &e, &[TokenKind::Enrolement], true).await {
+        Ok(r) => r,
+        Err(r) => return r.into(),
+    };
+    let input: CodeInput = match corps_json(type_contenu, body) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let store = SqlxAccountRepository::new(state.pool.clone());
+    let accounts = super::comptes(state, &store);
+    let tokens = SqlxTokenRepository::new(state.pool.clone());
+    let factors = SqlxSecondFactorRepository::new(state.pool.clone());
+    let uc = ConfirmEnrolment {
+        accounts: &accounts,
+        factors: &factors,
+        boite: state.boite_mfa.as_ref(),
+        outils: outils(),
+        tokens: &tokens,
+        generator: &RandomTokenGenerator,
+        clock: &RealClock,
+    };
+    match uc.execute(&user, &presentee, kind, &input.code).await {
+        Ok((codes, session)) => poser_session(Reponse::json(200, &RecoveryCodesView { recovery_codes: codes }), &state.identity, &session),
+        Err(e) => depuis_erreur(e),
+    }
+}
+
+pub async fn token_n(state: &AppState, id: &Identity) -> Reponse {
+    let Via::Session(session) = &id.via else {
+        return Reponse::erreur(403, "Un jeton porteur s'obtient depuis une session.");
+    };
     let tokens = SqlxTokenRepository::new(state.pool.clone());
     let uc = IssueBearerToken { tokens: &tokens, generator: &RandomTokenGenerator, clock: &RealClock };
-    match uc.execute(&id.user).await {
+    match uc.execute(&id.user, session).await {
         Ok(t) => Reponse::json(200, &TokenView { token: t.secret, token_type: "Bearer", expires_at: iso_de_unix(t.expires_at) }),
         Err(e) => depuis_erreur(e),
     }
@@ -457,11 +666,53 @@ async fn register(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes
 }
 
 #[utoipa::path(post, path = "/api/auth/login", operation_id = "login", request_body = CredentialsInput,
-    responses((status = 200, body = AccountView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+    responses((status = 200, body = LoginView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
         (status = 403, body = ErrorBody),
         (status = 429, body = ErrorBody, headers(("Retry-After" = i64, description = "Secondes avant le prochain essai")))))]
 async fn login(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
     vers_actix(login_n(&state, type_contenu(&req), &body).await)
+}
+
+/// Les entrées d'identité d'une route du second facteur (cookie partiel compris).
+fn entrees_second_facteur<'a>(req: &'a HttpRequest, state: &AppState) -> EntreesIdentite<'a> {
+    EntreesIdentite {
+        methode: req.method().as_str(),
+        authorization: None,
+        cookie_session: req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()),
+        cookie_preauth: req.cookie(state.identity.cookie_preauth()).map(|c| c.value().to_string()),
+        cookie_csrf: req.cookie(state.identity.cookie_csrf()).map(|c| c.value().to_string()),
+        entete_csrf: req.headers().get(ENTETE_CSRF).map(|v| v.as_bytes()),
+    }
+}
+
+/// Second temps de la connexion (ADR-009) : code de l'application d'authentification (6 chiffres)
+/// ou code de récupération. Consomme la session partielle et ouvre la session.
+#[utoipa::path(post, path = "/api/auth/second-factor/verify", operation_id = "verifySecondFactor",
+    security(("preauthCookie" = [], "csrfHeader" = [])), request_body = CodeInput,
+    responses((status = 200, body = AccountView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 429, body = ErrorBody, headers(("Retry-After" = i64, description = "Secondes avant le prochain essai")))))]
+async fn second_facteur_verify(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    vers_actix(verify_n(&state, entrees_second_facteur(&req, &state), type_contenu(&req), &body).await)
+}
+
+/// Tire un secret TOTP, rendu une seule fois ; le facteur reste inactif jusqu'à la confirmation.
+#[utoipa::path(post, path = "/api/auth/second-factor/enrolment", operation_id = "startSecondFactorEnrolment",
+    security(("preauthCookie" = [], "csrfHeader" = []), ("sessionCookie" = [], "csrfHeader" = [])),
+    responses((status = 200, body = EnrolmentView), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody)))]
+async fn second_facteur_enrolment(state: web::Data<AppState>, req: HttpRequest) -> HttpResponse {
+    vers_actix(enrolment_n(&state, entrees_second_facteur(&req, &state)).await)
+}
+
+/// Active le facteur sur son premier code juste, remet dix codes de récupération, ouvre une session.
+#[utoipa::path(post, path = "/api/auth/second-factor/enrolment/confirm", operation_id = "confirmSecondFactorEnrolment",
+    security(("preauthCookie" = [], "csrfHeader" = []), ("sessionCookie" = [], "csrfHeader" = [])), request_body = CodeInput,
+    responses((status = 200, body = RecoveryCodesView), (status = 400, body = ErrorList), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 409, body = ErrorBody),
+        (status = 429, body = ErrorBody, headers(("Retry-After" = i64, description = "Secondes avant le prochain essai")))))]
+async fn second_facteur_confirm(state: web::Data<AppState>, req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    vers_actix(confirm_n(&state, entrees_second_facteur(&req, &state), type_contenu(&req), &body).await)
 }
 
 /// Jeton porteur pour un client d'API : **seulement depuis une session** (cookie et en-tête
@@ -531,6 +782,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/api/auth/register", web::post().to(register))
         .route("/api/auth/login", web::post().to(login))
         .route("/api/auth/token", web::post().to(token))
+        .route("/api/auth/second-factor/verify", web::post().to(second_facteur_verify))
+        .route("/api/auth/second-factor/enrolment", web::post().to(second_facteur_enrolment))
+        .route("/api/auth/second-factor/enrolment/confirm", web::post().to(second_facteur_confirm))
         .route("/api/auth/logout", web::post().to(logout))
         .route("/api/auth/me", web::get().to(me))
         .route("/api/auth/me", web::delete().to(effacer))

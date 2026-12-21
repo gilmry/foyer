@@ -7,6 +7,8 @@ pub mod chiffrement;
 pub mod personne;
 /// Identité et accès : comptes, verrouillage, jetons opaques, port `CurrentUser` (foyer#32).
 pub mod identity;
+/// Second facteur TOTP : règles pures et ports (ADR-009, foyer#47).
+pub mod second_facteur;
 /// Protection par personne, effacement cryptographique, révocation (anciens et nouveaux standards).
 pub mod protection;
 /// Comptes protégés : courriel chiffré par personne, retrouvé par son index aveugle.

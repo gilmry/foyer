@@ -3,7 +3,7 @@
   "info": {
     "title": "Todo — API",
     "description": "Source de vérité : le client TypeScript (frontend-todos/src/generated/api.ts) est GÉNÉRÉ depuis cette spec par frontend-todos/scripts/gen-api.mjs. Ne pas l'éditer à la main (gate contrat anti-drift). Identité : interne (mot de passe) ou déléguée à un fournisseur OpenID Connect (TODO_IDENTITE=oidc).",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "paths": {
     "/api/health": {
@@ -116,7 +116,7 @@
     "/api/auth/login": {
       "post": {
         "operationId": "login",
-        "summary": "Ouvre une session (cookie HttpOnly + cookie anti-falsification)",
+        "summary": "Premier temps de la connexion : session complète, ou session partielle du second facteur (ADR-009)",
         "requestBody": {
           "required": true,
           "content": {
@@ -129,11 +129,11 @@
         },
         "responses": {
           "200": {
-            "description": "Session ouverte",
+            "description": "Mot de passe juste : `step` dit la suite (complete : session ouverte ; mfa : code attendu ; enrolement : facteur à enrôler, sous session partielle de dix minutes)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountView"
+                  "$ref": "#/components/schemas/LoginView"
                 }
               }
             }
@@ -192,7 +192,7 @@
     "/api/auth/token": {
       "post": {
         "operationId": "issueToken",
-        "summary": "Délivre un jeton porteur, depuis une session seulement",
+        "summary": "Délivre un jeton porteur, depuis une session récente seulement (moins de cinq minutes)",
         "security": [
           {
             "sessionCookie": [],
@@ -211,7 +211,7 @@
             }
           },
           "401": {
-            "description": "Non authentifié (session ou jeton absent, expiré ou révoqué)",
+            "description": "Non authentifié, ou session trop ancienne : reconnexion requise",
             "content": {
               "application/json": {
                 "schema": {
@@ -226,6 +226,242 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/verify": {
+      "post": {
+        "operationId": "verifySecondFactor",
+        "summary": "Second temps de la connexion (ADR-009) : code de l'application d'authentification (6 chiffres) ou code de récupération. Consomme la session partielle et ouvre la session.",
+        "security": [
+          {
+            "preauthCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Code invalide, ou session partielle absente, échue ou déjà consommée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "En-tête anti-falsification absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop d'essais : compte verrouillé pour un temps (verrouillage commun au mot de passe et au code)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secondes avant le prochain essai",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/enrolment": {
+      "post": {
+        "operationId": "startSecondFactorEnrolment",
+        "summary": "Tire un secret TOTP, rendu une seule fois ; le facteur reste inactif jusqu'à la confirmation (dix minutes). 409 si un facteur est déjà actif.",
+        "security": [
+          {
+            "preauthCookie": [],
+            "csrfHeader": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Secret et lien otpauth:// (affichés une seule fois)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "En-tête anti-falsification absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Un facteur est déjà actif, ou le second facteur est indisponible sur ce déploiement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/enrolment/confirm": {
+      "post": {
+        "operationId": "confirmSecondFactorEnrolment",
+        "summary": "Active le facteur sur son premier code juste, remet dix codes de récupération (une seule fois) et ouvre une session neuve.",
+        "security": [
+          {
+            "preauthCookie": [],
+            "csrfHeader": []
+          },
+          {
+            "sessionCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Facteur actif, session ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide, ou code refusé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "En-tête anti-falsification absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aucun enrôlement en attente (échu, déjà confirmé), ou second facteur indisponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop d'essais : compte verrouillé pour un temps (verrouillage commun au mot de passe et au code)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secondes avant le prochain essai",
+                "schema": {
+                  "type": "integer"
                 }
               }
             }
@@ -743,6 +979,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Jeton opaque (30 jours) délivré par POST /api/auth/token depuis une session. Non soumis à l'en-tête anti-falsification."
+      },
+      "preauthCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-todo_preauth",
+        "description": "Session partielle du second facteur, posée par POST /api/auth/login quand un code ou un enrôlement est attendu (dix minutes) ; n'ouvre que les routes du second facteur. Avec le cookie anti-falsification. En développement http : todo_preauth."
       }
     },
     "schemas": {
@@ -961,7 +1203,8 @@
         "required": [
           "status",
           "identite",
-          "protection"
+          "protection",
+          "secondFactor"
         ],
         "properties": {
           "status": {
@@ -973,12 +1216,17 @@
           "protection": {
             "type": "string",
             "description": "Niveau de protection des données : clair ou par-personne"
+          },
+          "secondFactor": {
+            "type": "string",
+            "description": "Réglage du second facteur de l'instance : exige, facultatif ou suspendu (ADR-009)"
           }
         },
         "example": {
           "status": "ok",
           "identite": "interne",
-          "protection": "clair"
+          "protection": "clair",
+          "secondFactor": "exige"
         }
       },
       "Error": {
@@ -1042,6 +1290,99 @@
         },
         "example": {
           "erased": true
+        }
+      },
+      "LoginView": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "step"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "mfa",
+              "enrolement"
+            ],
+            "description": "complete (session ouverte), mfa (code du second facteur attendu) ou enrolement (second facteur à enrôler) — ADR-009"
+          }
+        },
+        "example": {
+          "id": "0b7c2f0e-3d1a-4c55-9a8e-1f2d3c4b5a69",
+          "email": "camille@exemple.invalid",
+          "step": "mfa"
+        }
+      },
+      "CodeInput": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "code": "123456"
+        }
+      },
+      "EnrolmentView": {
+        "type": "object",
+        "required": [
+          "secret",
+          "otpauthUri"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "otpauthUri": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+          "otpauthUri": "otpauth://totp/Todo:camille@exemple.invalid?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Todo&algorithm=SHA1&digits=6&period=30"
+        }
+      },
+      "RecoveryCodesView": {
+        "type": "object",
+        "required": [
+          "recoveryCodes"
+        ],
+        "properties": {
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "example": {
+          "recoveryCodes": [
+            "abcd-efgh-jkmn",
+            "pqrs-tuvw-xyz2",
+            "3456-789a-bcde",
+            "fghj-kmnp-qrst",
+            "uvwx-yz23-4567",
+            "89ab-cdef-ghjk",
+            "mnpq-rstu-vwxy",
+            "z234-5678-9abc",
+            "defg-hjkm-npqr",
+            "stuv-wxyz-2345"
+          ]
         }
       }
     }

@@ -111,3 +111,45 @@ avant = "SELECT NULLIF(current_setting('todo.owner_id', true), '')"
 apres = "SELECT COALESCE(NULLIF(current_setting('todo.owner_id', true), ''), owner_id_par_defaut())"
 tests = ["tests/harness/test_politique_de_ligne.py"]
 note = "La fonction ne lit plus la variable de transaction telle quelle : un propriétaire implicite apparaît."
+
+# Second facteur (ADR-009).
+
+[[mutant]]
+id = "M-SEC-K24-recente-1"
+protege = "SEC-K24"
+cwe = ["CWE-613"]
+fichier = "src/application/identity.rs"
+avant = "Some(debut) if now - debut < SESSION_RECENTE_S =>"
+apres = "Some(debut) if now - debut < SESSION_RECENTE_S * 1000 =>"
+tests = ["tests/identity.rs"]
+note = "Une session ancienne délivre encore un jeton porteur : un cookie volé devient un accès d'API durable."
+
+[[mutant]]
+id = "M-SEC-K25-rejeu-1"
+protege = "SEC-K25"
+cwe = ["CWE-294"]
+fichier = "src/domain/second_facteur.rs"
+avant = "dernier_pas.is_none_or(|d| pas > d)"
+apres = "dernier_pas.is_none_or(|d| pas >= d)"
+tests = ["src/domain/second_facteur.rs", "tests/second_facteur.rs"]
+note = "Le pas déjà accepté l'est encore : un code observé se rejoue dans sa fenêtre."
+
+[[mutant]]
+id = "M-SEC-K26-defaut-1"
+protege = "SEC-K26"
+cwe = ["CWE-308"]
+fichier = "src/domain/second_facteur.rs"
+avant = "if reglage != Reglage::Facultatif || exige_pour_le_compte {"
+apres = "if exige_pour_le_compte {"
+tests = ["src/domain/second_facteur.rs", "tests/second_facteur.rs"]
+note = "Le second facteur n'est plus exigé par défaut : le mot de passe seul ouvre une session complète."
+
+[[mutant]]
+id = "M-SEC-K26-verrou-1"
+protege = "SEC-K26"
+cwe = ["CWE-307"]
+fichier = "src/application/identity.rs"
+avant = "if etape == Etape::Complete {"
+apres = "if true {"
+tests = ["tests/second_facteur.rs"]
+note = "Un mot de passe juste remet le verrou à zéro avant le code : la recherche du code n'est plus bornée."

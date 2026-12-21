@@ -2,7 +2,7 @@
 
 Ce que le kit promet en sécurité **avant** qu'un projet y ajoute son domaine, écrit à partir de ses
 décisions (`docs/adr/ADR-002-protection-par-personne.md`, en-tête de `src/http/auth.rs` pour
-l'identité) et de l'enveloppe HTTP (`src/http/mod.rs`). Chaque exigence porte un identifiant
+l'identité, `docs/adr/ADR-009-second-facteur.md` pour le second facteur) et de l'enveloppe HTTP (`src/http/mod.rs`). Chaque exigence porte un identifiant
 `SEC-Kxx` ; le test qui la prouve le cite, et le gate `trace-sec` rejoue le lien
 (`bash harness/run-trace-sec.sh`). Même forme que `kit-fastapi/docs/modele-de-menaces.md` ; les
 numéros ne se correspondent pas d'un kit à l'autre.
@@ -30,6 +30,9 @@ ou un coffre de clés indisponible.
 | SEC-K07 | Bornes avant tout travail : une valeur démesurée est refusée sans hachage ni accès à la base | déni de service par le hachage | `src/domain/identity.rs` |
 | SEC-K08 | Une erreur de validation ne répète jamais le mot de passe reçu | fuite du secret par la réponse ou le journal | `src/domain/identity.rs` |
 | SEC-K09 | Une identité déléguée (OIDC) ne prend jamais un compte interne existant ; l'échange de code est lié à son vérificateur PKCE | prise de compte par un fournisseur tiers, code intercepté | `src/adapter/oidc.rs` |
+| SEC-K24 | Un jeton porteur ne s'obtient que depuis une session complète de moins de cinq minutes ; le secret du second facteur n'est conservé que chiffré (AES-256-GCM sous la clé d'instance `TODO_MFA_KEY`, le compte en donnée associée, rotation par `TODO_MFA_KEY_ANCIENNES`) | cookie volé changé en accès d'API durable, secret TOTP lu dans une copie de la base (CWE-613, CWE-312) | ADR-009 |
+| SEC-K25 | Un code TOTP (RFC 6238, ±1 pas) ne sert qu'une fois : un pas accepté n'est plus accepté, même par une vérification simultanée ; un code de récupération (dix, conservés en HMAC) ne sert qu'une fois | rejeu d'un code observé (CWE-294) | ADR-009 |
+| SEC-K26 | Connexion en deux temps, second facteur exigé par défaut (`TODO_SECOND_FACTEUR`) : le mot de passe seul n'ouvre qu'une session partielle, sur son propre cookie, qui ne sert qu'à la vérification ou à l'enrôlement ; les codes faux comptent dans le même verrou que les mots de passe faux, que seule une authentification complète remet à zéro | mot de passe deviné ou volé suffisant, recherche du code (CWE-308, CWE-307) | ADR-009 |
 
 ## Socle : cloisonnement
 

@@ -4,6 +4,9 @@
 //! Un seul adaptateur de persistance pour l'identité, partagé par les deux modes du kit
 //! (`TODO_PERSISTENCE=cqrs|orm`) : l'axe enfichable prouvé est celui des todos (voir l'ADR-001).
 
+/// Second facteur : HMAC-SHA-1, boîte AES-256-GCM sous `TODO_MFA_KEY`, dépôt sqlx (ADR-009).
+pub mod second_facteur;
+
 use rand_core::{OsRng, RngCore};
 use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier as _, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -286,6 +289,30 @@ impl TokenRepository for SqlxTokenRepository {
     async fn revoke(&self, digest: &str) -> Result<(), RepoError> {
         sqlx::query("DELETE FROM auth_tokens WHERE digest = $1").bind(digest).execute(&self.pool).await.map_err(repo)?;
         Ok(())
+    }
+
+    async fn consume(&self, digest: &str, kind: TokenKind, now: i64) -> Result<bool, RepoError> {
+        // Une instruction : sous des requêtes simultanées, une seule supprime la ligne.
+        let r = sqlx::query("DELETE FROM auth_tokens WHERE digest = $1 AND kind = $2 AND expires_at > $3")
+            .bind(digest)
+            .bind(kind.as_str())
+            .bind(instant(now))
+            .execute(&self.pool)
+            .await
+            .map_err(repo)?;
+        Ok(r.rows_affected() == 1)
+    }
+
+    async fn issued_at(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<i64>, RepoError> {
+        let t: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT created_at FROM auth_tokens WHERE digest = $1 AND kind = $2 AND expires_at > $3")
+                .bind(digest)
+                .bind(kind.as_str())
+                .bind(instant(now))
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(repo)?;
+        Ok(t.map(|t| t.timestamp()))
     }
 
     async fn revoke_all(&self, account_id: &str) -> Result<u64, RepoError> {

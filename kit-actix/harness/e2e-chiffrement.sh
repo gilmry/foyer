@@ -10,6 +10,8 @@ BASE="http://127.0.0.1:$PORT"
 TTL=2
 
 docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server
+# Second facteur exigé (ADR-009) : clé d'instance tirée pour ce passage, par l'environnement.
+TODO_MFA_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"; export TODO_MFA_KEY
 reset_schema_mesure
 
 cid=""
@@ -23,7 +25,7 @@ demarrer() { # $1 = variante
     -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT \
     -e CHIFFREMENT="$1" -e CHIFFREMENT_CACHE_TTL_S=$TTL \
     -e OPENBAO_ADDR="http://127.0.0.1:$OPENBAO_PORT" -e OPENBAO_JETON="$OPENBAO_JETON_DEV" \
-    todo-kit-rust:local ./target/debug/server)
+    -e TODO_MFA_KEY todo-kit-rust:local ./target/debug/server)
   local i
   for i in $(seq 1 40); do curl -sf "$BASE/api/mesure/compteurs" >/dev/null 2>&1 && return 0; sleep 0.5; done
   echo "  ✗ serveur $1 injoignable"; docker logs "$cid" 2>&1 | tail -5; return 1

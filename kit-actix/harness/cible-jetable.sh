@@ -36,31 +36,32 @@ CREATE DATABASE jetable_app OWNER jetable_app;
 SQL
   # Le binaire vient du volume de compilation du kit, monté en lecture seule. TODO_ENV=development :
   # la cible parle en http, cookies sans `Secure` (jamais hors du harnais).
+  # Second facteur exigé (ADR-009) : clé d'instance tirée pour cette cible, par l'environnement.
+  TODO_MFA_KEY="$(cible_alea 32)"; export TODO_MFA_KEY
   docker run -d --name "$CIBLE_ID-cible" --network "$CIBLE_ID" --network-alias cible \
     -v "$ROOT":/app:ro -v todo_actix_target:/app/target:ro -w /app "${db[@]}" \
-    -e HTTP_HOST=0.0.0.0 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open \
+    -e HTTP_HOST=0.0.0.0 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_REGISTRATION=open -e TODO_MFA_KEY \
     -e TODO_PERSISTENCE="$persistance" -e TODO_HTTP="${TODO_HTTP:-actix}" todo-kit-rust:local ./target/debug/server >/dev/null || return 1
-  # Un compte, une session, puis un jeton porteur (délivré seulement depuis une session), par les
-  # routes publiques, depuis un conteneur du même réseau interne.
-  CIBLE_JETON="$(docker run --rm -i --network "$CIBLE_ID" -e MDP="$(cible_alea 16)" --entrypoint python "$CIBLE_OUTIL" - <<'PY'
-import http.cookiejar, json, os, time, urllib.request
-jar = http.cookiejar.CookieJar()
-o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+  # Un compte, une session complète (mot de passe, enrôlement du second facteur, ADR-009), puis un
+  # jeton porteur délivré depuis cette session récente, par les routes publiques, depuis un
+  # conteneur du même réseau interne (harness/connexion.py, monté en lecture seule).
+  CIBLE_JETON="$(docker run --rm -i --network "$CIBLE_ID" -e MDP="$(cible_alea 16)" \
+    -v "$ROOT/harness/connexion.py":/outil/connexion.py:ro --entrypoint python "$CIBLE_OUTIL" - <<'PY'
+import json, os, subprocess, sys, tempfile, time, urllib.request
 B = "http://cible:8080"
-def poster(chemin, corps=None, entetes=None):
-    h = {"Content-Type": "application/json", **(entetes or {})}
-    r = urllib.request.Request(B + chemin, json.dumps(corps).encode() if corps is not None else b"", h, method="POST")
-    return o.open(r, timeout=10).read()
 for _ in range(120):
     try:
-        o.open(B + "/api/health", timeout=2); break
+        urllib.request.urlopen(B + "/api/health", timeout=2); break
     except Exception:
         time.sleep(0.5)
 ident = {"email": "sonde@exemple.test", "password": os.environ["MDP"]}
-poster("/api/auth/register", ident)
-poster("/api/auth/login", ident)
-csrf = next(c.value for c in jar if c.name.endswith("todo_csrf"))
-print(json.loads(poster("/api/auth/token", None, {"X-CSRF-Token": csrf}))["token"])
+r = urllib.request.Request(B + "/api/auth/register", json.dumps(ident).encode(), {"Content-Type": "application/json"}, method="POST")
+urllib.request.urlopen(r, timeout=10).read()
+with tempfile.TemporaryDirectory() as d:
+    chemin = os.path.join(d, "id.json")
+    with open(chemin, "w") as f:
+        json.dump(ident, f)
+    sys.exit(subprocess.run([sys.executable, "-I", "-B", "/outil/connexion.py", "jeton", B, chemin]).returncode)
 PY
 )"
   [ -n "$CIBLE_JETON" ] || { docker logs "$CIBLE_ID-cible" > "$d/cible.txt" 2>&1; return 1; }
