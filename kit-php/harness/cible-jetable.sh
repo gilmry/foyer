@@ -25,8 +25,8 @@ cible_demarrer() {
   cible_nettoyer; CIBLE_ID="$1"; CIBLE_JETON=""
   mdp_root="$(openssl rand -hex 16)"; mdp_app="$(openssl rand -hex 16)"
   CIBLE_ENV="$(mktemp)"; chmod 600 "$CIBLE_ENV"
-  printf 'DB_HOST=db\nDB_PORT=3306\nDB_NAME=jetable\nDB_USER=jetable_app\nDB_PASSWORD=%s\nKIT_SECRET=%s\nKIT_PUBLIC_URL=http://cible:8080\nKIT_REGISTRATION=open\nKIT_VAR_DIR=/app/var\nTODO_HTTP=%s\nTODO_PERSISTENCE=%s\nPHP_CLI_SERVER_WORKERS=4\nTZ=UTC\n' \
-    "$mdp_app" "$(openssl rand -hex 32)" "$http" "${TODO_PERSISTENCE:-cqrs}" > "$CIBLE_ENV"
+  printf 'DB_HOST=db\nDB_PORT=3306\nDB_NAME=jetable\nDB_USER=jetable_app\nDB_PASSWORD=%s\nKIT_SECRET=%s\nTODO_MFA_KEY=%s\nKIT_PUBLIC_URL=http://cible:8080\nKIT_REGISTRATION=open\nKIT_VAR_DIR=/app/var\nTODO_HTTP=%s\nTODO_PERSISTENCE=%s\nPHP_CLI_SERVER_WORKERS=4\nTZ=UTC\n' \
+    "$mdp_app" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$http" "${TODO_PERSISTENCE:-cqrs}" > "$CIBLE_ENV"
   docker network create --internal "$CIBLE_ID" >/dev/null || return 1
   docker run -d --name "$CIBLE_ID-db" --network "$CIBLE_ID" --network-alias db --tmpfs /var/lib/mysql \
     --env-file <(printf 'MYSQL_ROOT_PASSWORD=%s\nMYSQL_DATABASE=jetable\n' "$mdp_root") "$CIBLE_MYSQL" --default-authentication-plugin=mysql_native_password >/dev/null || return 1

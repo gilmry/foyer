@@ -52,9 +52,20 @@ tri du SAST, raison écrite dans `harness/sast/TRIAGE.md`.
 
 XChaCha20-Poly1305 (libsodium, `Adapter/Account/SodiumSecretBox`), nonce aléatoire de 192 bits,
 l'identifiant du compte en **donnée associée** : recopié sur un autre compte, le chiffré ne s'ouvre
-pas. Clé dérivée du secret d'instance par HKDF-SHA-256 (contexte `kit-php/second-facteur/v1`),
-préfixe de version `sf1:`. **Changer le secret d'instance ferme tous les seconds facteurs** (et
-révoque déjà tous les jetons, ADR-001) : chaque compte devra être remis à zéro.
+pas. Clé : la **clé d'instance du second facteur** `TODO_MFA_KEY` (clé `mfa_key`, 64 caractères
+hexadécimaux, jamais en base ni dans le dépôt), comme kit-actix (ADR-009) et kit-fastapi. C'est un
+secret d'authentification de l'instance, **pas** une donnée de la personne : il n'est pas chiffré
+par le Chiffreur de la personne (ADR-002), et il disparaît avec le compte (`ON DELETE CASCADE`,
+migration 0005). Chaque chiffré (préfixe `sf2:`) porte l'identifiant de sa clé (8 octets de son
+SHA-256) ; `TODO_MFA_KEY_ANCIENNES` (clé `mfa_key_anciennes`, séparées par des virgules) garde les
+anciennes lisibles : la rotation chiffre les nouveaux enrôlements sous la nouvelle clé (réécriture
+des anciens : non outillée). Hors `suspendu`, la clé est **exigée** : sans elle, aucun des deux
+adaptateurs ne sert l'API (`Front`, pendant du refus de démarrer de kit-actix) ; sous `suspendu`
+sans clé, l'enrôlement répond 409. **Perdre la clé ferme tous les seconds facteurs** : chaque
+compte se remet à zéro par l'opérateur. Changer `secret` ne les touche plus. Le harnais la tire
+(`var/harness/kit.env`, cible jetable, atelier) ; `deployer.sh` la tire **sur le serveur**
+(`.mfakey`, droits 600, lue par `config.php`) et l'ajoute à une configuration plus ancienne
+qu'elle.
 
 ### 4. Codes de récupération
 
@@ -108,7 +119,8 @@ les codes et les sessions partielles du compte : la prochaine connexion repart d
 
 | Point | kit-fastapi | kit-php | Pourquoi |
 |---|---|---|---|
-| Clé du secret TOTP | `TODO_MFA_KEY`, clé à part, AES-256-GCM | dérivée du secret d'instance (HKDF), XChaCha20-Poly1305 | Une clé de plus à tirer, sauver et faire suivre par `deployer.sh` (commun aux trois kits par ses fichiers d'hébergeur) ; libsodium est dans PHP. Prix : changer le secret ferme les seconds facteurs. Le Chiffreur par personne (ADR-002) n'est pas utilisé : en mode `clair` le secret resterait en clair. |
+| Chiffrement du secret TOTP | AES-256-GCM sous `TODO_MFA_KEY` | XChaCha20-Poly1305 sous `TODO_MFA_KEY` (même clé, même rotation par `TODO_MFA_KEY_ANCIENNES`, même donnée associée) | libsodium est dans PHP, comme pour le Chiffreur (ADR-002, point 1). |
+| Empreinte des codes de récupération | HMAC sous la clé du second facteur | HMAC sous la clé des jetons (`TokenFingerprint`, dérivée de `secret`) | Écart conservé : changer `secret` invalide donc aussi les codes de récupération restants (le facteur TOTP, lui, reste). |
 | Cookies | `__Host-todo_session`, `__Host-todo_preauth` | `kit_session`, `kit_preauth` (chemin `/api/auth/second-factor`) | Noms de l'ADR-001 du kit ; le préfixe `__Host-` exige `Path=/`, incompatible avec le cantonnement par chemin. |
 | `reset-second-factor` | révoque aussi sessions et jetons | ne révoque ni les sessions ni les jetons | kit-php n'a pas de commande de révocation par compte ; à ajouter (l'opérateur peut changer le secret d'instance, qui révoque tous les jetons). |
 | Adaptateur vanilla | — (Starlette sert le second facteur) | ne sert pas le second facteur | vanilla n'a ni connexion par mot de passe ni session (ADR-001 §6) : rien à protéger par un second facteur ; ses jetons viennent de `bin/account.php token`. |

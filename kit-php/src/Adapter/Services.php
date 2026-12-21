@@ -141,12 +141,23 @@ final class Services
      * son crochet `requisPour` (par exemple : vrai pour un compte d'administration) et règle
      * l'instance à `facultatif`.
      */
+    /**
+     * Hors `suspendu`, la clé du second facteur est exigée (ADR-003, point 3) : sans elle, aucun des
+     * deux adaptateurs ne sert l'API.
+     *
+     * @param array<string,mixed> $config
+     */
+    public static function exigerCleSecondFacteur(array $config): void
+    {
+        SodiumSecretBox::depuisConfig($config);
+    }
+
     public function secondFactor(): SecondFactorService
     {
         return new SecondFactorService(
             new PdoSecondFactorStore($this->pdo()),
             $this->accounts(),
-            new SodiumSecretBox((string) ($this->config['secret'] ?? '')),
+            SodiumSecretBox::depuisConfig($this->config),
             new SystemRandomBytes(),
             $this->attempts(),
             $this->tokenFingerprint(),

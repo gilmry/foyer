@@ -182,9 +182,11 @@ verifier "aucun fichier caché du kit n'est parti dans la version (hors public/.
 verifier "sonde de santé : version $V1" bash -c "curl -s '$ADRESSE/api/health' | grep -q '\"version\":\"$V1\"'"
 SECRET_NOYAU="$(racine_cible "sed -n \"s/.*'secret' => '\\([0-9a-f]*\\)'.*/\\1/p\" $DOSSIER/config.php")"
 MDP_BASE="$(racine_cible "cat $DOSSIER/.dbpass")"
+CLE_MFA="$(racine_cible "cat $DOSSIER/.mfakey")"
+verifier "la clé du second facteur a été tirée sur le serveur (64 hexadécimaux, droits 600) et la configuration la lit" bash -c "test '${#CLE_MFA}' = 64 && test \"\$(docker exec '$CIBLE' stat -c %a '$DOSSIER/.mfakey')\" = 600 && docker exec '$CIBLE' grep -q \"'mfa_key' => trim\" '$DOSSIER/config.php'"
 verifier "le secret du noyau a été tiré sur le serveur (64 hexadécimaux)" test "${#SECRET_NOYAU}" = 64
 verifier "le mot de passe de la base a été tiré sur le serveur (48 hexadécimaux)" test "${#MDP_BASE}" = 48
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" "$JOURNAL.1"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.1"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 SOMME_CONFIG="$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")"
 
 echo "▶ comptes du smoke et données, par commandes courtes en SSH"
@@ -211,7 +213,7 @@ verifier "version précédente présente, désignée par le lien « precedent »
 verifier "données intactes : la donnée témoin est toujours là" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage'"
 verifier "les migrations tracées sont toujours cinq" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 5
 verifier "le login de l'application n'a aucun privilège global" bash -c "echo \"SHOW GRANTS FOR '$DB'@'%';\" | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | grep 'ON \*\.\*' | grep -q 'GRANT USAGE'"
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 
 # toutes_versions <version> : 12 requêtes de suite rendent TOUTES cette version (la cible a 4
 # processus PHP : un seul resté sur l'ancien code ferait échouer).
@@ -229,7 +231,7 @@ verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl 
 if revenir > "$TMP/revenir-2.log" 2>&1; then ok "revenir.sh rejoué sort en 0"; else ko "revenir.sh rejoué"; cat "$TMP/revenir-2.log"; fi
 verifier "rejoué, le script remet la version quittée ($V2, 12 requêtes de suite)" toutes_versions "$V2"
 verifier "les retours n'ont rien créé chez l'hébergeur" test "$(creations)" = 3
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$JETON_API" "$JOURNAL".[012] "$TMP"/revenir-[012].log "$TMP/api.log"; then ko "un secret figure dans une sortie des scripts ou dans le journal de l'API"; else ok "ni mot de passe de la base, ni secret du noyau, ni jeton d'API dans les sorties des scripts et le journal de l'API"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" -e "$JETON_API" "$JOURNAL".[012] "$TMP"/revenir-[012].log "$TMP/api.log"; then ko "un secret figure dans une sortie des scripts ou dans le journal de l'API"; else ok "ni mot de passe de la base, ni secret du noyau, ni jeton d'API dans les sorties des scripts et le journal de l'API"; fi
 memes_gestes() {
   local k f
   for k in kit-actix kit-fastapi; do
@@ -302,7 +304,7 @@ if attendre_sante '"status":"ok"'; then ok "base revenue : la sonde de santé re
 echo "▶ @security — aucun secret en clair dans les journaux ni dans la base de la cible"
 racine_cible "cat $DOSSIER/var/log/* /var/log/apache2/*.log /var/log/php-fpm.log 2>/dev/null" > "$TMP/journaux" || true
 printf 'SELECT * FROM %s.accounts; SELECT * FROM %s.access_tokens;\n' "$DB" "$DB" | admin_sql > "$TMP/tables"
-if grep -qF -e "$A_PASS" -e "$B_PASS" -e "$SECRET_NOYAU" -e "$MDP_BASE" "$TMP/journaux" "$TMP/tables" || grep -q 'kit_[A-Za-z0-9_-]\{40,\}' "$TMP/journaux" "$TMP/tables"; then
+if grep -qF -e "$A_PASS" -e "$B_PASS" -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$TMP/journaux" "$TMP/tables" || grep -q 'kit_[A-Za-z0-9_-]\{40,\}' "$TMP/journaux" "$TMP/tables"; then
   ko "un mot de passe, un jeton ou un secret figure en clair"
 else
   ok "ni mot de passe, ni jeton, ni secret dans les journaux du noyau, d'Apache, de PHP, ni dans les tables"

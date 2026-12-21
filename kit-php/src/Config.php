@@ -59,6 +59,10 @@ final class Config
             'session_max' => 43200,
             // Second facteur (ADR-003) : `exige` (défaut), `facultatif` ou `suspendu` (incident).
             'second_factor' => 'exige',
+            // Clé d'instance du second facteur (ADR-003, point 3) : 64 caractères hexadécimaux, aucun
+            // défaut ; exigée hors `suspendu`. Anciennes clés encore lues après rotation (virgules).
+            'mfa_key' => '',
+            'mfa_key_anciennes' => '',
             // Protection par personne (ADR-002) : `clair` (anciens standards) ou `par-personne`.
             'protection' => [
                 'mode' => 'clair',
@@ -95,7 +99,8 @@ final class Config
             ['public_url', 'KIT_PUBLIC_URL'], ['registration', 'KIT_REGISTRATION'],
             ['var_dir', 'KIT_VAR_DIR'], ['log_level', 'KIT_LOG_LEVEL'], ['login_ip_limit', 'KIT_LOGIN_IP_LIMIT'],
             ['session_idle', 'KIT_SESSION_IDLE'], ['session_max', 'KIT_SESSION_MAX'],
-            ['second_factor', 'KIT_SECOND_FACTEUR'],
+            ['second_factor', 'KIT_SECOND_FACTEUR'], ['mfa_key', 'TODO_MFA_KEY'],
+            ['mfa_key_anciennes', 'TODO_MFA_KEY_ANCIENNES'],
         ];
         foreach ($env as [$key, $name]) {
             $config[$key] = self::env($name) ?? $config[$key];

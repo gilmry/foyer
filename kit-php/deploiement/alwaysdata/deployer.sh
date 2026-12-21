@@ -151,6 +151,7 @@ return [
         'charset' => 'utf8mb4',
     ],
     'secret' => '$SECRET',
+    'mfa_key' => trim((string) file_get_contents(__DIR__ . '/.mfakey')),
     'public_url' => '$ADRESSE',
     'registration' => 'closed',
     'var_dir' => __DIR__ . '/var',
@@ -164,6 +165,21 @@ PHP
   echo "  configuration créée (secret du noyau tiré sur le serveur)"
 else
   echo "  configuration gardée"
+fi
+# Clé d'instance du second facteur (ADR-003, point 3) : tirée ici, sur le serveur, jamais affichée.
+# Une configuration plus ancienne qu'elle reçoit sa ligne, vérifiée avant d'être mise en place.
+if [ ! -s .mfakey ]; then
+  openssl rand -hex 32 > .mfakey.nouveau && mv .mfakey.nouveau .mfakey
+  echo "  clé du second facteur tirée sur le serveur"
+fi
+chmod 600 .mfakey
+if ! grep -q "'mfa_key'" config.php; then
+  php -r '$s = file_get_contents("config.php"); $n = preg_replace("/^return \\[\n/m", "return [\n    \x27mfa_key\x27 => trim((string) file_get_contents(__DIR__ . \x27/.mfakey\x27)),\n", $s, 1, $c); exit($c === 1 && file_put_contents("config.php.nouveau", $n) !== false ? 0 : 1);' \
+    || { rm -f config.php.nouveau; echo "échec : la configuration n'a pas pu recevoir la clé du second facteur"; exit 1; }
+  chmod 600 config.php.nouveau
+  php -l config.php.nouveau >/dev/null 2>&1 || { rm -f config.php.nouveau; echo "échec : la configuration complétée n'est pas du PHP valide"; exit 1; }
+  mv config.php.nouveau config.php
+  echo "  configuration complétée (clé du second facteur)"
 fi
 mkdir -p var/log var/sessions var/pools
 # Chaque version lit la configuration de l'instance par ce lien.

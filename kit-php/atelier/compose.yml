@@ -68,6 +68,7 @@ services:
       DB_USER: kit_php_app
       DB_PASSWORD: kit_php_app
       KIT_SECRET: ${ATELIER_KIT_SECRET:?ATELIER_KIT_SECRET manquant (atelier/lancer.sh le tire)}
+      TODO_MFA_KEY: ${ATELIER_TODO_MFA_KEY:?ATELIER_TODO_MFA_KEY manquant (atelier/lancer.sh la tire)}
       KIT_REGISTRATION: open
       KIT_LOG_LEVEL: notice
       TODO_HTTP: apiplatform

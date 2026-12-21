@@ -143,6 +143,19 @@ final class SecondFactorTest extends TestCase
         $sf->verifier($this->bob->id(), '123456');
     }
 
+    /** @negative SEC-K36 — sans clé du second facteur (instance suspendue), on n'enrôle pas : 409, aucun secret tiré */
+    public function testNegativeK36SansCleOnNEnrolePas(): void
+    {
+        $this->store->sansCle = true;
+        $sf = $this->service('suspendu');
+        try {
+            $sf->demarrerEnrolement($this->alice->id());
+            self::fail('enrôlement sans clé');
+        } catch (SecondFactorConflictException) {
+            self::assertNull($this->store->find($this->alice->id()));
+        }
+    }
+
     /** @security SEC-K37 — un enrôlement échu ne se confirme pas */
     public function testSecurityK37ConfirmerSansEnrolementEnAttenteOuEchu(): void
     {

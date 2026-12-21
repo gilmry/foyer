@@ -58,6 +58,7 @@ mkdir -p atelier/etat vendor var
 # Secret de l'instance de l'atelier, tiré à chaque lancement, jamais écrit : ni constante dans la
 # composition, ni fichier (les sessions d'une session d'atelier ne survivent pas à son arrêt).
 export ATELIER_KIT_SECRET="${ATELIER_KIT_SECRET:-$(openssl rand -hex 32)}"
+export ATELIER_TODO_MFA_KEY="${ATELIER_TODO_MFA_KEY:-$(openssl rand -hex 32)}"
 # Nouvelle session de retouche : le service garde repose l'empreinte d'entrée du contrat et du
 # domaine (harness/perimetre.sh) ; ce qui y changera ensuite sera un arbitrage.
 rm -f atelier/etat/perimetre-base.txt

@@ -109,6 +109,14 @@ final class FakeSecondFactorStore implements SecondFactorStore, SecretBox, Rando
         return 'scelle:' . $accountId . ':' . bin2hex($clair);
     }
 
+    /** Faux : une instance `suspendu` sans clé du second facteur. */
+    public bool $sansCle = false;
+
+    public function disponible(): bool
+    {
+        return !$this->sansCle;
+    }
+
     public function open(string $chiffre, string $accountId): string
     {
         $prefixe = 'scelle:' . $accountId . ':';

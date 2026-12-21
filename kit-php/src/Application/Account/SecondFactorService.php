@@ -96,6 +96,9 @@ final class SecondFactorService
         if ($facteur !== null && $facteur->actif) {
             throw new SecondFactorConflictException('Un second facteur est déjà actif.');
         }
+        if (!$this->box->disponible()) {
+            throw new SecondFactorConflictException('Le second facteur est suspendu sur cette instance.');
+        }
         $secret = $this->random->bytes(\TodoApp\Domain\Account\Totp::OCTETS_SECRET);
         $this->store->startEnrolment($accountId, $this->box->seal($secret, $accountId), $this->now() + SecondFactorRules::ENROLEMENT_TTL);
         $base32 = \TodoApp\Domain\Account\Totp::base32($secret);

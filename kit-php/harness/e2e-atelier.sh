@@ -32,6 +32,7 @@ NODE_IMAGE="node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47
 
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP" AGENT_HARNAIS=shell
 export ATELIER_KIT_SECRET="$(openssl rand -hex 32)"
+export ATELIER_TODO_MFA_KEY="$(openssl rand -hex 32)"
 dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
 
 fin() {

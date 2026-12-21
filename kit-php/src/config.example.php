@@ -35,6 +35,12 @@ return [
     'registration' => 'closed',
     // Second facteur (ADR-003) : `exige` (défaut), `facultatif` ou `suspendu` (incident seulement).
     'second_factor' => 'exige',
+    // Clé d'instance du second facteur (secret TOTP chiffré) : `openssl rand -hex 32`, tirée sur le
+    // serveur, lue dans un fichier à droits 600 hors du dépôt. La perdre ferme tous les seconds
+    // facteurs. Rotation : la nouvelle ici, l'ancienne dans 'mfa_key_anciennes' (virgules).
+    // 'mfa_key' => trim((string) file_get_contents('/home/<compte>/<instance>/.mfakey')),
+    'mfa_key' => '',
+    'mfa_key_anciennes' => '',
     // Journaux, sessions, compteurs : un dossier de l'instance, hors de public/.
     // 'var_dir' => '/home/<compte>/<instance>/var',
     'log_level' => 'notice',

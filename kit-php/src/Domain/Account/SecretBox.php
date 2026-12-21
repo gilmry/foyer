@@ -10,4 +10,7 @@ interface SecretBox
     public function seal(string $clair, string $accountId): string;
 
     public function open(string $chiffre, string $accountId): string;
+
+    /** Une clé est-elle posée ? Sans clé (instance `suspendu`), on n'enrôle pas. */
+    public function disponible(): bool;
 }

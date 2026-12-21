@@ -49,6 +49,8 @@ final class Front
             // Le secret de l'instance est exigé par les deux adaptateurs : il porte la clé des
             // empreintes de jetons (TokenFingerprint). Sans lui, l'API ne sert rien.
             new \TodoApp\Application\Account\TokenFingerprint((string) $config['secret']);
+            // Hors `suspendu`, la clé du second facteur aussi (ADR-003, point 3).
+            Services::exigerCleSecondFacteur($config);
             if ($config['http'] === 'vanilla') {
                 (new Application(new Services($config)))->handle();
 

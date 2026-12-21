@@ -34,6 +34,8 @@ kit_env_file() {
       printf 'DB_HOST=127.0.0.1\nDB_PORT=13306\nDB_NAME=todo\nDB_USER=%s\nDB_PASSWORD=%s\nKIT_SECRET=%s\n' \
         "$KIT_APP_DB_USER" "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$f" )
   fi
+  # Clé d'instance du second facteur (ADR-003, point 3), ajoutée à un fichier plus ancien qu'elle.
+  grep -q '^TODO_MFA_KEY=' "$f" || ( umask 077; printf 'TODO_MFA_KEY=%s\n' "$(openssl rand -hex 32)" >> "$f" )
   printf '%s' "$f"
 }
 

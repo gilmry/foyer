@@ -22,6 +22,7 @@ COPIE="$(mktemp -d)"
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP" AGENT_HARNAIS=shell
 # Exigé par la composition (back du profil complet) ; jamais servi en maquette.
 export ATELIER_KIT_SECRET="$(openssl rand -hex 32)"
+export ATELIER_TODO_MFA_KEY="$(openssl rand -hex 32)"
 export COMPOSE_PROFILES=maquette ATELIER_MODE=maquette ATELIER_API=http://simulation:4010
 dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
 

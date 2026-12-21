@@ -79,7 +79,7 @@ deux. Comptes et jetons sont en PDO seul (ADR-001). Choix = point d'ADR, pas une
 `src/Config.php` assemble trois couches : défauts sûrs (inscription fermée) ← **fichier**
 `src/config.php` (droits 600, jamais versionné ; gabarit : `src/config.example.php`) ← **variables
 d'environnement** (`TODO_HTTP`, `TODO_PERSISTENCE`, `DB_*`, `KIT_SECRET`, `KIT_PUBLIC_URL`,
-`KIT_REGISTRATION`, `KIT_SECOND_FACTEUR`, `KIT_VAR_DIR`, `KIT_LOG_LEVEL`, `KIT_LOGIN_IP_LIMIT`, `KIT_SESSION_IDLE`,
+`KIT_REGISTRATION`, `KIT_SECOND_FACTEUR`, `TODO_MFA_KEY`, `TODO_MFA_KEY_ANCIENNES`, `KIT_VAR_DIR`, `KIT_LOG_LEVEL`, `KIT_LOGIN_IP_LIMIT`, `KIT_SESSION_IDLE`,
 `KIT_SESSION_MAX`), prioritaires. Sur un hébergeur, le fichier
 fait foi ; le harnais passe par les variables.
 
@@ -90,8 +90,12 @@ fait foi ; le harnais passe par les variables.
 - `public_url` : fixe l'origine admise (CSRF), le drapeau `Secure` et HSTS, sans regarder la requête.
 - `registration` : `open` | `closed` (défaut `closed`).
 - `second_factor` : `exige` (défaut) | `facultatif` | `suspendu` (ADR-003 §6 ; crochet par compte
-  `requisPour` dans `Adapter/Services`). La clé du secret TOTP est dérivée de `secret` : changer
-  `secret` ferme aussi tous les seconds facteurs.
+  `requisPour` dans `Adapter/Services`).
+- `mfa_key` (`TODO_MFA_KEY`) : clé d'instance du second facteur, 64 caractères hexadécimaux (secret
+  TOTP chiffré, ADR-003 §3). **Exigée hors `suspendu`** : sans elle, aucun adaptateur ne sert l'API.
+  **Aucun défaut, aucun littéral** ; tirée par le harnais et par `deployer.sh` sur le serveur
+  (`.mfakey`, droits 600). La perdre ferme tous les seconds facteurs. `mfa_key_anciennes`
+  (`TODO_MFA_KEY_ANCIENNES`, virgules) : anciennes clés encore lues après rotation.
 - `var_dir` : journaux (`log/kit.log`), sessions. Jamais le répertoire temporaire du système.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).

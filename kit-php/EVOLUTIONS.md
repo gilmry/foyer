@@ -34,8 +34,8 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   kit-fastapi, mêmes opérations et mêmes schémas de contrat : connexion en deux temps (`LoginView.step`
   = `complete`, `mfa`, `enrolement`), session partielle de dix minutes sur un cookie à part
   (`kit_preauth`, cantonné à `/api/auth/second-factor`, conservée sous empreinte), TOTP RFC 6238
-  (secret chiffré XChaCha20-Poly1305 sous une clé dérivée du secret d'instance, lié au compte, pas
-  à usage unique), dix codes de récupération sous empreinte HMAC, verrouillage croissant par
+  (secret chiffré XChaCha20-Poly1305 sous la clé d'instance `TODO_MFA_KEY`, comme kit-actix, lié au
+  compte, rotation par `TODO_MFA_KEY_ANCIENNES`, supprimé avec le compte ; pas à usage unique), dix codes de récupération sous empreinte HMAC, verrouillage croissant par
   courriel partagé par mot de passe et code (60 s au cinquième échec, doublé, plafond 1 h,
   `Retry-After`), exigé par défaut (`KIT_SECOND_FACTEUR` = `exige` | `facultatif` | `suspendu`,
   crochet `requisPour` par compte). `POST /api/tokens` n'accepte plus d'identifiants : session
@@ -55,8 +55,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
     utilisateurs, qui enrôlent leur facteur à la connexion suivante (ou régler `facultatif` le
     temps de prévenir) ; tout client qui demandait un jeton avec un mot de passe ouvre une session
     d'abord, ou passe par `php bin/account.php token` ; le harnais du projet se connecte par
-    `harness/connexion.py` ou `e2e_session`. Changer le secret d'instance ferme désormais aussi les
-    seconds facteurs (chaque compte à remettre à zéro).
+    `harness/connexion.py` ou `e2e_session`. **Poser la clé `TODO_MFA_KEY`** (`mfa_key`, 64
+    hexadécimaux, `openssl rand -hex 32`, hors dépôt) : sans elle, hors `suspendu`, l'API ne sert
+    rien ; `deployer.sh` la tire sur le serveur (`.mfakey`) et l'ajoute à une configuration plus
+    ancienne ; un harnais ou un atelier du projet qui pose son propre environnement la tire aussi.
+    La sauvegarder avec la configuration : la perdre ferme tous les seconds facteurs. Changer
+    `secret` invalide les codes de récupération restants (empreinte sous la clé des jetons).
   - **Reste** : Argon2id pour les mots de passe (foyer#48) ; révocation des sessions et jetons par
     `reset-second-factor` (kit-php n'a pas encore de révocation par compte).
 
