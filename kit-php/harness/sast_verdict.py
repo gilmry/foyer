@@ -28,7 +28,7 @@ import re
 import sys
 from pathlib import Path
 
-ANALYSEES = frozenset({".py", ".php", ".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".svelte", ".astro",
+ANALYSEES = frozenset({".py", ".php", ".rs", ".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".svelte", ".astro",
                        ".md", ".mdx", ".html", ".htm"})
 INERTES = frozenset({".css", ".gitkeep", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
                      ".woff", ".woff2", ".txt", ".pyc", ".typed"})
@@ -53,10 +53,8 @@ def regles_declarees(dossier: Path) -> tuple[frozenset[str], frozenset[str]]:
 
 
 def _relatif(uri: str) -> str:
-    if uri.startswith("file://"):
-        uri = uri[len("file://"):]
-    if uri.startswith("/src/"):
-        uri = uri[len("/src/"):]
+    uri = uri.removeprefix("file://")
+    uri = uri.removeprefix("/src/")
     while uri.startswith("./"):
         uri = uri[2:]
     return uri.lstrip("/")
@@ -92,15 +90,15 @@ def problemes_d_execution(sarif: dict) -> list[str]:
             for n in inv.get("toolExecutionNotifications", []):
                 if n.get("level", "error") in ("error", "warning"):
                     texte = n.get("message", {}).get("text", "").splitlines()
-                    erreurs.append("Opengrep signale « %s » : %s" % (n.get("descriptor", {}).get("id", "?"),
+                    erreurs.append("Opengrep signale « {} » : {}".format(n.get("descriptor", {}).get("id", "?"),
                                                                        texte[0] if texte else ""))
     return erreurs
 
 
 def _liste_fermee(sarif: dict, attendues) -> list[str]:
     chargees = regles_chargees(sarif)
-    erreurs = ["règle attendue non chargée : %s" % r for r in sorted(set(attendues) - chargees)]
-    erreurs += ["règle chargée hors de la liste fermée : %s" % r for r in sorted(chargees - set(attendues))]
+    erreurs = [f"règle attendue non chargée : {r}" for r in sorted(set(attendues) - chargees)]
+    erreurs += [f"règle chargée hors de la liste fermée : {r}" for r in sorted(chargees - set(attendues))]
     return erreurs
 
 
@@ -111,23 +109,23 @@ def lire_acceptes(texte: str, attendues, sans_exception=frozenset()) -> tuple[di
         if not champs:
             continue
         if len(champs) != 3:
-            erreurs.append("acceptes.txt:%d : ligne mal formée (règle fichier nombre) : %s" % (no, brute.strip()))
+            erreurs.append(f"acceptes.txt:{no} : ligne mal formée (règle fichier nombre) : {brute.strip()}")
             continue
         regle, fichier, nombre = champs
         if not nombre.isdigit() or int(nombre) < 1:
-            erreurs.append("acceptes.txt:%d : nombre invalide (entier ≥ 1) : %s" % (no, nombre))
+            erreurs.append(f"acceptes.txt:{no} : nombre invalide (entier ≥ 1) : {nombre}")
             continue
         if any(c in fichier for c in "*?[]") or fichier.endswith("/"):
-            erreurs.append("acceptes.txt:%d : motif ou dossier refusé, un fichier exact : %s" % (no, fichier))
+            erreurs.append(f"acceptes.txt:{no} : motif ou dossier refusé, un fichier exact : {fichier}")
             continue
         if regle in sans_exception:
-            erreurs.append("acceptes.txt:%d : %s est sans exception, aucune ligne au tri" % (no, regle))
+            erreurs.append(f"acceptes.txt:{no} : {regle} est sans exception, aucune ligne au tri")
             continue
         if regle not in attendues:
-            erreurs.append("acceptes.txt:%d : règle inconnue %s" % (no, regle))
+            erreurs.append(f"acceptes.txt:{no} : règle inconnue {regle}")
             continue
         if (regle, fichier) in acceptes:
-            erreurs.append("acceptes.txt:%d : ligne en double %s %s" % (no, regle, fichier))
+            erreurs.append(f"acceptes.txt:{no} : ligne en double {regle} {fichier}")
             continue
         acceptes[(regle, fichier)] = int(nombre)
     return acceptes, erreurs
@@ -140,7 +138,7 @@ def inventaire(racine: Path, dossiers) -> tuple[set[str], list[str]]:
     for dossier in dossiers:
         base = Path(racine) / dossier
         if not base.is_dir():
-            erreurs.append("dossier du produit absent : %s" % dossier)
+            erreurs.append(f"dossier du produit absent : {dossier}")
             continue
         trouves = 0
         for d, sous, noms in os.walk(base):
@@ -149,15 +147,15 @@ def inventaire(racine: Path, dossiers) -> tuple[set[str], list[str]]:
                 rel = (Path(d) / nom).relative_to(racine).as_posix()
                 trouves += 1
                 if nom in IGNORES:
-                    erreurs.append("fichier d'exclusion refusé (exception locale) : %s" % rel)
+                    erreurs.append(f"fichier d'exclusion refusé (exception locale) : {rel}")
                     continue
                 suffixe = Path(nom).suffix.lower() or (nom.lower() if nom.startswith(".") else "")
                 if suffixe in ANALYSEES:
                     fichiers.add(rel)
                 elif suffixe not in INERTES:
-                    erreurs.append("extension inconnue du gate (ni analysée, ni inerte) : %s" % rel)
+                    erreurs.append(f"extension inconnue du gate (ni analysée, ni inerte) : {rel}")
         if not trouves:
-            erreurs.append("dossier du produit vide : %s" % dossier)
+            erreurs.append(f"dossier du produit vide : {dossier}")
     return fichiers, erreurs
 
 
@@ -165,25 +163,24 @@ def juger_produit(sarif: dict, acceptes: str, triage: str | None, attendues, san
                   code: int = 0, analyses: set[str] | None = None, inventaire_reel: set[str] | None = None) -> list[str]:
     erreurs = problemes_d_execution(sarif)
     if code != 0:
-        erreurs.append("Opengrep a rendu le code %d" % code)
+        erreurs.append(f"Opengrep a rendu le code {code}")
     erreurs += _liste_fermee(sarif, attendues)
     if inventaire_reel is not None:
         vus = {_relatif(p) for p in (analyses or set())}
-        erreurs += ["fichier du produit non analysé : %s" % f for f in sorted(inventaire_reel - vus)]
+        erreurs += [f"fichier du produit non analysé : {f}" for f in sorted(inventaire_reel - vus)]
     vus = collections.Counter((r, f) for r, f, _ in constats(sarif))
     tri, erreurs_tri = lire_acceptes(acceptes, attendues, sans_exception)
     erreurs += erreurs_tri
     for (regle, fichier), n in sorted(vus.items()):
         if regle in sans_exception:
-            erreurs.append("%s %s : %d constat(s), règle sans exception" % (regle, fichier, n))
+            erreurs.append(f"{regle} {fichier} : {n} constat(s), règle sans exception")
         elif n > tri.get((regle, fichier), 0):
-            erreurs.append("%s %s : %d constat(s), %d accepté(s)" % (regle, fichier, n, tri.get((regle, fichier), 0)))
+            erreurs.append(f"{regle} {fichier} : {n} constat(s), {tri.get((regle, fichier), 0)} accepté(s)")
     for (regle, fichier), n in sorted(tri.items()):
         if vus.get((regle, fichier), 0) < n:
-            erreurs.append("acceptes.txt : %s %s accepte %d constat(s), %d constaté(s) : tri périmé"
-                           % (regle, fichier, n, vus.get((regle, fichier), 0)))
+            erreurs.append(f"acceptes.txt : {regle} {fichier} accepte {n} constat(s), {vus.get((regle, fichier), 0)} constaté(s) : tri périmé")
         if triage is not None and not any(regle in l and fichier in l for l in triage.splitlines()):
-            erreurs.append("acceptes.txt : %s %s sans raison dans TRIAGE.md" % (regle, fichier))
+            erreurs.append(f"acceptes.txt : {regle} {fichier} sans raison dans TRIAGE.md")
     return erreurs
 
 
@@ -206,9 +203,9 @@ def juger_temoins(sarif: dict, marques_: dict[str, set[tuple[str, int]]], attend
     erreurs = problemes_d_execution(sarif) + _liste_fermee(sarif, attendues)
     chargees = regles_chargees(sarif)
     for regle in sorted(chargees - set(marques_)):
-        erreurs.append("règle sans témoin : %s (harness/sast/temoins/%s/)" % (regle, regle))
+        erreurs.append(f"règle sans témoin : {regle} (harness/sast/temoins/{regle}/)")
     for regle in sorted(set(marques_) - chargees):
-        erreurs.append("témoin sans règle chargée : %s" % regle)
+        erreurs.append(f"témoin sans règle chargée : {regle}")
     vus = collections.defaultdict(set)
     for regle, chemin, ligne in constats(sarif):
         dossier, _, fichier = chemin.partition("/")
@@ -217,11 +214,11 @@ def juger_temoins(sarif: dict, marques_: dict[str, set[tuple[str, int]]], attend
     for regle in sorted(set(marques_) & chargees):
         attendu = marques_[regle]
         if not attendu:
-            erreurs.append("règle sans ligne SAST-ROUGE dans son témoin : %s" % regle)
+            erreurs.append(f"règle sans ligne SAST-ROUGE dans son témoin : {regle}")
         for fichier, ligne in sorted(attendu - vus[regle]):
-            erreurs.append("%s : témoin non signalé %s:%d" % (regle, fichier, ligne))
+            erreurs.append(f"{regle} : témoin non signalé {fichier}:{ligne}")
         for fichier, ligne in sorted(vus[regle] - attendu):
-            erreurs.append("%s : ligne muette signalée %s:%d" % (regle, fichier, ligne))
+            erreurs.append(f"{regle} : ligne muette signalée {fichier}:{ligne}")
     return erreurs
 
 
@@ -238,7 +235,7 @@ def _produit(rapports: Path, racine: Path, regles: Path, acceptes: Path, triage:
              dossiers: list[str]) -> list[str]:
     attendues, sans_exception = regles_declarees(regles)
     sarif = _charger(rapports / "opengrep.sarif")
-    print("  %d règle(s) déclarée(s), %d constat(s)" % (len(attendues), len(constats(sarif))))
+    print(f"  {len(attendues)} règle(s) déclarée(s), {len(constats(sarif))} constat(s)")
     analyses = set(_charger(rapports / "opengrep.json").get("paths", {}).get("scanned", []))
     reel, erreurs = inventaire(racine, dossiers)
     return erreurs + juger_produit(sarif, acceptes.read_text(encoding="utf-8"), triage.read_text(encoding="utf-8"),
@@ -256,13 +253,13 @@ def _temoins(rapports: Path, temoins: Path, regles: Path) -> list[str]:
         sarif = _charger(rapports / (regle + ".sarif"))
         code = (rapports / (regle + ".code")).read_text().strip() if (rapports / (regle + ".code")).is_file() else "?"
         if code != "0":
-            erreurs.append("%s : Opengrep a rendu le code %s" % (regle, code))
+            erreurs.append(f"{regle} : Opengrep a rendu le code {code}")
         if not sarif.get("runs"):
-            erreurs.append("%s : aucun rapport" % regle)
+            erreurs.append(f"{regle} : aucun rapport")
             continue
         attendus, _ = inventaire(temoins / regle, dossiers=[p.name for p in (temoins / regle).iterdir() if p.is_dir()])
         analyses = {_relatif(p) for p in _charger(rapports / (regle + ".json")).get("paths", {}).get("scanned", [])}
-        erreurs += ["%s : témoin non analysé %s" % (regle, f) for f in sorted(attendus - analyses)]
+        erreurs += [f"{regle} : témoin non analysé {f}" for f in sorted(attendus - analyses)]
         for run in sarif["runs"]:
             for r in run.get("results", []):
                 art = r["locations"][0]["physicalLocation"]["artifactLocation"]
@@ -290,9 +287,9 @@ def main(argv: list[str]) -> int:
     for e in erreurs:
         print("  ✗ " + e)
     if erreurs:
-        print("%s : 🔴 %d écart(s) — harness/rapports/%s/" % (nom, len(erreurs), "sast" if nom == "sast" else "sast-temoins"))
+        print(f"{nom} : 🔴 {len(erreurs)} écart(s) — harness/rapports/{'sast' if nom == 'sast' else 'sast-temoins'}/")
         return 1
-    print("%s : 🟢 — harness/rapports/%s/" % (nom, "sast" if nom == "sast" else "sast-temoins"))
+    print("{} : 🟢 — harness/rapports/{}/".format(nom, "sast" if nom == "sast" else "sast-temoins"))
     return 0
 
 

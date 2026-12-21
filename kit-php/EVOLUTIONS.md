@@ -13,6 +13,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Outillage aligné entre kits** : `harness/sast_verdict.py` identique octet pour octet à celui
+  de kit-fastapi (`.rs` parmi les extensions analysées, style f-string ; sans effet sur ce kit) ;
+  `harness/run-contract.sh` identique à celui de kit-actix : les opérations de navigation du client
+  (`navigations`, redirections 303) comptent parmi les opérations générées (aucune ici : sans
+  effet). Facultatif pour un projet dérivé : reprendre les deux fichiers.
+
 - ⚠️ **Seconde barrière du cloisonnement sur MariaDB/MySQL (ADR-004 du kit, proposé ; SEC-K39)** :
   migration `0006_seconde_barriere`, la table des tâches devient privée (`todos_lignes`) ;
   l'application lit et écrit la vue `todos` (`SQL SECURITY DEFINER … WITH CASCADED CHECK OPTION`)
