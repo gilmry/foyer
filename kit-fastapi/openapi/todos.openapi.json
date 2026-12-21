@@ -169,6 +169,109 @@
         }
       }
     },
+    "/api/auth/config": {
+      "get": {
+        "summary": "Mode d'identité de l'instance (publique)",
+        "operationId": "authConfig",
+        "description": "Identité interne (mot de passe, puis second facteur) ou déléguée à un fournisseur OpenID Connect (ADR-006). Le front choisit son écran de connexion sur cette réponse.",
+        "responses": {
+          "200": {
+            "description": "Mode et ouverture de l'inscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": {
+        "summary": "Identité déléguée : redirige vers le fournisseur (code + PKCE S256)",
+        "operationId": "oidcStart",
+        "responses": {
+          "303": {
+            "description": "Redirection vers le fournisseur d'identité (Location)"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée (mode interne)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fournisseur d'identité injoignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "summary": "Identité déléguée : retour du fournisseur, ouvre la session",
+        "operationId": "oidcCallback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Session ouverte (cookie) puis retour à l'accueil, ou retour à l'accueil avec #connexion-refusee / #connexion-indisponible, sans cookie"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée (mode interne)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/second-factor/verify": {
       "post": {
         "summary": "Verify Second Factor",
@@ -1125,7 +1228,7 @@
           "secondFactor": {
             "type": "string",
             "title": "Secondfactor",
-            "description": "Réglage du second facteur de l'instance : exige, facultatif ou suspendu (ADR-003)."
+            "description": "Réglage du second facteur de l'instance : exige, facultatif ou suspendu (ADR-003), ou delegue sous l'identité déléguée (ADR-006)."
           }
         },
         "type": "object",
@@ -1144,6 +1247,18 @@
           "loggedOut": {
             "type": "boolean",
             "title": "Loggedout"
+          },
+          "endSessionUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endsessionurl",
+            "description": "Identité déléguée (ADR-006) : adresse de fin de session chez le fournisseur ; null en mode interne."
           }
         },
         "type": "object",
@@ -1152,7 +1267,8 @@
         ],
         "title": "LogoutResult",
         "example": {
-          "loggedOut": true
+          "loggedOut": true,
+          "endSessionUrl": null
         }
       },
       "TodoCreateInput": {
@@ -1448,6 +1564,29 @@
         "title": "EraseResult",
         "example": {
           "erased": true
+        }
+      },
+      "AuthConfig": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "interne ou oidc (ADR-006)"
+          },
+          "registration": {
+            "type": "boolean",
+            "title": "Registration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "registration"
+        ],
+        "title": "AuthConfig",
+        "example": {
+          "mode": "interne",
+          "registration": true
         }
       }
     },

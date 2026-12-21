@@ -39,7 +39,28 @@ class CqrsAccountRepository:
         self._conn.commit()
         return added
 
-    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        with self._conn.cursor() as cur:
+            cur.execute("SELECT id, email, password_hash, created_at FROM accounts "
+                        "WHERE external_issuer = %s AND external_subject = %s", (issuer, subject))
+            row = cur.fetchone()
+        self._conn.commit()
+        return Account(id=row[0], email=row[1], password_hash=row[2], created_at=row[3]) if row else None
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        # Ni mot de passe ni index : le compte délégué ne rencontre jamais un compte interne.
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO accounts (id, email, email_index, password_hash, external_issuer, external_subject, "
+                "created_at) VALUES (%s, %s, NULL, NULL, %s, %s, %s) "
+                "ON CONFLICT (external_issuer, external_subject) DO NOTHING",
+                (account.id, account.email, issuer, subject, account.created_at),
+            )
+            added = cur.rowcount == 1
+        self._conn.commit()
+        return added
+
+    def set_email(self, account_id: str, email_index: str | None, email: str) -> None:
         with self._conn.cursor() as cur:
             cur.execute("UPDATE accounts SET email = %s, email_index = %s WHERE id = %s", (email, email_index, account_id))
         self._conn.commit()

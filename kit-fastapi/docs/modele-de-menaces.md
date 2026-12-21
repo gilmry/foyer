@@ -33,6 +33,17 @@ un titulaire de compte qui vise les données d'un autre ; un texte piégé lu pa
 | SEC-K38 | Le contrat ne déclare la session partielle (`preauthCookie`) que sur les opérations du second facteur ; le gate `verify` (C1) rougit ailleurs | route ouverte par erreur à la session partielle | ADR-003 §7 |
 | SEC-K11 | Hors développement, l'application refuse de démarrer sans clé d'instance ni adresse publique | empreintes sans clé, origine non vérifiable | ADR-001, conséquences |
 
+## Socle : identité déléguée
+
+Sous `TODO_IDENTITE=oidc` (ADR-006) ; en mode `interne` (le défaut), ses routes répondent 404.
+
+| Id | Exigence | Menace écartée | Source |
+|---|---|---|---|
+| SEC-K46 | Le flux est le code d'autorisation avec PKCE S256, mené par le serveur : l'état (rangé en empreinte), le vérificateur et le nonce sont tirés par demande, valent dix minutes et ne servent qu'une fois ; un retour rejoué, un état forgé ou absent ne donnent aucune session (gates `unit`, `oidc`) | interception du code, rejeu du retour, falsification de requête au retour | ADR-006 §2 |
+| SEC-K47 | Le jeton d'identité n'est retenu que signé par une clé publique du fournisseur, en algorithme asymétrique (ni `none`, ni HMAC), pour le bon émetteur, la bonne audience, non échu, avec le nonce de la demande ; un courriel que le fournisseur dit non vérifié est refusé (gates `unit`, `oidc`) | jeton forgé ou d'un autre client, prise de compte par un courriel non vérifié | ADR-006 §3 |
+| SEC-K48 | Un compte délégué est désigné par (émetteur, sujet), sans mot de passe ni index de courriel : jamais rattaché par son courriel à un compte interne, jamais ouvert par un mot de passe (gates `unit`, `integration`, `oidc`) | prise d'un compte interne par un compte du fournisseur au même courriel | ADR-006 §4 |
+| SEC-K49 | En identité déléguée, la connexion et l'inscription par mot de passe et les routes du second facteur répondent 403 ; le second facteur est celui du fournisseur (`secondFactor: delegue`) (gates `unit`, `oidc`) | contournement du fournisseur par l'ancienne porte | ADR-006 §5, ADR-003 |
+
 ## Socle : protection par personne
 
 Aux **nouveaux standards** (`TODO_PROTECTION=par-personne`) ; aux anciens (`clair`, le défaut), les

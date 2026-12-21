@@ -9,3 +9,6 @@ argon2-cffi==25.1.0
 a2wsgi==1.10.10
 # Second facteur (ADR-003) : chiffrement AES-256-GCM du secret TOTP au repos.
 cryptography==51.0.1
+# Identité déléguée (ADR-006) : vérification du jeton d'identité OpenID Connect (JWS, JWK, JWT).
+# joserfc, BSD-3-Clause, du même auteur qu'Authlib (dont il est le module JOSE).
+joserfc==1.8.0

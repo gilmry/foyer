@@ -39,6 +39,7 @@ export interface Health {
 
 export interface LogoutResult {
   loggedOut: boolean;
+  endSessionUrl?: string | null;
 }
 
 export interface TodoCreateInput {
@@ -98,6 +99,11 @@ export interface EraseResult {
   erased: boolean;
 }
 
+export interface AuthConfig {
+  mode: string;
+  registration: boolean;
+}
+
 /** Schémas de sécurité du contrat (components.securitySchemes). */
 export const securitySchemes = {
   "bearerAuth": {
@@ -124,6 +130,7 @@ export const operationSecurity = {
   "health": [],
   "register": [],
   "login": [],
+  "authConfig": [],
   "verifySecondFactor": [
     "preauthCookie"
   ],
@@ -171,6 +178,12 @@ export const operationSecurity = {
   ]
 } as const;
 
+/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un fetch. */
+export const navigations = {
+  "oidcStart": "/api/auth/oidc/start",
+  "oidcCallback": "/api/auth/oidc/callback"
+} as const;
+
 export interface ClientOptions {
   /** Jeton porteur d'un client d'API. Sans lui, l'identité est le cookie de session du navigateur. */
   bearerToken?: string;
@@ -186,6 +199,8 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
     login: (input: CredentialsInput): Promise<LoginView> =>
       transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<LoginView>,
+    authConfig: (): Promise<AuthConfig> =>
+      transport(`api/auth/config`, { method: 'GET' }) as Promise<AuthConfig>,
     verifySecondFactor: (input: CodeInput): Promise<AccountView> =>
       transport(`api/auth/second-factor/verify`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
     startSecondFactorEnrolment: (): Promise<EnrolmentView> =>

@@ -45,7 +45,26 @@ class OrmAccountRepository:
             return False
         return True
 
-    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        found = _account(self._s.scalars(select(AccountModel).where(
+            AccountModel.external_issuer == issuer, AccountModel.external_subject == subject)).first())
+        self._s.commit()
+        return found
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        # Ni mot de passe ni index : le compte délégué ne rencontre jamais un compte interne.
+        self._s.add(AccountModel(
+            id=account.id, email=account.email, email_index=None, password_hash=None,
+            external_issuer=issuer, external_subject=subject, created_at=account.created_at,
+        ))
+        try:
+            self._s.commit()
+        except IntegrityError:
+            self._s.rollback()
+            return False
+        return True
+
+    def set_email(self, account_id: str, email_index: str | None, email: str) -> None:
         self._s.execute(update(AccountModel).where(AccountModel.id == account_id)
                         .values(email=email, email_index=email_index))
         self._s.commit()

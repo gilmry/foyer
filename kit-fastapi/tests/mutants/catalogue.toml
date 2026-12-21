@@ -255,3 +255,53 @@ avant = "return None if clair is None else replace(stocke, email=clair)"
 apres = "return stocke"
 tests = ["tests/application/test_protection.py"]
 note = "Un compte dont la clé est détruite rendu tel quel : la personne effacée revient d'une sauvegarde."
+
+[[mutant]]
+id = "M-SEC-K46-usage-unique-1"
+protege = "SEC-K46"
+cwe = ["CWE-294"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "cur.execute(\"DELETE FROM oidc_requests WHERE state_digest = %s \""
+apres = "cur.execute(\"SELECT code_verifier, nonce, expires_at FROM oidc_requests WHERE state_digest = %s \" \"--\""
+tests = ["tests/unit/test_oidc.py"]
+note = "La demande lue sans être consommée : un retour du fournisseur rejoué ouvrirait une seconde session."
+
+[[mutant]]
+id = "M-SEC-K47-nonce-1"
+protege = "SEC-K47"
+cwe = ["CWE-347"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "nonce={\"essential\": True, \"value\": nonce},"
+apres = ""
+tests = ["tests/unit/test_oidc.py"]
+note = "Le nonce n'est plus vérifié : un jeton d'identité volé à une autre demande serait accepté."
+
+[[mutant]]
+id = "M-SEC-K47-courriel-verifie-1"
+protege = "SEC-K47"
+cwe = ["CWE-287"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "if claims.get(\"email_verified\") is False:"
+apres = "if False:"
+tests = ["tests/unit/test_oidc.py"]
+note = "Un courriel que le fournisseur dit non vérifié est retenu : un compte s'ouvre sur l'adresse d'autrui."
+
+[[mutant]]
+id = "M-SEC-K48-mot-de-passe-1"
+protege = "SEC-K48"
+cwe = ["CWE-287"]
+fichier = "app/application/identity/log_in.py"
+avant = "if account is None or account.password_hash is None:"
+apres = "if account is None:"
+tests = ["tests/application/test_identite_deleguee.py"]
+note = "Un compte délégué, sans mot de passe, passé au vérificateur : le refus ne tient plus qu'à l'adaptateur."
+
+[[mutant]]
+id = "M-SEC-K49-second-facteur-1"
+protege = "SEC-K49"
+cwe = ["CWE-287"]
+fichier = "app/http/common.py"
+avant = "    if config.delegated():  # ADR-006 : le second facteur est celui du fournisseur\n        raise SecondFactorDelegated()\n"
+apres = ""
+tests = ["tests/http/test_identite_deleguee_http.py"]
+note = "Les routes du second facteur restent ouvertes sous l'identité déléguée : l'ancienne porte contourne le fournisseur."

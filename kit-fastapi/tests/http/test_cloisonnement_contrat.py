@@ -30,7 +30,7 @@ INEXISTANT = "00000000-0000-4000-8000-000000000000"
 
 # --- Ce que le projet déclare, et rien d'autre ---------------------------------------------------
 # Opérations ouvertes sans identité. En ajouter une est une décision, relue ici.
-PUBLIQUES = {"health", "register", "login"}
+PUBLIQUES = {"health", "register", "login", "authConfig", "oidcStart", "oidcCallback"}
 # Pour chaque chemin à identifiant : comment A crée l'objet visé. Rend la valeur du paramètre.
 FABRICANTS = {
     "/api/todos/{id}": lambda client, entetes: client.post("/api/todos", json={"title": MARQUE}, headers=entetes).json()["id"],

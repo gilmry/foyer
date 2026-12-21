@@ -32,8 +32,12 @@ class AccountModel(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     email: Mapped[str] = mapped_column(Text, nullable=False)
-    email_index: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Comptes internes : index unique et mot de passe ; comptes délégués (ADR-006, migration 0007) :
+    # ni l'un ni l'autre, désignés par (émetteur, sujet).
+    email_index: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    external_issuer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    external_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -56,6 +56,7 @@ def health(_: Request) -> JSONResponse:
 # --- Identité ---
 
 async def register(request: Request) -> JSONResponse:
+    common.refuse_password_routes()
     common.refuse_foreign_origin(request)
     body = await _strict_body(request, {"email", "password"})
 
@@ -66,6 +67,7 @@ async def register(request: Request) -> JSONResponse:
 
 
 async def login(request: Request) -> JSONResponse:
+    common.refuse_password_routes()
     common.refuse_foreign_origin(request)
     body = await _strict_body(request, {"email", "password"})
 
@@ -75,6 +77,30 @@ async def login(request: Request) -> JSONResponse:
     issued = await run_in_threadpool(work)
     response = JSONResponse(common.login_view(issued, body["email"]))
     common.set_session_cookie(response, issued)
+    return response
+
+
+def auth_config(_: Request) -> JSONResponse:
+    return JSONResponse(common.auth_config_view())
+
+
+# --- Identité déléguée (ADR-006) ---
+
+async def oidc_start(_: Request) -> RedirectResponse:
+    return RedirectResponse(await run_in_threadpool(common.oidc_start), status_code=303)
+
+
+async def oidc_callback(request: Request) -> RedirectResponse:
+    code = request.query_params.get("code", "")
+    state = request.query_params.get("state", "")
+
+    def work():
+        with factory.persistence() as p:
+            return common.oidc_callback(p, code, state)
+    lieu, issued = await run_in_threadpool(work)
+    response = RedirectResponse(lieu, status_code=303)
+    if issued is not None:
+        common.set_session_cookie(response, issued)
     return response
 
 
@@ -207,6 +233,9 @@ _routes = [
     Route("/api/health", health, methods=["GET"]),
     Route("/api/auth/register", register, methods=["POST"]),
     Route("/api/auth/login", login, methods=["POST"]),
+    Route("/api/auth/config", auth_config, methods=["GET"]),
+    Route("/api/auth/oidc/start", oidc_start, methods=["GET"]),
+    Route("/api/auth/oidc/callback", oidc_callback, methods=["GET"]),
     Route("/api/auth/second-factor/verify", verify_second_factor, methods=["POST"]),
     Route("/api/auth/second-factor/enrolment", start_enrolment, methods=["POST"]),
     Route("/api/auth/second-factor/enrolment/confirm", confirm_enrolment, methods=["POST"]),

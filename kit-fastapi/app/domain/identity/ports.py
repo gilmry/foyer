@@ -23,6 +23,15 @@ class AccountRepository(Protocol):
         False s'il n'existait pas. Effacement d'une personne (ADR-005)."""
         ...
 
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        """Compte délégué (ADR-006), par (émetteur, sujet) ; jamais par le courriel."""
+        ...
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        """Crée un compte délégué, sans mot de passe ; False si (émetteur, sujet) est déjà pris.
+        Son courriel n'entre pas dans l'index des comptes internes : il ne les rencontre jamais."""
+        ...
+
 
 class PasswordHasher(Protocol):
     def hash(self, password: str) -> str: ...

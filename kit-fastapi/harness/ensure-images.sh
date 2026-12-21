@@ -97,6 +97,11 @@ ensure_visual_image() {
 # OpenBao en MODE DEV (état en mémoire, perdu à l'arrêt, jeton racine fixe), épinglé par empreinte :
 # réservé aux gates. La cible est un serveur scellé et l'accès AppRole de l'application (ADR-005 §3).
 # Conteneur et port propres à ce kit : les gates d'un autre kit peuvent arrêter le leur.
+# Fournisseur OpenID Connect du gate `oidc` (ADR-006) : Keycloak en mode dev, même empreinte que
+# kit-actix ; port à lui (kit-actix prend 18180).
+KEYCLOAK_IMAGE="quay.io/keycloak/keycloak:26.4.2@sha256:3617b09bb4b7510a8d8d9b9fc5707399e2d70688dbcc2f8fb013a144829be1b9"
+KEYCLOAK_PORT="${KEYCLOAK_PORT:-18181}"
+
 OPENBAO_IMAGE="openbao/openbao:2.4.4@sha256:595c83b42614a4d2b044608e4593c05b019c5db25bc9c185d8fff3ac96c03ddd"
 OPENBAO_NOM=todo-openbao-fastapi
 OPENBAO_PORT="${KIT_OPENBAO_PORT:-18202}"

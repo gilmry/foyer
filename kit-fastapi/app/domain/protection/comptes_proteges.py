@@ -42,10 +42,17 @@ class AccountStore(Protocol):
 
     def delete(self, account_id: str) -> bool: ...
 
-    def set_email(self, account_id: str, email_index: str, email: str) -> None: ...
+    def set_email(self, account_id: str, email_index: str | None, email: str) -> None: ...
 
     def index_of(self, account_id: str) -> str | None:
-        """L'index rangé du compte (réécriture : rétrofit, renouvellement)."""
+        """L'index rangé du compte (réécriture : rétrofit, renouvellement) ; None pour un compte
+        délégué (ADR-006), qui n'a pas d'index."""
+        ...
+
+    def find_by_external(self, issuer: str, subject: str) -> Account | None: ...
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        """Compte délégué : sans index (son courriel ne rencontre jamais les comptes internes)."""
         ...
 
 
@@ -89,6 +96,19 @@ class ComptesProteges:
             ouvertes.fermer()
         return self.store.add(replace(account, email=email), index)
 
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        return self._lire(self.store.find_by_external(issuer, subject))
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        """Compte délégué (ADR-006) : son courriel est chiffré sous sa clé comme les autres, mais
+        sans index aveugle — on ne le cherche jamais par le courriel."""
+        ouvertes = ClesOuvertes()
+        try:
+            email = self.protecteur.proteger(account.id, contexte_courriel(account.id), account.email, ouvertes)
+        finally:
+            ouvertes.fermer()
+        return self.store.add_external(replace(account, email=email), issuer, subject)
+
     def delete(self, account_id: str) -> bool:
         return self.store.delete(account_id)
 
@@ -100,8 +120,10 @@ class ComptesProteges:
         compte = self._ouvrir(stocke, ouvertes)
         if stocke is None or compte is None:
             return False
-        index = self._index(compte.email)
-        if index == self.store.index_of(account_id) and not self.protecteur.a_reecrire(stocke.email, active):
+        index_range = self.store.index_of(account_id)
+        # Un compte délégué (ADR-006) n'a pas d'index et n'en reçoit jamais.
+        index = None if index_range is None else self._index(compte.email)
+        if index == index_range and not self.protecteur.a_reecrire(stocke.email, active):
             return False
         email = self.protecteur.proteger(account_id, contexte_courriel(account_id), compte.email, ouvertes)
         self.store.set_email(account_id, index, email)

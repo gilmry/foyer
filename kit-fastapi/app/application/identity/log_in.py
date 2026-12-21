@@ -80,7 +80,9 @@ class LogIn:
         attempt_id = self._guard.reserve(subject, now)
 
         account = self._accounts.find_by_email(email)
-        if account is None:
+        if account is None or account.password_hash is None:
+            # Compte inconnu, ou compte délégué (ADR-006) : pas de mot de passe à vérifier, même
+            # travail et même refus.
             self._hasher.dummy_verify(password)
             valid = False
         else:

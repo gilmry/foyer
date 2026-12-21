@@ -11,6 +11,24 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-22
+
+- ➕ **Identité déléguée par OpenID Connect** (ADR-006, comme `kit-actix`) : `TODO_IDENTITE=oidc`
+  confie la connexion à un fournisseur (code d'autorisation, PKCE S256, état en empreinte à usage
+  unique, nonce, jeton d'identité vérifié par joserfc 1.8.0, BSD-3-Clause), sur FastAPI **et**
+  Starlette. Le compte délégué est désigné par (émetteur, sujet), jamais rattaché par son courriel ;
+  mot de passe, inscription et second facteur répondent 403, `/api/health` rapporte
+  `secondFactor: delegue`, la déconnexion rend `endSessionUrl`. Exigences SEC-K46 à SEC-K49, cinq
+  mutants déclarés, gate `oidc` (`harness/e2e-oidc.sh`, Keycloak de dev, fournisseur suspendu par
+  `docker pause`). Contrat : `GET /api/auth/config`, `/api/auth/oidc/start`,
+  `/api/auth/oidc/callback` ; le générateur du client range les opérations qui redirigent dans
+  `navigations`.
+  - **Zone** : code du projet (`app/`, migration `0007_identite_deleguee`, contrat, client généré,
+    `frontend-todos/scripts/gen-api.mjs`, `harness/run-contract.sh`). **Conduite** : facultatif ;
+    sous `interne` (défaut), rien ne change hormis la migration `0007` (colonnes nullables, table
+    `oidc_requests`), à jouer par `python -m app.migrate up`. Le front n'a pas encore d'écran de
+    connexion déléguée (écart avec `kit-actix`).
+
 ## 2026-12-20
 
 - ➕ **Second facteur sous la protection par personne : secret de l'instance** (ADR-003 §3,

@@ -15,7 +15,14 @@ Second facteur (ADR-003) :
   TODO_MFA_KEY        clé d'instance du chiffrement des secrets TOTP, 64 caractères hexadécimaux
                       (32 octets) ; exigée sauf sous `suspendu` ; tirée sur le serveur par
                       deployer.sh. `TODO_MFA_KEY_ANCIENNES` : anciennes clés, séparées par des
-                      virgules, encore lues (rotation)."""
+                      virgules, encore lues (rotation).
+Identité déléguée (ADR-006) :
+  TODO_IDENTITE       interne (défaut) | oidc. Sous oidc : connexion par le fournisseur OpenID
+                      Connect seulement (mot de passe et inscription fermés), second facteur
+                      délégué au fournisseur, TODO_MFA_KEY non exigée.
+  OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI  exigées sous oidc ;
+  OIDC_URL_INTERNE    base par laquelle le serveur joint le fournisseur, si elle diffère de
+                      celle du navigateur (réseau de conteneurs)."""
 from __future__ import annotations
 
 import os
@@ -52,8 +59,40 @@ def secret_key() -> str:
     raise ConfigError("TODO_SECRET_KEY est absente ou trop courte (32 caractères au moins).")
 
 
+IDENTITES = ("interne", "oidc")
+
+
+def identity_mode() -> str:
+    value = os.environ.get("TODO_IDENTITE", "interne").strip().lower() or "interne"
+    if value not in IDENTITES:
+        raise ConfigError("TODO_IDENTITE doit valoir interne ou oidc.")
+    return value
+
+
+def delegated() -> bool:
+    return identity_mode() == "oidc"
+
+
+def oidc() -> dict[str, str]:
+    """Réglages du fournisseur OpenID Connect (ADR-006), exigés sous TODO_IDENTITE=oidc."""
+    def requise(nom: str) -> str:
+        value = os.environ.get(nom, "").strip()
+        if not value:
+            raise ConfigError(f"{nom} est absente : elle est exigée par TODO_IDENTITE=oidc.")
+        return value
+    issuer = requise("OIDC_ISSUER").rstrip("/")
+    redirect = requise("OIDC_REDIRECT_URI")
+    for nom, url in (("OIDC_ISSUER", issuer), ("OIDC_REDIRECT_URI", redirect)):
+        if not url.startswith("https://") and not (is_development() and url.startswith("http://")):
+            raise ConfigError(f"{nom} doit être en https:// (http:// admis en développement seulement).")
+    return {"issuer": issuer, "client_id": requise("OIDC_CLIENT_ID"),
+            "client_secret": requise("OIDC_CLIENT_SECRET"), "redirect_uri": redirect,
+            "interne": os.environ.get("OIDC_URL_INTERNE", "").strip().rstrip("/")}
+
+
 def registration_open() -> bool:
-    return os.environ.get("TODO_REGISTRATION", "closed").lower() == "open"
+    """Jamais sous l'identité déléguée : les comptes naissent chez le fournisseur."""
+    return os.environ.get("TODO_REGISTRATION", "closed").lower() == "open" and not delegated()
 
 
 def public_origin() -> str | None:
@@ -110,13 +149,14 @@ def _hex_key(name: str, value: str) -> bytes:
 
 
 def mfa_keys() -> tuple[bytes, ...]:
-    """Clés du second facteur, la courante d'abord ; vide sous `suspendu` sans clé."""
+    """Clés du second facteur, la courante d'abord ; vide sans clé sous `suspendu` ou `oidc`."""
     from app.domain.identity.second_factor import SUSPENDU
     current = os.environ.get("TODO_MFA_KEY", "")
     if not current.strip():
-        if second_factor_setting() == SUSPENDU:
+        # Suspendu, ou délégué au fournisseur d'identité (ADR-006) : aucune clé exigée.
+        if second_factor_setting() == SUSPENDU or delegated():
             return ()
-        raise ConfigError("TODO_MFA_KEY est absente : elle est exigée sauf sous TODO_SECOND_FACTEUR=suspendu.")
+        raise ConfigError("TODO_MFA_KEY est absente : elle est exigée sauf sous TODO_SECOND_FACTEUR=suspendu ou TODO_IDENTITE=oidc.")
     keys = [_hex_key("TODO_MFA_KEY", current)]
     for old in os.environ.get("TODO_MFA_KEY_ANCIENNES", "").split(","):
         if old.strip():

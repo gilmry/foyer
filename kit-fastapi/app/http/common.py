@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from app import config
+from app.adapter import factory
 from app.adapter.factory import Persistence, second_factor_box, second_factor_secrets
 from app.adapter.identity.argon2_password_hasher import Argon2PasswordHasher
 from app.adapter.identity.random_token_generator import RandomTokenGenerator
@@ -26,6 +27,7 @@ from app.adapter.todo.uuid_generator import UuidGenerator
 from app.application.identity.get_account import GetAccount
 from app.application.identity.issue_bearer_token import IssueBearerToken
 from app.application.identity.log_in import IssuedToken, LogIn
+from app.application.identity.log_in_delegated import LogInDelegated
 from app.application.identity.log_out import LogOut
 from app.application.identity.register_account import RegisterAccount
 from app.application.identity.resolve_identity import ResolveIdentity
@@ -35,6 +37,7 @@ from app.application.identity.second_factor import (
     VerifySecondFactor,
 )
 from app.application.protection.effacer_personne import EffacerPersonne
+from app.domain.identity.external_identity import ExternalIdentityRejectedError
 from app.domain.identity import second_factor as sf
 from app.domain.identity.account import Account
 from app.domain.identity.exceptions import (
@@ -78,6 +81,18 @@ class InvalidBody(Exception):
     """Corps illisible ou champ inconnu (désérialisation stricte) → HTTP 422."""
 
 
+class PasswordRoutesClosed(Exception):
+    """Identité déléguée (ADR-006) : connexion et inscription par mot de passe fermées → HTTP 403."""
+
+
+class SecondFactorDelegated(Exception):
+    """Identité déléguée (ADR-006) : le second facteur est celui du fournisseur → HTTP 403."""
+
+
+class DelegationNotConfigured(Exception):
+    """Routes de l'identité déléguée sur une instance en mode interne → HTTP 404."""
+
+
 @dataclass(frozen=True)
 class Caller:
     identity: CurrentUser
@@ -113,6 +128,12 @@ def refuse_foreign_origin(request: Request) -> None:
         raise OriginRefused()
 
 
+def refuse_password_routes() -> None:
+    """Identité déléguée (ADR-006) : le mot de passe n'ouvre rien, l'inscription n'existe pas."""
+    if config.delegated():
+        raise PasswordRoutesClosed()
+
+
 def require_json(request: Request) -> None:
     """Un corps n'est accepté qu'annoncé en application/json, sur les deux adaptateurs."""
     if request.headers.get("content-length", "0") not in ("", "0") and \
@@ -145,6 +166,8 @@ def identify_second_factor(request: Request, p: Persistence, kinds: tuple[str, .
     """Routes du second facteur : la session partielle (cookie propre) d'un des types `kinds`, ou,
     si `session_allowed`, la session complète (enrôlement depuis un compte connecté). Jamais un
     jeton porteur. Toujours en POST : l'origine est contrôlée comme pour la session."""
+    if config.delegated():  # ADR-006 : le second facteur est celui du fournisseur
+        raise SecondFactorDelegated()
     partial = request.cookies.get(preauth_cookie_name(), "")
     session = request.cookies.get(cookie_name(), "") if session_allowed else ""
     if not partial and not session:
@@ -239,7 +262,9 @@ def erase_account(p: Persistence, caller: Caller, confirmation: str) -> dict:
 
 
 def log_out(p: Persistence, caller: Caller) -> dict:
-    return LogOut(p.tokens, config.secret_key()).execute(caller.token)
+    result = dict(LogOut(p.tokens, config.secret_key()).execute(caller.token))
+    result["endSessionUrl"] = factory.oidc_end_session_url() if config.delegated() else None
+    return result
 
 
 def account_view(p: Persistence, identity: CurrentUser) -> dict:
@@ -270,8 +295,53 @@ def clear_session_cookie(response: Response) -> None:
         response.delete_cookie(name, path="/", secure=config.cookie_secure(), httponly=True, samesite="strict")
 
 
+# --- Identité déléguée (ADR-006) ---
+
+REFUSED = "/#connexion-refusee"
+UNAVAILABLE = "/#connexion-indisponible"
+
+
+class OidcUnavailable(Exception):
+    """Fournisseur d'identité injoignable au début du flux → HTTP 503."""
+
+
+def auth_config_view() -> dict:
+    return {"mode": config.identity_mode(), "registration": config.registration_open()}
+
+
+def oidc_start() -> str:
+    """L'adresse du fournisseur où envoyer le navigateur ; 503 s'il est injoignable."""
+    if not config.delegated():
+        raise DelegationNotConfigured()
+    try:
+        return factory.oidc_start(RealClock().now())
+    except (factory.OidcUnreachable, factory.OidcRefused) as exc:
+        log.warning("identité déléguée : début refusé (%s)", exc)
+        raise OidcUnavailable() from None
+
+
+def oidc_callback(p: Persistence, code: str, state: str) -> tuple[str, IssuedToken | None]:
+    """Retour du fournisseur : (adresse où renvoyer le navigateur, session ouverte ou None). Le
+    navigateur ne reçoit jamais le détail d'un refus ; il va au journal, sans le code ni l'état."""
+    if not config.delegated():
+        raise DelegationNotConfigured()
+    try:
+        identite = factory.oidc_finish(code, state, RealClock().now())
+        issued = LogInDelegated(p.accounts, p.tokens, RandomTokenGenerator(), RealClock(), UuidGenerator(),
+                                config.secret_key()).execute(identite, config.session_ttl())
+    except (factory.OidcRefused, ExternalIdentityRejectedError) as exc:
+        log.warning("identité déléguée : connexion refusée (%s)", exc)
+        return REFUSED, None
+    except factory.OidcUnreachable as exc:
+        log.warning("identité déléguée : fournisseur injoignable (%s)", exc)
+        return UNAVAILABLE, None
+    return "/", issued
+
+
 def health_view(status: str) -> dict:
-    return {"status": status, "secondFactor": config.second_factor_setting()}
+    """`secondFactor` : le réglage de l'instance, ou `delegue` sous l'identité déléguée (ADR-006)."""
+    reglage = "delegue" if config.delegated() else config.second_factor_setting()
+    return {"status": status, "secondFactor": reglage}
 
 
 # --- Traduction exceptions → HTTP (seule couche qui connaît les codes) ---
@@ -298,6 +368,10 @@ EXCEPTION_HANDLERS = {
                                                       {"WWW-Authenticate": "Bearer"}),
     OriginRefused: lambda _, e: _json(403, {"error": "Origine refusée."}),
     RegistrationClosedError: lambda _, e: _json(403, {"error": "Inscription fermée."}),
+    PasswordRoutesClosed: lambda _, e: _json(403, {"error": "Connexion par le fournisseur d'identité seulement."}),
+    SecondFactorDelegated: lambda _, e: _json(403, {"error": "Second facteur délégué au fournisseur d'identité."}),
+    DelegationNotConfigured: lambda _, e: _json(404, {"error": "Identité déléguée non configurée."}),
+    OidcUnavailable: lambda _, e: _json(503, {"error": "Fournisseur d'identité injoignable."}),
     TodoNotFoundError: lambda _, e: _json(404, {"error": "Tâche introuvable."}),
     EmailAlreadyUsedError: lambda _, e: _json(409, {"error": "Ce courriel est déjà utilisé."}),
     InvalidBody: lambda _, e: _json(422, {"error": "Corps invalide."}),

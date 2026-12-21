@@ -147,6 +147,22 @@ def outil_de_migration() -> None:
             shutil.rmtree(altered)
 
         # Réversibilité : down de la dernière, puis de toutes, puis up à nouveau.
+        # Un compte délégué (ADR-006) ne redescend pas : la migration refuse, sans rien toucher.
+        conn.execute("INSERT INTO accounts (id, email, created_at, external_issuer, external_subject) "
+                     "VALUES ('migr-delegue', 'd@exemple.test', '2026-01-01T00:00:00Z', 'https://sso', 's')")
+        conn.commit()
+        check("down refuse tant qu'un compte délégué existe", raises(Exception, lambda: migrate.down(conn)))
+        conn.rollback()
+        conn.execute("DELETE FROM accounts WHERE id = 'migr-delegue'")
+        conn.commit()
+        check("down annule la dernière migration (identité déléguée)", migrate.down(conn) == versions[-1])
+        check("après down : ni table des demandes, ni colonnes externes, mot de passe exigé", scalar(
+            "SELECT to_regclass('oidc_requests') IS NULL") and scalar(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'accounts' "
+            "AND column_name IN ('external_issuer', 'external_subject')") == 0 and scalar(
+            "SELECT is_nullable FROM information_schema.columns "
+            "WHERE table_name = 'accounts' AND column_name = 'password_hash'") == "NO")
+        versions_restantes = versions[:-1]
         # Un courriel indexé à l'aveugle ne redescend pas : la migration refuse, sans rien toucher.
         conn.execute("INSERT INTO accounts (id, email, email_index, password_hash, created_at) "
                      "VALUES ('migr-index', 'pp1:k:AAAA', 'vault:v1:AAAA', 'x', '2026-01-01T00:00:00Z')")
@@ -156,29 +172,29 @@ def outil_de_migration() -> None:
         conn.rollback()
         conn.execute("DELETE FROM accounts WHERE id = 'migr-index'")
         conn.commit()
-        check("down annule la dernière migration (courriel protégé)", migrate.down(conn) == versions[-1])
+        check("down annule la dernière migration (courriel protégé)", migrate.down(conn) == versions_restantes[-1])
         check("après down : le courriel redevient VARCHAR(254), sans index", scalar(
             "SELECT character_maximum_length FROM information_schema.columns "
             "WHERE table_name = 'accounts' AND column_name = 'email'") == 254 and scalar(
             "SELECT COUNT(*) FROM information_schema.columns "
             "WHERE table_name = 'accounts' AND column_name = 'email_index'") == 0)
-        check("down suivant : annule le titre protégé", migrate.down(conn) == versions[-2])
+        check("down suivant : annule le titre protégé", migrate.down(conn) == versions_restantes[-2])
         check("après down : le titre redevient VARCHAR(255)", scalar(
             "SELECT character_maximum_length FROM information_schema.columns "
             "WHERE table_name = 'todos' AND column_name = 'title'") == 255)
-        check("down suivant : annule la seconde barrière", migrate.down(conn) == versions[-3])
+        check("down suivant : annule la seconde barrière", migrate.down(conn) == versions_restantes[-3])
         check("après down : la table des todos n'est plus sous politique de ligne",
               scalar("SELECT NOT relrowsecurity AND NOT relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass")
               and scalar("SELECT COUNT(*) FROM pg_policies WHERE tablename = 'todos'") == 0
               and scalar("SELECT to_regproc('todo_proprietaire') IS NULL AND to_regproc('todo_refuser_truncate') IS NULL"))
-        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions[-4])
+        check("down suivant : annule la migration du second facteur", migrate.down(conn) == versions_restantes[-4])
         check("après down : les tables du second facteur ont disparu",
               scalar("SELECT to_regclass('second_factors') IS NULL AND to_regclass('recovery_codes') IS NULL"))
-        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions[-5])
+        check("down suivant : annule la migration des comptes", migrate.down(conn) == versions_restantes[-5])
         check("après down : la colonne propriétaire a disparu", scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'owner_id'") == 0)
         check("après down : la table des comptes a disparu", scalar("SELECT to_regclass('accounts') IS NULL"))
-        for expected in reversed(versions[:-5]):
+        for expected in reversed(versions_restantes[:-5]):
             check(f"down annule {expected}", migrate.down(conn) == expected)
         check("down sans migration passée : rien à annuler", migrate.down(conn) is None)
         check("up après down complet : tout est rejoué", migrate.up(conn) == versions)
@@ -195,6 +211,7 @@ def vider() -> None:
         conn.execute("DELETE FROM second_factors")
         conn.execute("DELETE FROM recovery_codes")
         conn.execute("DELETE FROM accounts")  # emporte les jetons (ON DELETE CASCADE)
+        conn.execute("DELETE FROM oidc_requests")
 
 
 def run(kind: str) -> None:
@@ -546,6 +563,58 @@ def adoption() -> None:
     vider()
 
 
+def identite_deleguee(kind: str) -> None:
+    """ADR-006 : compte désigné par (émetteur, sujet), sans mot de passe ni index ; jamais retrouvé
+    par le courriel ; demandes d'authentification à usage unique, rangées en empreinte."""
+    print(f"\n[{kind}: identité déléguée]")
+    vider()
+    from app.application.identity.log_in_delegated import LogInDelegated
+    from app.domain.identity.account import Account
+    from app.domain.identity.external_identity import ExternalIdentity
+    clock, ids = RealClock(), UuidGenerator()
+    with persistence(kind) as p:
+        interne = RegisterAccount(p.accounts, Argon2PasswordHasher(), clock, ids) \
+            .execute("alice@exemple.test", RandomTokenGenerator().new_token())
+        issued = LogInDelegated(p.accounts, p.tokens, RandomTokenGenerator(), clock, ids, KEY).execute(
+            ExternalIdentity.of("https://sso.exemple.test", "sujet-1", "alice@exemple.test"), timedelta(hours=1))
+        check(f"{kind}: le compte délégué n'est pas le compte interne au même courriel", issued.account_id != interne.id)
+        check(f"{kind}: le courriel retrouve le compte interne, jamais le délégué",
+              p.accounts.find_by_email("alice@exemple.test").id == interne.id)
+        relu = p.accounts.find_by_external("https://sso.exemple.test", "sujet-1")
+        check(f"{kind}: le compte délégué se retrouve par (émetteur, sujet), sans mot de passe",
+              relu is not None and relu.id == issued.account_id and relu.password_hash is None)
+        check(f"{kind}: (émetteur, sujet) unique", p.accounts.add_external(
+            Account(ids.uuid(), "autre@exemple.test", None, clock.now()), "https://sso.exemple.test", "sujet-1") is False)
+        check(f"{kind}: la session du compte délégué se résout", ResolveIdentity(p.tokens, clock, KEY)
+              .execute(issued.value, SESSION) is not None)
+    check("un compte hybride (externe avec mot de passe) est refusé par la base", raises(Exception, lambda: scalar(
+        "INSERT INTO accounts (id, email, password_hash, created_at, external_issuer, external_subject) "
+        "VALUES ('hybride', 'h@exemple.test', 'x', '2026-01-01T00:00:00Z', 'https://sso', 'h') RETURNING id")))
+    check("aucune empreinte de mot de passe ni index pour un compte délégué", scalar(
+        "SELECT COUNT(*) FROM accounts WHERE external_subject IS NOT NULL "
+        "AND (password_hash IS NOT NULL OR email_index IS NOT NULL)") == 0)
+
+    # Demandes d'authentification sur la vraie table : état en empreinte, usage unique.
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.adapter.identity.oidc import OidcClient, OidcConfig, OidcRequestError, state_digest
+    client = OidcClient(OidcConfig("https://sso.exemple.test", "c", "s", "https://kit.exemple.test/cb"))
+    client._decouverte = {"issuer": "https://sso.exemple.test", "authorization_endpoint": "https://sso.exemple.test/a",
+                          "token_endpoint": "https://sso.exemple.test/t", "jwks_uri": "https://sso.exemple.test/k"}
+    client.decouverte = lambda: client._decouverte
+    with psycopg.connect(dsn()) as conn:
+        state = parse_qs(urlsplit(client.start(conn, clock.now())).query)["state"][0]
+        check("la demande est rangée sous l'empreinte de l'état, jamais l'état", scalar(
+            "SELECT COUNT(*) FROM oidc_requests WHERE state_digest = %s", (state_digest(state),)) == 1 and scalar(
+            "SELECT COUNT(*) FROM oidc_requests WHERE state_digest = %s", (state,)) == 0)
+        client._json = lambda requete: (_ for _ in ()).throw(OidcRequestError("échange simulé refusé"))
+        raises(Exception, lambda: client.finish(conn, "code", state, clock.now()))
+        check("la demande est consommée au premier retour, même refusé", scalar(
+            "SELECT COUNT(*) FROM oidc_requests") == 0)
+        check("un retour rejoué est refusé", raises(OidcRequestError, lambda: client.finish(conn, "code", state, clock.now())))
+    vider()
+
+
 def interchangeabilite() -> None:
     """Ce qu'un adaptateur écrit, l'autre le lit : même schéma, mêmes ports."""
     print("\n[cqrs ↔ orm]")
@@ -574,6 +643,8 @@ seconde_barriere_a_l_usage()
 adoption()
 second_facteur("cqrs")
 second_facteur("orm")
+identite_deleguee("cqrs")
+identite_deleguee("orm")
 interchangeabilite()
 
 print(f"\nintegration: {'🟢' if failures == 0 else '🔴'} ({assertions} assertions, {failures} échecs)")

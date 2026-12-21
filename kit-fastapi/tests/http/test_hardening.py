@@ -194,7 +194,7 @@ def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security
     assert client.get("/api/todos", headers={"Authorization": f"Bearer {value}"}).status_code == 401
 
     out = client.post("/api/auth/logout", headers={**session, "Origin": "https://kit.exemple.test"})
-    assert out.status_code == 200 and out.json() == {"loggedOut": True}
+    assert out.status_code == 200 and out.json() == {"loggedOut": True, "endSessionUrl": None}
     assert client.get("/api/todos", headers=session).status_code == 401  # session révoquée côté serveur
 
 

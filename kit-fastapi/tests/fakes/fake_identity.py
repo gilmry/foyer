@@ -12,9 +12,23 @@ from app.domain.identity.token import AccessToken
 class FakeAccountRepository:
     def __init__(self) -> None:
         self.by_id: dict[str, Account] = {}
+        self.externes: dict[tuple[str, str], str] = {}
 
     def find_by_email(self, email: str) -> Account | None:
-        return next((a for a in self.by_id.values() if a.email == email), None)
+        # Comptes internes seulement : un compte délégué n'est jamais trouvé par son courriel.
+        delegues = set(self.externes.values())
+        return next((a for a in self.by_id.values() if a.email == email and a.id not in delegues), None)
+
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        account_id = self.externes.get((issuer, subject))
+        return None if account_id is None else self.by_id.get(account_id)
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        if (issuer, subject) in self.externes:
+            return False
+        self.externes[(issuer, subject)] = account.id
+        self.by_id[account.id] = account
+        return True
 
     def find(self, account_id: str) -> Account | None:
         return self.by_id.get(account_id)

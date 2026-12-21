@@ -303,3 +303,20 @@ def test_compte_dont_la_cle_est_detruite_introuvable() -> None:  # @security SEC
     store.comptes = sauvegarde  # la sauvegarde de la base métier est restaurée
     assert comptes.find_by_email("a@exemple.invalid") is None
     assert comptes.find(A.id()) is None
+
+
+def test_un_compte_delegue_est_chiffre_sans_index_et_ne_se_trouve_pas_par_le_courriel() -> None:  # @security SEC-K48
+    """Identité déléguée (ADR-006) sous la protection par personne : le courriel est chiffré comme
+    les autres, mais sans index ; un compte interne au même courriel reste distinct."""
+    store, _coffre, _protecteur, comptes = _comptes()
+    assert comptes.add(Account("interne", "a@exemple.invalid", "h", FakeClock().now()))
+    assert comptes.add_external(Account(A.id(), "a@exemple.invalid", None, FakeClock().now()), "https://sso", "s1")
+    stocke, index = store.comptes[A.id()]
+    assert stocke.email.startswith(ENTETE) and index is None
+    assert comptes.find_by_email("a@exemple.invalid").id == "interne"
+    assert comptes.find_by_external("https://sso", "s1").email == "a@exemple.invalid"
+    assert not comptes.add_external(Account("autre", "b@exemple.invalid", None, FakeClock().now()), "https://sso", "s1")
+    # La réécriture (rétrofit, renouvellement) ne lui donne jamais d'index.
+    from app.domain.protection.protection import ClesOuvertes
+    comptes.reecrire(A.id(), None, ClesOuvertes())
+    assert store.comptes[A.id()][1] is None

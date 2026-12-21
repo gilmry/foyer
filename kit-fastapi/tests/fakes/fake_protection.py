@@ -64,10 +64,21 @@ class FakeAccountStore:
     """Stockage des comptes en mémoire (formes stockées, ADR-005 §9) : l'index est la clé d'unicité."""
 
     def __init__(self) -> None:
-        self.comptes: dict[str, tuple[Account, str]] = {}
+        self.comptes: dict[str, tuple[Account, str | None]] = {}
+        self.externes: dict[tuple[str, str], str] = {}
 
     def find_by_index(self, email_index: str) -> Account | None:
-        return next((a for a, i in self.comptes.values() if i == email_index), None)
+        return next((a for a, i in self.comptes.values() if i is not None and i == email_index), None)
+
+    def find_by_external(self, issuer: str, subject: str) -> Account | None:
+        return self.find(self.externes.get((issuer, subject), ""))
+
+    def add_external(self, account: Account, issuer: str, subject: str) -> bool:
+        if (issuer, subject) in self.externes:
+            return False
+        self.externes[(issuer, subject)] = account.id
+        self.comptes[account.id] = (account, None)
+        return True
 
     def find(self, account_id: str) -> Account | None:
         trouve = self.comptes.get(account_id)
@@ -82,7 +93,7 @@ class FakeAccountStore:
     def delete(self, account_id: str) -> bool:
         return self.comptes.pop(account_id, None) is not None
 
-    def set_email(self, account_id: str, email_index: str, email: str) -> None:
+    def set_email(self, account_id: str, email_index: str | None, email: str) -> None:
         compte, _ = self.comptes[account_id]
         self.comptes[account_id] = (replace(compte, email=email), email_index)
 

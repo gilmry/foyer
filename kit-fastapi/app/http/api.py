@@ -10,8 +10,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response, Security
+from fastapi import Depends, FastAPI, Query, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
 from fastapi.security import APIKeyCookie, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 
@@ -28,6 +29,7 @@ from app.http import common
 from app.http.common import Caller
 from app.http.schemas import (
     AccountView,
+    AuthConfig,
     CodeInput,
     CredentialsInput,
     DeleteResult,
@@ -52,7 +54,9 @@ app = FastAPI(title="Todo — API", version="2.0.0", docs_url=None, redoc_url=No
 
 for _exc, _handler in common.EXCEPTION_HANDLERS.items():
     app.add_exception_handler(_exc, _handler)
-_OPEN_PATHS = frozenset({"/api/health", "/api/auth/register", "/api/auth/login"})
+_OPEN_PATHS = frozenset({"/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/config",
+                         "/api/auth/oidc/start", "/api/auth/oidc/callback"})
+_PASSWORD_PATHS = frozenset({"/api/auth/register", "/api/auth/login"})
 # Routes du second facteur : leur identité est la session partielle (ADR-003).
 _SECOND_FACTOR_PATHS = {
     "/api/auth/second-factor/verify": (common.VERIFY_KINDS, False),
@@ -66,6 +70,11 @@ def _on_invalid_request(request: Request, exc: Exception):
     protégée, on résout donc l'identité ici, pour que l'appelant sans identité reçoive 401 quel
     que soit son corps — comme sous l'adaptateur Starlette. Le détail de Pydantic, qui recopie la
     valeur fautive (un mot de passe, par exemple), ne sort jamais."""
+    if request.url.path in _PASSWORD_PATHS:
+        try:
+            common.refuse_password_routes()  # identité déléguée : 403, quel que soit le corps
+        except common.PasswordRoutesClosed as refusal:
+            return common.EXCEPTION_HANDLERS[common.PasswordRoutesClosed](request, refusal)
     if request.url.path not in _OPEN_PATHS:
         try:
             with factory.persistence() as p:
@@ -73,7 +82,7 @@ def _on_invalid_request(request: Request, exc: Exception):
                     common.identify_second_factor(request, p, *_SECOND_FACTOR_PATHS[request.url.path])
                 else:
                     common.identify(request, p)
-        except (common.Unauthenticated, common.OriginRefused) as refusal:
+        except (common.Unauthenticated, common.OriginRefused, common.SecondFactorDelegated) as refusal:
             return common.EXCEPTION_HANDLERS[type(refusal)](request, refusal)
     return common.EXCEPTION_HANDLERS[common.InvalidBody](request, exc)
 
@@ -141,6 +150,7 @@ def enrolment_caller(request: Request, p: Pers,
 
 
 def same_origin(request: Request) -> None:
+    common.refuse_password_routes()
     common.refuse_foreign_origin(request)
     common.require_json(request)
 
@@ -180,6 +190,33 @@ def login(body: CredentialsInput, response: Response, p: Pers) -> dict:
     issued = common.log_in(p, body.email, body.password)
     common.set_session_cookie(response, issued)
     return common.login_view(issued, body.email)
+
+
+@app.get("/api/auth/config", response_model=AuthConfig, operation_id="authConfig")
+def auth_config() -> dict:
+    return common.auth_config_view()
+
+
+# --- Identité déléguée (ADR-006) : redirections, jamais de jeton dans le navigateur ---
+
+_REDIRECTION = {"description": "Redirection (Location)"}
+
+
+@app.get("/api/auth/oidc/start", response_class=RedirectResponse, status_code=303, operation_id="oidcStart",
+         responses={303: _REDIRECTION, 404: {"model": Error}, 503: {"model": Error}})
+def oidc_start() -> RedirectResponse:
+    return RedirectResponse(common.oidc_start(), status_code=303)
+
+
+@app.get("/api/auth/oidc/callback", response_class=RedirectResponse, status_code=303,
+         operation_id="oidcCallback", responses={303: _REDIRECTION, 404: {"model": Error}})
+def oidc_callback(p: Pers, code: Annotated[str, Query()] = "",
+                  state: Annotated[str, Query()] = "") -> RedirectResponse:
+    lieu, issued = common.oidc_callback(p, code, state)
+    response = RedirectResponse(lieu, status_code=303)
+    if issued is not None:
+        common.set_session_cookie(response, issued)
+    return response
 
 
 # --- Second facteur (ADR-003) ---

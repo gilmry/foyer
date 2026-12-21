@@ -144,3 +144,59 @@ def second_factor_secrets():
     """L'aléa du second facteur : secrets TOTP et codes de récupération."""
     from app.adapter.identity.alea_du_second_facteur import AleaDuSecondFacteur
     return AleaDuSecondFacteur()
+
+
+# --- Identité déléguée (ADR-006) : le client OpenID Connect et sa table de demandes ---
+
+class OidcRefused(Exception):
+    """Retour du fournisseur refusé (demande inconnue, rejouée, échue ; jeton ou identité rejetés)."""
+
+
+class OidcUnreachable(Exception):
+    """Fournisseur d'identité injoignable ou réponse illisible."""
+
+
+@lru_cache(maxsize=1)
+def oidc_client():
+    """Le client du processus (découverte et clés publiques en mémoire), lu de la configuration."""
+    from app import config
+    from app.adapter.identity.oidc import OidcClient, OidcConfig
+    c = config.oidc()
+    return OidcClient(OidcConfig(c["issuer"], c["client_id"], c["client_secret"], c["redirect_uri"], c["interne"]))
+
+
+@contextmanager
+def _oidc_erreurs() -> Iterator[None]:
+    from app.adapter.identity.oidc import OidcRejectedError, OidcRequestError, OidcUnavailableError
+    try:
+        yield
+    except (OidcRequestError, OidcRejectedError) as exc:
+        raise OidcRefused(str(exc)) from None
+    except OidcUnavailableError as exc:
+        raise OidcUnreachable(str(exc)) from None
+
+
+def oidc_start(now) -> str:
+    """Range une demande (état en empreinte, vérificateur, nonce) ; rend l'adresse du fournisseur."""
+    from app.db import connect
+    with _oidc_erreurs():
+        conn = connect()
+        try:
+            return oidc_client().start(conn, now)
+        finally:
+            conn.close()
+
+
+def oidc_finish(code: str, state: str, now):
+    """Consomme la demande, échange le code, vérifie le jeton : rend l'`ExternalIdentity`."""
+    from app.db import connect
+    with _oidc_erreurs():
+        conn = connect()
+        try:
+            return oidc_client().finish(conn, code, state, now)
+        finally:
+            conn.close()
+
+
+def oidc_end_session_url() -> str | None:
+    return oidc_client().end_session_url()
