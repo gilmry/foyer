@@ -52,8 +52,11 @@ services:
     image: atelier-kit-fastapi-back:local
     # StatReload (pas de watchfiles dans le verrou) : il compare les dates de modification, et voit
     # donc les sauvegardes faites depuis un autre conteneur. Le code est monté en lecture seule.
+    # TODO_MFA_KEY : tirée au démarrage du conteneur, gardée par ses rechargements (données
+    # fictives ; un conteneur recréé fait réenrôler le second facteur). Aucune clé dans le dépôt.
     command: >-
-      sh -c "python -m app.migrate up &&
+      sh -c "export TODO_MFA_KEY=$$(python -c 'import secrets; print(secrets.token_hex(32))') &&
+      python -m app.migrate up &&
       exec uvicorn app.http.app:app --host 0.0.0.0 --port 8080 --reload --reload-dir app"
     working_dir: /workspace
     read_only: true

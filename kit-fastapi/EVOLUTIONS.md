@@ -13,6 +13,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Atelier : le back redémarre** (`e2e-atelier.sh` rouge, « le back ne répond pas ») : deux
+  causes. Le gate ne demandait plus le profil `complet` depuis l'arrivée de la maquette (ni base ni
+  back démarrés) ; il le demande, comme `atelier/lancer.sh`. Et le back n'avait pas de
+  `TODO_MFA_KEY` depuis le second facteur obligatoire : il en tire une au démarrage de son conteneur
+  (données fictives, aucune clé dans le dépôt). Le gate affiche le journal du back quand il rougit.
+  - **Zone** : `atelier/compose.yml`. **Conduite** : reprendre le fichier ; un conteneur recréé fait
+    réenrôler le second facteur des comptes fictifs.
 - ➕ **Lint ramené sous son niveau de `main`** : les constats de ruff ajoutés par le nivellement
   sont corrigés (imports, f-strings, variables inutilisées) ; les routes FastAPI déclarent leurs
   dépendances en `Annotated` (`Pers`, `Identite`…) au lieu d'appels dans les valeurs par défaut.
