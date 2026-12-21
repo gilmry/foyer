@@ -299,6 +299,13 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   - **Zone** : code du projet (`harness/run-contract.sh`, `harness/front-autotest.sh`, `ci.sh`).
   - **Conduite** : reprendre les deux ; jouer `contrat` puis `front-autotest`.
 
+- ➕ **`harness/politique_de_ligne.py` ramené à l'écart minimal avec kit-fastapi**. Mêmes
+  constantes d'expressions régulières (`re.IGNORECASE`, `re.DOTALL`, `re.MULTILINE`) ; il ne reste
+  d'écart que les identifiants propres à ce kit (ADR-008, SEC-K23, comparateur
+  `src/bin/integration.rs`). Aucun changement de comportement : `verify` (R1) et
+  `tests/harness/test_politique_de_ligne.py` verts.
+  - **Zone** : code du projet. **Conduite** : rien à faire.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
