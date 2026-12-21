@@ -30,9 +30,9 @@ def codes(journal: str) -> dict:
 
 
 def raisons_du_rouge(statuts: dict, hors_tri: list) -> list:
-    raisons = ["règle %s hors du tri" % r for r in hors_tri]
+    raisons = [f"règle {r} hors du tri" for r in hors_tri]
     if not statuts:
         raisons.append("aucune réponse de la cible lue dans son journal (format inconnu ?)")
     if statuts.get("5"):
-        raisons.append("%d réponse(s) 5xx de la cible" % statuts["5"])
+        raisons.append(f"{statuts['5']} réponse(s) 5xx de la cible")
     return raisons

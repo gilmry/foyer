@@ -28,8 +28,8 @@ POLITIQUE = "USING (owner_id = todo_proprietaire()) WITH CHECK (owner_id = todo_
 FONCTION = "NULLIF(current_setting('todo.owner_id', true), '')"
 REFUS_TRUNCATE = "todo_refuser_truncate()"
 
-_I = re.I
-_S = re.S | re.I
+_I = re.IGNORECASE
+_S = re.DOTALL | re.IGNORECASE
 
 
 def _sans_commentaires(sql: str) -> str:
@@ -56,7 +56,7 @@ def _lire(etat: _Etat, nom: str, texte: str) -> None:
     sql = _sans_commentaires(texte)
     for m in re.finditer(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)\s*\((.*?)\n\);", sql, _S):
         table, corps = m.group(1).lower(), m.group(2)
-        if re.search(rf"^\s*{COLONNE}\s", corps, re.M | _I):
+        if re.search(rf"^\s*{COLONNE}\s", corps, re.MULTILINE | _I):
             etat.tables.add(table)
         for r in re.finditer(r"\bREFERENCES\s+(\w+)", corps, _I):
             etat.references.append((table, r.group(1).lower()))

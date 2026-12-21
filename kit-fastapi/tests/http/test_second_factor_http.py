@@ -2,7 +2,7 @@
 cantonnée aux routes du second facteur, contrôle d'origine, codes d'erreur, Retry-After."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -14,7 +14,7 @@ SESSION = "__Host-todo_session"
 
 
 def _code(secret_b32: str, decalage: int = 0) -> str:
-    return sf.code_totp(sf.secret_lu(secret_b32), sf.pas_de(datetime.now(timezone.utc)) + decalage)
+    return sf.code_totp(sf.secret_lu(secret_b32), sf.pas_de(datetime.now(UTC)) + decalage)
 
 
 def _connexion(client, email: str = "a@exemple.test"):
@@ -46,7 +46,7 @@ def test_le_premier_temps_ne_pose_que_le_cookie_partiel(exige) -> None:  # @secu
     reponse = _connexion(client)
     assert reponse.status_code == 200 and reponse.json()["step"] == "enrolement"
     assert PREAUTH in client.cookies and SESSION not in client.cookies
-    pose = [c for c in reponse.headers.get_list("set-cookie") if c.startswith(PREAUTH)][0].lower()
+    pose = next(c for c in reponse.headers.get_list("set-cookie") if c.startswith(PREAUTH)).lower()
     assert "httponly" in pose and "secure" in pose and "samesite=strict" in pose and "max-age=600" in pose
 
 
@@ -125,7 +125,7 @@ def test_enrolement_refuse_sur_facteur_actif_et_code_faux_422(exige) -> None:  #
 
 
 def test_corps_hostile_sur_les_routes_du_second_facteur(exige) -> None:  # @negative
-    client, state = exige
+    client, _ = exige
     client.post("/api/auth/register", json={"email": "a@exemple.test", "password": SECRET})
     _connexion(client)
     for corps in ({"code": "123456", "autre": 1}, {"code": 123456}, {}, ["123456"]):
@@ -138,7 +138,7 @@ def test_corps_hostile_sur_les_routes_du_second_facteur(exige) -> None:  # @nega
         assert client.post(chemin, json={"code": "x"}, headers=ORIGINE).status_code == 401
 
 
-def test_la_sante_dit_le_reglage(world) -> None:  # @security SEC-K37
+def test_la_sante_dit_le_reglage(world) -> None:  # noqa: F811  # @security SEC-K37
     client, _, monkeypatch = world
     monkeypatch.setenv("TODO_SECOND_FACTEUR", "suspendu")
     assert client.get("/api/health").json() == {"status": "ok", "secondFactor": "suspendu"}

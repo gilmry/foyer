@@ -4,13 +4,16 @@ destructions, dans une base **séparée** de la base métier (`CLES_DATABASE_URL
 l'une ne ressuscite pas l'autre. psycopg seul, une connexion par requête de l'application."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import psycopg
 
 from app.domain.protection.chiffrement import CleEnveloppee
 from app.domain.protection.protection import (
-    CleId, ClePersonne, Destruction, ProtectionIndisponible,
+    CleId,
+    ClePersonne,
+    Destruction,
+    ProtectionIndisponible,
 )
 
 
@@ -23,7 +26,7 @@ class CoffrePostgres:
         self._conn = conn
 
     @classmethod
-    def ouvrir(cls, dsn: str) -> "CoffrePostgres":
+    def ouvrir(cls, dsn: str) -> CoffrePostgres:
         try:
             return cls(psycopg.connect(dsn, connect_timeout=5))
         except psycopg.OperationalError:
@@ -107,5 +110,5 @@ class CoffrePostgres:
 
     def purger_journal(self, maintenant: datetime | None = None) -> int:
         rows = self._lire("DELETE FROM destructions WHERE fin_retention < %s RETURNING cle_id",
-                          (maintenant or datetime.now(timezone.utc),))
+                          (maintenant or datetime.now(UTC),))
         return len(rows)

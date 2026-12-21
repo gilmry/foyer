@@ -27,7 +27,6 @@ from tests.fakes.fake_identity import (
     FakeRecoveryCodeRepository,
     FakeSecondFactorSecrets,
     FakeSecretBox,
-    FakeTokenGenerator,
 )
 
 

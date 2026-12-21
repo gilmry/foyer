@@ -2,7 +2,7 @@
 codes de récupération, lien otpauth, étape qui suit le mot de passe."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -21,7 +21,7 @@ RFC_VECTEURS = [
 
 
 def _instant(secondes: int) -> datetime:
-    return datetime.fromtimestamp(secondes, tz=timezone.utc)
+    return datetime.fromtimestamp(secondes, tz=UTC)
 
 
 @pytest.mark.parametrize(("secondes", "attendu"), RFC_VECTEURS)

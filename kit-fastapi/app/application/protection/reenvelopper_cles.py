@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.domain.protection.chiffrement import Chiffreur, ChiffrementError
+from app.domain.protection.chiffrement import ChiffrementError, Chiffreur
 from app.domain.protection.protection import CleId, CoffreDeCles, traduire
 
 

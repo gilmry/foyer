@@ -11,6 +11,8 @@ from app.application.identity.log_in import LogIn
 from app.application.identity.log_out import LogOut
 from app.application.identity.register_account import RegisterAccount
 from app.application.identity.resolve_identity import ResolveIdentity
+from app.domain.identity import rules
+from app.domain.identity import second_factor as sf
 from app.domain.identity.exceptions import (
     AccountValidationError,
     EmailAlreadyUsedError,
@@ -19,8 +21,6 @@ from app.domain.identity.exceptions import (
     RegistrationClosedError,
     TooManyAttemptsError,
 )
-from app.domain.identity import rules
-from app.domain.identity import second_factor as sf
 from app.domain.identity.token import BEARER, SESSION
 from tests.fakes.fake_clock import FakeClock
 from tests.fakes.fake_id_generator import FakeIdGenerator

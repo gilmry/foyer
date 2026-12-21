@@ -1,9 +1,8 @@
 """Doubles in-memory des ports d'identité (aucune DB, aucun Argon2)."""
 from __future__ import annotations
 
-from datetime import datetime
-
 from dataclasses import replace
+from datetime import datetime
 
 from app.domain.identity.account import Account
 from app.domain.identity.second_factor import SecondFactor, SecretIllisible

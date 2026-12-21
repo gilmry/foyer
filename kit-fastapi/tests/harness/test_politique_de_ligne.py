@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
 
-import politique_de_ligne as pl  # noqa: E402
+import politique_de_ligne as pl
 
 MIGRATIONS = ROOT / "database" / "migrations" / "pending"
 
@@ -53,8 +53,8 @@ def test_une_table_a_proprietaire_complete_n_a_aucun_constat():
 @pytest.mark.parametrize("retire, attendu", [
     ("ALTER TABLE notes ENABLE ROW LEVEL SECURITY;\n", "ENABLE ROW LEVEL SECURITY absent"),
     ("ALTER TABLE notes FORCE ROW LEVEL SECURITY;\n", "FORCE ROW LEVEL SECURITY absent"),
-    ("CREATE TRIGGER notes_sans_truncate BEFORE TRUNCATE ON notes\n"
-     "  FOR EACH STATEMENT EXECUTE FUNCTION todo_refuser_truncate();\n", "BEFORE TRUNCATE"),
+    (("CREATE TRIGGER notes_sans_truncate BEFORE TRUNCATE ON notes\n"
+      "  FOR EACH STATEMENT EXECUTE FUNCTION todo_refuser_truncate();\n"), "BEFORE TRUNCATE"),
 ])
 def test_une_piece_manquante_de_la_barriere_rougit(retire, attendu):
     """SEC-K39 : sans FORCE, le login propriétaire de la table passerait outre la politique."""

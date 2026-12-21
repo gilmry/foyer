@@ -6,8 +6,9 @@ app/http/common.py), puis PASSÉE aux cas d'usage. Aucun `Depends` ne descend da
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
@@ -26,9 +27,23 @@ from app.application.todo.toggle_todo import ToggleTodo
 from app.http import common
 from app.http.common import Caller
 from app.http.schemas import (
-    AccountView, CodeInput, CredentialsInput, DeleteResult, EnrolmentView, EraseInput, EraseResult, Error,
-    ErrorList, Health,
-    LoginView, LogoutResult, RecoveryCodesView, TodoCreateInput, TodoList, TodoView, TokenView,
+    AccountView,
+    CodeInput,
+    CredentialsInput,
+    DeleteResult,
+    EnrolmentView,
+    EraseInput,
+    EraseResult,
+    Error,
+    ErrorList,
+    Health,
+    LoginView,
+    LogoutResult,
+    RecoveryCodesView,
+    TodoCreateInput,
+    TodoList,
+    TodoView,
+    TokenView,
 )
 
 # Ni /docs ni /openapi.json en service : le contrat est un fichier versionné (openapi/), et les
@@ -89,30 +104,37 @@ def get_persistence() -> Iterator[Persistence]:
         yield p
 
 
-def caller(request: Request, p: Persistence = Depends(get_persistence),
-           _b=Security(_bearer), _c=Security(_cookie)) -> Caller:
+# Dépendances déclarées une fois, en `Annotated` : aucun appel dans les valeurs par défaut.
+Pers = Annotated[Persistence, Depends(get_persistence)]
+Porteur = Annotated[object, Security(_bearer)]
+Session = Annotated[object, Security(_cookie)]
+Partielle = Annotated[object, Security(_preauth)]
+
+
+def caller(request: Request, p: Pers,
+           _b: Porteur, _c: Session) -> Caller:
     who = common.identify(request, p)
     common.require_json(request)  # après l'identité : sans elle, la réponse reste 401
     return who
 
 
-def session_caller(request: Request, p: Persistence = Depends(get_persistence),
-                   _c=Security(_cookie)) -> Caller:
+def session_caller(request: Request, p: Pers,
+                   _c: Session) -> Caller:
     """Routes réservées à la session du navigateur (émission d'un jeton porteur)."""
     who = common.identify(request, p)
     common.require_json(request)
     return who
 
 
-def verify_caller(request: Request, p: Persistence = Depends(get_persistence),
-                  _p=Security(_preauth)) -> Caller:
+def verify_caller(request: Request, p: Pers,
+                  _p: Partielle) -> Caller:
     who = common.identify_second_factor(request, p, common.VERIFY_KINDS, session_allowed=False)
     common.require_json(request)
     return who
 
 
-def enrolment_caller(request: Request, p: Persistence = Depends(get_persistence),
-                     _p=Security(_preauth), _c=Security(_cookie)) -> Caller:
+def enrolment_caller(request: Request, p: Pers,
+                     _p: Partielle, _c: Session) -> Caller:
     who = common.identify_second_factor(request, p, common.ENROLMENT_KINDS, session_allowed=True)
     common.require_json(request)
     return who
@@ -124,6 +146,12 @@ def same_origin(request: Request) -> None:
 
 
 # --- Santé ---
+
+Identite = Annotated[Caller, Depends(caller)]
+IdentiteDeSession = Annotated[Caller, Depends(session_caller)]
+IdentiteAVerifier = Annotated[Caller, Depends(verify_caller)]
+IdentiteAEnroler = Annotated[Caller, Depends(enrolment_caller)]
+
 
 @app.get("/api/health", response_model=Health, operation_id="health",
          responses={503: {"model": Health}})
@@ -141,14 +169,14 @@ def health(response: Response) -> dict:
 @app.post("/api/auth/register", response_model=AccountView, status_code=201, operation_id="register",
           responses={400: {"model": ErrorList}, 403: {"model": Error}, 409: {"model": Error}, **_BODY},
           dependencies=[Depends(same_origin)])
-def register(body: CredentialsInput, p: Persistence = Depends(get_persistence)) -> dict:
+def register(body: CredentialsInput, p: Pers) -> dict:
     return common.register(p, body.email, body.password).to_view()
 
 
 @app.post("/api/auth/login", response_model=LoginView, operation_id="login",
           responses={401: {"model": Error}, 403: {"model": Error}, 429: {"model": Error}, **_BODY},
           dependencies=[Depends(same_origin)])
-def login(body: CredentialsInput, response: Response, p: Persistence = Depends(get_persistence)) -> dict:
+def login(body: CredentialsInput, response: Response, p: Pers) -> dict:
     issued = common.log_in(p, body.email, body.password)
     common.set_session_cookie(response, issued)
     return common.login_view(issued, body.email)
@@ -158,8 +186,8 @@ def login(body: CredentialsInput, response: Response, p: Persistence = Depends(g
 
 @app.post("/api/auth/second-factor/verify", response_model=AccountView, operation_id="verifySecondFactor",
           responses={**_AUTH, 429: {"model": Error}, **_BODY})
-def verify_second_factor(body: CodeInput, response: Response, who: Caller = Depends(verify_caller),
-                         p: Persistence = Depends(get_persistence)) -> dict:
+def verify_second_factor(body: CodeInput, response: Response, who: IdentiteAVerifier,
+                         p: Pers) -> dict:
     issued = common.verify_second_factor(p, who, body.code)
     common.set_session_cookie(response, issued)
     return common.account_view(p, who.identity)
@@ -167,42 +195,42 @@ def verify_second_factor(body: CodeInput, response: Response, who: Caller = Depe
 
 @app.post("/api/auth/second-factor/enrolment", response_model=EnrolmentView,
           operation_id="startSecondFactorEnrolment", responses={**_AUTH, 409: {"model": Error}})
-def start_enrolment(who: Caller = Depends(enrolment_caller), p: Persistence = Depends(get_persistence)) -> dict:
+def start_enrolment(who: IdentiteAEnroler, p: Pers) -> dict:
     return common.start_enrolment(p, who)
 
 
 @app.post("/api/auth/second-factor/enrolment/confirm", response_model=RecoveryCodesView,
           operation_id="confirmSecondFactorEnrolment",
           responses={**_AUTH, 409: {"model": Error}, 429: {"model": Error}, **_BODY})
-def confirm_enrolment(body: CodeInput, response: Response, who: Caller = Depends(enrolment_caller),
-                      p: Persistence = Depends(get_persistence)) -> dict:
+def confirm_enrolment(body: CodeInput, response: Response, who: IdentiteAEnroler,
+                      p: Pers) -> dict:
     view, issued = common.confirm_enrolment(p, who, body.code)
     common.set_session_cookie(response, issued)
     return view
 
 
 @app.post("/api/auth/token", response_model=TokenView, operation_id="issueToken", responses=_AUTH)
-def issue_token(who: Caller = Depends(session_caller), p: Persistence = Depends(get_persistence)) -> dict:
+def issue_token(who: IdentiteDeSession, p: Pers) -> dict:
     return common.token_view(common.issue_token(p, who))
 
 
 @app.post("/api/auth/logout", response_model=LogoutResult, operation_id="logout", responses=_AUTH)
-def logout(response: Response, who: Caller = Depends(caller),
-           p: Persistence = Depends(get_persistence)) -> dict:
+def logout(response: Response, who: Identite,
+           p: Pers) -> dict:
     result = common.log_out(p, who)
     common.clear_session_cookie(response)
     return result
 
 
 @app.get("/api/auth/me", response_model=AccountView, operation_id="me", responses=_AUTH)
-def me(who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
+def me(who: Identite, p: Pers) -> dict:
     return common.account_view(p, who.identity)
 
 
 @app.delete("/api/auth/me", response_model=EraseResult, operation_id="eraseAccount",
             responses={400: {"model": ErrorList}, **_AUTH, **_BODY, **_CLES})
-def erase_account(body: EraseInput, response: Response, who: Caller = Depends(session_caller),
-                  p: Persistence = Depends(get_persistence)) -> dict:
+def erase_account(body: EraseInput, response: Response, who: IdentiteDeSession,
+                  p: Pers) -> dict:
     result = common.erase_account(p, who, body.confirmation)
     common.clear_session_cookie(response)
     return result
@@ -211,33 +239,33 @@ def erase_account(body: EraseInput, response: Response, who: Caller = Depends(se
 # --- Todos (toutes protégées ; le propriétaire est l'identité de l'appelant) ---
 
 @app.get("/api/todos", response_model=TodoList, operation_id="listTodos", responses={**_AUTH, **_CLES})
-def list_todos(who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
+def list_todos(who: Identite, p: Pers) -> dict:
     return {"items": ListTodos(p.todos).execute(who.identity)}
 
 
 @app.post("/api/todos", response_model=TodoView, status_code=201, operation_id="createTodo",
           responses={400: {"model": ErrorList}, **_AUTH, **_BODY, **_CLES})
-def create_todo(body: TodoCreateInput, who: Caller = Depends(caller),
-                p: Persistence = Depends(get_persistence)) -> dict:
+def create_todo(body: TodoCreateInput, who: Identite,
+                p: Pers) -> dict:
     todo = CreateTodo(p.todos, RealClock(), UuidGenerator()).execute(who.identity, body.model_dump())
     return todo.to_view()
 
 
 @app.get("/api/todos/{id}", response_model=TodoView, operation_id="getTodo",
          responses={404: {"model": Error}, **_AUTH, **_CLES})
-def get_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
+def get_todo(id: str, who: Identite, p: Pers) -> dict:
     return GetTodo(p.todos).execute(who.identity, id).to_view()
 
 
 @app.patch("/api/todos/{id}", response_model=TodoView, operation_id="toggleTodo",
            responses={404: {"model": Error}, **_AUTH, **_CLES})
-def toggle_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
+def toggle_todo(id: str, who: Identite, p: Pers) -> dict:
     return ToggleTodo(p.todos, RealClock()).execute(who.identity, id).to_view()
 
 
 @app.delete("/api/todos/{id}", response_model=DeleteResult, operation_id="deleteTodo",
             responses={404: {"model": Error}, **_AUTH, **_CLES})
-def delete_todo(id: str, who: Caller = Depends(caller), p: Persistence = Depends(get_persistence)) -> dict:
+def delete_todo(id: str, who: Identite, p: Pers) -> dict:
     return DeleteTodo(p.todos).execute(who.identity, id)
 
 

@@ -13,6 +13,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Lint ramené sous son niveau de `main`** : les constats de ruff ajoutés par le nivellement
+  sont corrigés (imports, f-strings, variables inutilisées) ; les routes FastAPI déclarent leurs
+  dépendances en `Annotated` (`Pers`, `Identite`…) au lieu d'appels dans les valeurs par défaut.
+  Contrat servi inchangé (C1). Restent, à l'identique de `kit-actix`, les constats de
+  `harness/secrets/`.
+  - **Zone** : `app/http/api.py`, harnais, tests. **Conduite** : aucune ; une route nouvelle d'un
+    projet suit le modèle `Annotated` (la forme `= Depends(...)` reste acceptée par FastAPI).
 - ➕ **Maquette : chaque réponse de succès du contrat porte son exemple** (`harness/exemples_contrat.py`,
   étape 0 du gate `maquette`, avec son témoin : le contrat privé de ses exemples est refusé). Sans
   exemple, Prism inventait une réponse depuis le schéma.
