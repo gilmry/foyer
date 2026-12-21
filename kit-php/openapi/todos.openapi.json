@@ -69,6 +69,81 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "eraseAccount",
+        "summary": "Efface le compte de l'appelant et rend ses données illisibles (droit à l'effacement)",
+        "description": "Depuis la session du navigateur seulement (jamais par jeton porteur), avec la phrase « effacer mon compte » recopiée. Les clés de la personne sont détruites d'abord (ADR-002), puis ses tâches, ses jetons et son compte ; la session est fermée.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EffacementInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Compte effacé ; cookie de session retiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide, champ inconnu ou phrase de confirmation absente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Demandé par jeton porteur, ou origine refusée (CSRF)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés indisponible : rien n'est effacé",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/login": {
@@ -1090,6 +1165,38 @@
             "defg-hjkm-npqr",
             "stuv-wxyz-2345"
           ]
+        }
+      },
+      "EffacementInput": {
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "La phrase « effacer mon compte », recopiée"
+          }
+        },
+        "example": {
+          "confirmation": "effacer mon compte"
+        }
+      },
+      "Erased": {
+        "type": "object",
+        "required": [
+          "erased"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "erased": {
+            "type": "boolean"
+          }
+        },
+        "example": {
+          "erased": true
         }
       }
     }

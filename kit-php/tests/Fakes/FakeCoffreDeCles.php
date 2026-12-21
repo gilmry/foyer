@@ -44,11 +44,25 @@ final class FakeCoffreDeCles implements CoffreDeCles
         $this->cles[$cleId] = ['personne' => $personne, 'cle' => $enveloppee, 'active' => true];
     }
 
+    public function desactiver(string $personne): void
+    {
+        foreach ($this->cles as $id => $c) {
+            if ($c['personne'] === $personne) {
+                $this->cles[$id]['active'] = false;
+            }
+        }
+    }
+
     public function detruireTout(string $personne, string $motif, \DateTimeImmutable $quand, int $retentionS): int
+    {
+        return $this->detruireSauf($personne, '', $motif, $quand, $retentionS);
+    }
+
+    public function detruireSauf(string $personne, string $garder, string $motif, \DateTimeImmutable $quand, int $retentionS): int
     {
         $n = 0;
         foreach ($this->cles as $id => $c) {
-            if ($c['personne'] === $personne) {
+            if ($c['personne'] === $personne && (string) $id !== $garder) {
                 $this->journal[$id] = ['motif' => $motif, 'quand' => $quand, 'fin' => $quand->modify("+{$retentionS} seconds")];
                 unset($this->cles[$id]);
                 $n++;

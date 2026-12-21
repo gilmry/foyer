@@ -15,6 +15,11 @@ declare(strict_types=1);
  *                       personne sous la version courante (ADR-002, point 6.2).
  *   replay-journal      après la restauration d'une sauvegarde du coffre : redétruit les clés
  *                       journalisées (ADR-002, point 5).
+ *   renew-keys <courriel>|--all
+ *                       clés de personne exposées : nouvelle clé, données réécrites dessous, PUIS
+ *                       anciennes clés détruites, motif compromission (ADR-002, point 6.3).
+ *   protect-existing    rétrofit : protège les valeurs claires héritées, par lots, rejouable
+ *                       (ADR-002, point 4).
  *
  * Le mot de passe et le jeton ne passent jamais en argument (ils resteraient dans l'historique et
  * la liste des processus). Sans Composer : même format de hachage que l'adaptateur API Platform.
@@ -23,7 +28,9 @@ use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Protection\EffacerPersonne;
+use TodoApp\Application\Protection\ProtegerExistant;
 use TodoApp\Application\Protection\ReenvelopperCles;
+use TodoApp\Application\Protection\RenouvelerCles;
 use TodoApp\Config;
 use TodoApp\Domain\Account\AccountRules;
 use TodoApp\Domain\Account\AccountValidationException;
@@ -32,11 +39,12 @@ use TodoApp\Domain\Account\EmailAlreadyUsedException;
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 [$command, $email] = [$argv[1] ?? '', $argv[2] ?? ''];
-$sansCourriel = in_array($command, ['rewrap', 'replay-journal'], true);
-$avecCourriel = in_array($command, ['create', 'token', 'erase', 'reset-second-factor'], true);
+$sansCourriel = in_array($command, ['rewrap', 'replay-journal', 'protect-existing'], true);
+$avecCourriel = in_array($command, ['create', 'token', 'erase', 'reset-second-factor', 'renew-keys'], true);
 if (!($sansCourriel && $email === '') && !($avecCourriel && $email !== '') || isset($argv[3])) {
-    fwrite(STDERR, "usage : php bin/account.php create|token|erase|reset-second-factor <courriel>\n"
-        . "        php bin/account.php rewrap|replay-journal\n");
+    fwrite(STDERR, "usage : php bin/account.php create|token|erase|reset-second-factor|renew-keys <courriel>\n"
+        . "        php bin/account.php renew-keys --all\n"
+        . "        php bin/account.php rewrap|replay-journal|protect-existing\n");
     exit(2);
 }
 
@@ -52,6 +60,36 @@ try {
     }
     if ($command === 'replay-journal') {
         printf("replay-journal : %d ligne(s)\n", $services->coffre()->rejouerJournal());
+        exit(0);
+    }
+    if ($command === 'protect-existing') {
+        $bilan = (new ProtegerExistant($services->accounts(), $services->todos(), $services->protecteur()))->execute();
+        printf("protect-existing : %d personne(s), %d tâche(s) protégée(s)\n", $bilan['personnes'], $bilan['taches']);
+        exit(0);
+    }
+    if ($command === 'renew-keys') {
+        // Une personne (par son courriel) ou toutes (--all) ; rien n'est affiché de la personne.
+        if ($email === '--all') {
+            $personnes = [];
+            for ($apres = null; ($lot = $services->accounts()->ids($apres, 100)) !== []; $apres = end($lot)) {
+                array_push($personnes, ...$lot);
+            }
+        } else {
+            $account = $services->accounts()->findByEmail(AccountRules::normalizeEmail($email));
+            if ($account === null) {
+                fwrite(STDERR, "compte inconnu\n");
+                exit(1);
+            }
+            $personnes = [$account->id()];
+        }
+        $renouveler = new RenouvelerCles($services->todos(), $services->protecteur());
+        $taches = $detruites = 0;
+        foreach ($personnes as $personne) {
+            $bilan = $renouveler->execute($personne);
+            $taches += $bilan['taches'];
+            $detruites += $bilan['detruites'];
+        }
+        printf("renew-keys : %d personne(s), %d tâche(s) réécrite(s), %d ancienne(s) clé(s) détruite(s)\n", count($personnes), $taches, $detruites);
         exit(0);
     }
     if ($command === 'reset-second-factor') {

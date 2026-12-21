@@ -16,4 +16,12 @@ interface AccountRepository
 
     /** Supprime le compte (et ses jetons) ; rend vrai s'il existait (droit à l'effacement). */
     public function delete(string $id): bool;
+
+    /**
+     * Identifiants des comptes, par ordre croissant, après `$apres` (parcours par lots des outils
+     * d'exploitation : `renew-keys --all`, `protect-existing`).
+     *
+     * @return list<string>
+     */
+    public function ids(?string $apres, int $taille): array;
 }

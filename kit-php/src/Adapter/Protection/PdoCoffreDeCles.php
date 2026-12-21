@@ -36,18 +36,28 @@ final class PdoCoffreDeCles implements CoffreDeCles
             ->execute([$cleId, $personne, $enveloppee->valeur, $quand->format('Y-m-d H:i:s')]);
     }
 
+    public function desactiver(string $personne): void
+    {
+        $this->db->prepare('UPDATE cles_personnes SET active = 0 WHERE personne_id = ? AND active = 1')->execute([$personne]);
+    }
+
     public function detruireTout(string $personne, string $motif, \DateTimeImmutable $quand, int $retentionS): int
+    {
+        return $this->detruireSauf($personne, '', $motif, $quand, $retentionS);
+    }
+
+    public function detruireSauf(string $personne, string $garder, string $motif, \DateTimeImmutable $quand, int $retentionS): int
     {
         $this->db->beginTransaction();
         try {
-            $s = $this->db->prepare('SELECT cle_id FROM cles_personnes WHERE personne_id = ? FOR UPDATE');
-            $s->execute([$personne]);
+            $s = $this->db->prepare('SELECT cle_id FROM cles_personnes WHERE personne_id = ? AND cle_id <> ? FOR UPDATE');
+            $s->execute([$personne, $garder]);
             $ids = $s->fetchAll(PDO::FETCH_COLUMN);
             $journal = $this->db->prepare('INSERT IGNORE INTO destructions (cle_id, detruite_le, fin_retention, motif) VALUES (?, ?, ?, ?)');
             foreach ($ids as $id) {
                 $journal->execute([$id, $quand->format('Y-m-d H:i:s'), $quand->modify('+' . max(0, $retentionS) . ' seconds')->format('Y-m-d H:i:s'), $motif]);
             }
-            $this->db->prepare('DELETE FROM cles_personnes WHERE personne_id = ?')->execute([$personne]);
+            $this->db->prepare('DELETE FROM cles_personnes WHERE personne_id = ? AND cle_id <> ?')->execute([$personne, $garder]);
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();

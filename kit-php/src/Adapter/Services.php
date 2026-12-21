@@ -31,7 +31,6 @@ use TodoApp\Domain\Protection\Chiffreur;
 use TodoApp\Domain\Protection\CoffreDeCles;
 use TodoApp\Domain\Todo\Clock;
 use TodoApp\Domain\Todo\IdGenerator;
-use TodoApp\Domain\Todo\TodoRepository;
 
 /**
  * Racine de composition des adaptateurs : la MÊME pour l'adaptateur vanilla, l'adaptateur
@@ -40,7 +39,7 @@ use TodoApp\Domain\Todo\TodoRepository;
 final class Services
 {
     private ?PDO $pdo = null;
-    private ?TodoRepository $todos = null;
+    private ?ProtectedTodoRepository $todos = null;
     private ?PDO $clesPdo = null;
     private ?Protecteur $protecteur = null;
 
@@ -60,7 +59,7 @@ final class Services
         return $this->pdo ??= Database::connect($this->config);
     }
 
-    public function todos(): TodoRepository
+    public function todos(): ProtectedTodoRepository
     {
         // Le port est toujours décoré : en `clair`, une valeur déjà protégée rend 503 au lieu d'être
         // servie chiffrée (ADR-002 du kit, point 4).

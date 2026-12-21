@@ -50,6 +50,9 @@ def regles_du_contrat(contrat: dict) -> list[str]:
             if op.get("operationId") == "issueToken" and (requis != {"sessionCookie"} or "requestBody" in op):
                 sortie.append(f"C1: {verbe.upper()} {chemin} (issueToken) doit exiger la seule session, sans "
                               "identifiants dans le corps : aucun jeton sur le seul mot de passe (foyer#46)")
+            if op.get("operationId") == "eraseAccount" and requis != {"sessionCookie"}:
+                sortie.append(f"C1: {verbe.upper()} {chemin} (eraseAccount) doit exiger la seule session : "
+                              "un jeton porteur n'efface pas un compte (ADR-002 §5)")
             attendu = SECOND_FACTEUR.get(op.get("operationId"))
             if attendu is None and "preauthCookie" in requis:
                 sortie.append(f"C1: {verbe.upper()} {chemin} accepte la session partielle du second facteur "

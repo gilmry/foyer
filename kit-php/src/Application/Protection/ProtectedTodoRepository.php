@@ -55,6 +55,32 @@ final class ProtectedTodoRepository implements TodoRepository
         return $this->inner->deleteAllOf($ownerId);
     }
 
+    public const LOT = 100;
+
+    /**
+     * Réécrit toutes les tâches de la personne sous sa clé ACTIVE : après un renouvellement, ou
+     * pour protéger des valeurs claires héritées (`$seulementClaires`, rétrofit, ADR-002 point 4).
+     * Une tâche illisible (clé détruite) est laissée telle quelle. Rend le nombre de réécrites.
+     */
+    public function reecrire(string $ownerId, bool $seulementClaires = false): int
+    {
+        $n = 0;
+        for ($offset = 0; ($lot = $this->inner->findAll($ownerId, self::LOT, $offset)) !== []; $offset += self::LOT) {
+            foreach ($lot as $brute) {
+                if ($seulementClaires && Protecteur::protegee($brute->title())) {
+                    continue;
+                }
+                $ouverte = $this->ouvrir($ownerId, $brute);
+                if ($ouverte !== null) {
+                    $this->save($ownerId, $ouverte);
+                    $n++;
+                }
+            }
+        }
+
+        return $n;
+    }
+
     public static function contexte(string $id): string
     {
         return 'todo:' . $id . ':title';

@@ -150,6 +150,27 @@ echo "▶ parcours de référence et cloisonnement — jeton porteur (sans en-t�
 A=(-H "@$E2E_TMP/a.hdr"); B=(-H "@$E2E_TMP/b.hdr")
 e2e_parcours A B
 
+if e2e_complet; then
+echo "▶ SEC-K46 droit à l'effacement par l'API : depuis la session, phrase recopiée, jamais par jeton"
+C_EMAIL="efface-$RANDOM-$(date +%s)@exemple.test"; C_PASS="mdp-efface-$(openssl rand -hex 12)"; JC="$E2E_TMP/c.jar"
+printf '%s\n' "$C_PASS" | kit_php php bin/account.php create "$C_EMAIL" >/dev/null 2>&1 || ko "création du compte à effacer"
+e2e_session C "$C_EMAIL" "$C_PASS" "$JC"
+EFF='{"confirmation":"effacer mon compte"}'
+assert "C : une tâche créée → 201" 201 "$(code -X POST "$BASE/api/todos" "${JSON[@]}" "${ORIGINE[@]}" -b "$JC" -d '{"title":"à effacer"}')"
+assert "C : POST /api/tokens depuis sa session → 201" 201 "$(corps "$f" -X POST "$BASE/api/tokens" -b "$JC" "${ORIGINE[@]}")"
+TC="$(champ token < "$f")"
+assert "@negative SEC-K46 DELETE /api/me par jeton porteur → 403 (un jeton volé n'efface pas un compte)" 403 "$(printf '%s' "$EFF" | code -X DELETE "$BASE/api/me" "${JSON[@]}" -H "Authorization: Bearer $TC" --data-binary @-)"
+assert "@negative SEC-K10 DELETE /api/me avec la session, sans origine → 403 (CSRF)" 403 "$(printf '%s' "$EFF" | code -X DELETE "$BASE/api/me" "${JSON[@]}" -b "$JC" --data-binary @-)"
+assert "@negative SEC-K46 DELETE /api/me, phrase absente ou fausse → 400" 400 "$(code -X DELETE "$BASE/api/me" "${JSON[@]}" "${ORIGINE[@]}" -b "$JC" -d '{"confirmation":"oui"}')"
+assert "@negative SEC-K46 DELETE /api/me, champ inconnu → 400" 400 "$(code -X DELETE "$BASE/api/me" "${JSON[@]}" "${ORIGINE[@]}" -b "$JC" -d '{"confirmation":"effacer mon compte","id":"autre"}')"
+assert "@security SEC-K46 DELETE /api/me depuis la session, phrase recopiée → 200" 200 "$(printf '%s' "$EFF" | corps "$f" -X DELETE "$BASE/api/me" "${JSON[@]}" "${ORIGINE[@]}" -b "$JC" -c "$JC" --data-binary @- -D "$f.h")"
+verifier "SEC-K46 réponse {\"erased\":true}" grep -q '"erased":true' "$f"
+verifier "SEC-K46 cookie de session retiré" grep -qiE '^set-cookie: kit_session=(deleted|;)' "$f.h"
+assert "SEC-K46 après effacement, la session ne vaut plus rien → 401" 401 "$(code "$BASE/api/me" -b "$JC")"
+assert "SEC-K46 après effacement, le jeton émis ne vaut plus rien → 401" 401 "$(code "$BASE/api/todos" -H "Authorization: Bearer $TC")"
+assert "SEC-K46 après effacement, le mot de passe ne connecte plus → 401" 401 "$(identifiants "$C_EMAIL" "$C_PASS" | code -X POST "$BASE/api/login" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-)"
+fi
+
 echo "▶ documentation OpenAPI produite par API Platform"
 assert "GET /api/docs.jsonopenapi sans identité → 401" 401 "$(code "$BASE/api/docs.jsonopenapi")"
 assert "GET /api/docs.jsonopenapi → 200" 200 "$(corps "$f" "$BASE/api/docs.jsonopenapi" "${A[@]}")"

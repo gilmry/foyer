@@ -30,6 +30,18 @@ interface CoffreDeCles
      */
     public function detruireTout(string $personne, string $motif, \DateTimeImmutable $quand, int $retentionS): int;
 
+    /**
+     * Renouvellement (ADR-002, point 6.3) : la clé active de la personne cesse de l'être ; elle
+     * reste lisible jusqu'à sa destruction. La clé suivante s'ajoute par `ajouter`.
+     */
+    public function desactiver(string $personne): void;
+
+    /**
+     * Détruit les clés de la personne SAUF `$garder` (la nouvelle), journalisées comme par
+     * `detruireTout`. Rend le nombre de clés détruites.
+     */
+    public function detruireSauf(string $personne, string $garder, string $motif, \DateTimeImmutable $quand, int $retentionS): int;
+
     /** Après la restauration d'une sauvegarde du coffre : redétruit les clés du journal. */
     public function rejouerJournal(): int;
 

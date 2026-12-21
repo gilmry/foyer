@@ -43,3 +43,9 @@ def test_security_k38_le_code_ne_se_verifie_que_sur_la_session_partielle() -> No
     contrat = copy.deepcopy(CONTRAT)
     _op(contrat, "verifySecondFactor")["security"] = [{"preauthCookie": []}, {"sessionCookie": []}]
     assert any("verifySecondFactor" in e for e in regles_du_contrat(contrat))
+
+
+def test_security_k46_un_effacement_par_jeton_porteur_rougit() -> None:  # @security SEC-K46
+    contrat = copy.deepcopy(CONTRAT)
+    _op(contrat, "eraseAccount")["security"] = [{"sessionCookie": []}, {"bearerToken": []}]
+    assert any("eraseAccount" in e for e in regles_du_contrat(contrat))

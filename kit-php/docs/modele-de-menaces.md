@@ -65,6 +65,8 @@ moitié de SEC-K41 s'applique : une valeur déjà protégée n'est jamais servie
 | SEC-K43 | Une clé de données n'est conservée qu'enveloppée par la clé maîtresse ; jamais persistée, affichée ni sérialisée en clair | vol du coffre de clés ; fuite par un journal | ADR-002 §2 |
 | SEC-K44 | Après une rotation, chaque clé est réenveloppée sous la version courante par le service de clés (jamais en clair), sans ressusciter une clé détruite entre-temps ; une enveloppe ancienne volée ne s'ouvre plus une fois le minimum relevé | enveloppe volée avant la rotation | ADR-002 §6 |
 | SEC-K45 | La variante `local` (clé maîtresse dans la configuration) est refusée dès qu'une adresse publique est posée ; les accès à OpenBao (AppRole, jeton du mode dev) sont exclusifs et un accès incomplet est refusé, sans écho d'un secret | clé maîtresse en production dans un fichier ; jeton racine en production | ADR-002 §3, §8 |
+| SEC-K46 | Effacement par l'API (`DELETE /api/me`) : depuis la session du navigateur seulement, jamais par jeton porteur, sous contrôle d'origine, avec la phrase « effacer mon compte » recopiée ; ensuite la session, les jetons et le mot de passe ne valent plus rien | jeton volé ou requête forgée qui efface un compte ; effacement d'un clic | ADR-002 §5 |
+| SEC-K47 | Renouvellement des clés de personne (`account.php renew-keys`) : nouvelle clé, données réécrites dessous, PUIS anciennes clés détruites (motif `compromission`, journalisées sans donnée personnelle) ; aucune donnée perdue, aucune ancienne clé gardée | clé de personne exposée (mémoire du backend) ; rotation qui perd des données | ADR-002 §6.3 |
 
 ## Démonstration : domaine Todo
 

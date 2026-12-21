@@ -233,6 +233,7 @@ final class Kernel extends BaseKernel
         $c = AccountController::class;
         $routes->add('kit_health', '/api/health')->controller([$c, 'health'])->methods(['GET']);
         $routes->add('kit_me', '/api/me')->controller([$c, 'me'])->methods(['GET']);
+        $routes->add('kit_erase', '/api/me')->controller([$c, 'eraseAccount'])->methods(['DELETE']);
         $routes->add('kit_register', '/api/register')->controller([$c, 'register'])->methods(['POST']);
         $routes->add('kit_token_issue', '/api/tokens')->controller([$c, 'issueToken'])->methods(['POST']);
         $routes->add('kit_2fa_verify', '/api/auth/second-factor/verify')->controller([$c, 'verifySecondFactor'])->methods(['POST']);

@@ -71,17 +71,38 @@
 - **Conteneurs et ports propres au kit** (`todo-php-openbao`, port 18210 et suivants), pour qu'un
   gate de kit-actix joué en même temps ne partage ni ne détruise le même OpenBao.
 
+## Ajouts du 2026-12-20 (vague 4 du nivellement)
+
+- **Effacement par l'API** : `DELETE /api/me` (`eraseAccount`, corps `EffacementInput`, réponse
+  `Erased`, mêmes schémas que kit-actix ; chemin `/api/me` du kit au lieu de `/api/auth/me`).
+  Depuis la session du navigateur seulement (`sessionCookie`), sous contrôle d'origine, phrase
+  « effacer mon compte » recopiée ; un jeton porteur reçoit 403 (un jeton volé n'efface pas un
+  compte). Même cas d'usage que `account.php erase` (`EffacerPersonne`), puis déconnexion. La règle
+  C1 du gate `verify` rougit si l'opération accepte autre chose que la session. **L'adaptateur
+  vanilla ne la sert pas** : il n'a que le jeton porteur (ADR-001), et l'effacement est par
+  contrat refusé au jeton ; la servir n'y donnerait que des 403. Elle figure parmi les opérations
+  « à servir » de vanilla, comme la connexion. Exigence SEC-K46.
+- **Renouvellement des clés de personne** (point 6.3 de kit-actix) : `account.php renew-keys
+  <courriel>|--all` — l'ancienne clé cesse d'être active (reste lisible), une nouvelle est tirée,
+  les tâches sont réécrites dessous, **puis** les anciennes clés sont détruites (motif
+  `compromission`, journalisées). Une interruption avant la destruction ne perd rien ; on rejoue.
+  Exigence SEC-K47, deux mutants déclarés.
+- **`account.php protect-existing`** (point 4) : protège par lots les libellés clairs hérités,
+  personne par personne ; rejouable (une valeur déjà protégée n'est pas réécrite).
+
 ## Ce qui reste (foyer#59)
 
-- **Courriel chiffré et index aveugle** (point 11 de kit-actix) : le courriel du compte reste en
-  clair (collation binaire, ADR-001). Une sauvegarde de la base métier restaurée après un
-  effacement rend donc le compte (courriel, hachage), mais aucune de ses données. Suite :
-  `accounts.email` chiffré sous la clé de la personne, `email_index` HMAC par
-  `transit/hmac/<clé>-index` (la politique AppRole et la clé d'index sont déjà posées par les
-  outils copiés), `account.php protect-existing`.
-- **Renouvellement des clés de personne** (`renew-keys` de kit-actix, point 6.3).
-- **Effacement par l'API** (`DELETE /api/me` avec phrase de confirmation) : un changement du
-  contrat, à écrire d'abord dans `openapi/todos.openapi.json`, puis dans les deux adaptateurs HTTP.
+- **Courriel chiffré et index aveugle** (point 11 de kit-actix) : non fait dans cette vague, faute
+  de temps, pas faute de sens (PHP a tout ce qu'il faut : `transit/hmac` d'OpenBao pour l'index,
+  le `Protecteur` pour le chiffré). Le courriel du compte reste en clair (collation binaire,
+  ADR-001). Une sauvegarde de la base métier restaurée après un effacement rend donc le compte
+  (courriel, hachage), mais aucune de ses données. Suite : `accounts.email` chiffré sous la clé
+  de la personne, `email_index` HMAC par `transit/hmac/<clé>-index` (la politique AppRole et la
+  clé d'index sont déjà posées par les outils copiés), recherche de connexion par l'index,
+  `protect-existing` étendu aux courriels, `renew-keys` qui rechiffre le courriel avant de
+  détruire l'ancienne clé, migration qui ne redescend pas tant qu'un courriel est chiffré.
+- **Preuve de bout en bout de `renew-keys` et `protect-existing`** contre OpenBao (gate
+  `effacement`) : prouvés aujourd'hui par les tests du domaine et les mutants seulement.
 
 ## Conséquences
 

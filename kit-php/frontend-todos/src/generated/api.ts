@@ -79,6 +79,14 @@ export interface RecoveryCodesView {
   recoveryCodes: string[];
 }
 
+export interface EffacementInput {
+  confirmation: string;
+}
+
+export interface Erased {
+  erased: boolean;
+}
+
 // Schémas de sécurité du contrat (components.securitySchemes).
 export const securitySchemes = {
   sessionCookie: { type: 'apiKey', in: 'cookie', name: 'kit_session' },
@@ -90,6 +98,7 @@ export const securitySchemes = {
 export const operationSecurity = {
   health: [],
   me: ['sessionCookie', 'bearerToken'],
+  eraseAccount: ['sessionCookie'],
   login: [],
   verifySecondFactor: ['preauthCookie'],
   startSecondFactorEnrolment: ['preauthCookie', 'sessionCookie'],
@@ -118,6 +127,8 @@ export function createTodosClient(transport: Transport) {
       transport(`api/health`, { method: 'GET' }) as Promise<Health>,
     me: (): Promise<Account> =>
       transport(`api/me`, { method: 'GET' }) as Promise<Account>,
+    eraseAccount: (input: EffacementInput): Promise<Erased> =>
+      transport(`api/me`, { method: 'DELETE', body: JSON.stringify(input) }) as Promise<Erased>,
     login: (input: Credentials): Promise<LoginView> =>
       transport(`api/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<LoginView>,
     verifySecondFactor: (input: CodeInput): Promise<Account> =>

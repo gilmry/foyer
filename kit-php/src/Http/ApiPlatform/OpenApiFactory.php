@@ -70,7 +70,14 @@ final class OpenApiFactory implements OpenApiFactoryInterface
         $paths->addPath('/api/register', new PathItem(post: $public('register', 'Crée un compte (si l\'inscription est ouverte)', ['202' => ['description' => 'Demande acceptée (même réponse que le courriel ait déjà un compte ou non)'], '403' => ['description' => 'Inscription fermée'], '422' => ['description' => 'Validation refusée'], '429' => ['description' => 'Trop de demandes']], $credentials)));
         $paths->addPath('/api/tokens', new PathItem(post: $secured('issueToken', 'Émet un jeton porteur, depuis une session récente', ['201' => ['description' => 'Jeton émis'], '401' => ['description' => 'Session absente ou trop ancienne']], [['sessionCookie' => []]])));
         $paths->addPath('/api/tokens/current', new PathItem(delete: $secured('revokeToken', 'Révoque le jeton porteur courant', ['204' => ['description' => 'Jeton révoqué']], [['bearerToken' => []]])));
-        $paths->addPath('/api/me', new PathItem(get: $secured('me', 'Compte courant', ['200' => ['description' => 'Compte courant'], '401' => ['description' => 'Authentification requise']])));
+        $confirmation = new RequestBody(content: new \ArrayObject(['application/json' => ['schema' => [
+            'type' => 'object', 'required' => ['confirmation'], 'additionalProperties' => false,
+            'properties' => ['confirmation' => ['type' => 'string', 'maxLength' => 64]],
+        ]]]), required: true);
+        $paths->addPath('/api/me', new PathItem(
+            get: $secured('me', 'Compte courant', ['200' => ['description' => 'Compte courant'], '401' => ['description' => 'Authentification requise']]),
+            delete: $secured('eraseAccount', 'Efface le compte de l\'appelant (depuis la session, phrase de confirmation)', ['200' => ['description' => 'Compte effacé'], '400' => ['description' => 'Phrase de confirmation absente'], '401' => ['description' => 'Authentification requise'], '403' => ['description' => 'Demandé par jeton porteur, ou origine refusée'], '503' => ['description' => 'Service de clés indisponible']], [['sessionCookie' => []]])->withRequestBody($confirmation),
+        ));
         $paths->addPath('/api/health', new PathItem(get: $public('health', 'Sonde de santé', ['200' => ['description' => 'Service et base joignables'], '503' => ['description' => 'Service indisponible']])));
 
         return $openApi;

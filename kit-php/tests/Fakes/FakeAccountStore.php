@@ -49,6 +49,15 @@ final class FakeAccountStore implements AccountRepository, PasswordHasher, Token
         return $existait;
     }
 
+    public function ids(?string $apres, int $taille): array
+    {
+        $ids = array_map('strval', array_keys($this->accounts));
+        sort($ids);
+        $ids = array_values(array_filter($ids, static fn (string $id): bool => $apres === null || strcmp($id, $apres) > 0));
+
+        return array_slice($ids, 0, max(1, $taille));
+    }
+
     public function hash(string $plainPassword): string
     {
         return 'hache:' . strrev($plainPassword);

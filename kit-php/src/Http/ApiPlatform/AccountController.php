@@ -17,6 +17,7 @@ use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Protection\EffacerPersonne;
 use TodoApp\Domain\Account\AuthenticationRequiredException;
 use TodoApp\Domain\Account\EmailAlreadyUsedException;
 use TodoApp\Domain\Account\SecondFactorConflictException;
@@ -59,6 +60,34 @@ final class AccountController
         }
 
         return new JsonResponse(['id' => $user->id, 'email' => $user->email]);
+    }
+
+    public const PHRASE_EFFACEMENT = 'effacer mon compte';
+
+    /**
+     * Droit à l'effacement (ADR-002, point 5) : depuis la session du navigateur seulement, jamais
+     * par jeton porteur (un jeton volé n'efface pas un compte), phrase de confirmation recopiée.
+     * Les clés de la personne sont détruites d'abord ; puis tâches, compte (jetons et second
+     * facteur suivent par la base) ; la session est fermée.
+     */
+    public function eraseAccount(Request $request, Security $security): JsonResponse
+    {
+        $user = $security->getUser();
+        if (!$user instanceof SecurityUser) {
+            throw new AuthenticationRequiredException();
+        }
+        if ($security->getFirewallConfig($request)?->getName() !== 'main') {
+            throw new AccessDeniedHttpException('Effacement depuis la session seulement.');
+        }
+        $data = self::strictJson($request, ['confirmation']);
+        if (($data['confirmation'] ?? null) !== self::PHRASE_EFFACEMENT) {
+            throw new BadRequestHttpException('Phrase de confirmation absente.');
+        }
+        (new EffacerPersonne($this->services->accounts(), $this->services->todos(), $this->services->protecteur()))->execute($user->id);
+        // La déconnexion invalide la session et retire son cookie (delete_cookies du pare-feu).
+        $security->logout(false);
+
+        return new JsonResponse(['erased' => true]);
     }
 
     public const REGISTER_LIMIT = 10;

@@ -8,7 +8,9 @@ use PHPUnit\Framework\TestCase;
 use TodoApp\Application\Protection\EffacerPersonne;
 use TodoApp\Application\Protection\ProtectedTodoRepository;
 use TodoApp\Application\Protection\Protecteur;
+use TodoApp\Application\Protection\ProtegerExistant;
 use TodoApp\Application\Protection\ReenvelopperCles;
+use TodoApp\Application\Protection\RenouvelerCles;
 use TodoApp\Application\Todo\CreateTodo;
 use TodoApp\Application\Todo\ListTodos;
 use TodoApp\Domain\Account\Account;
@@ -270,5 +272,78 @@ final class ProtectionTest extends TestCase
 
         self::assertFalse($this->coffre->remplacerEnveloppe('compte-a', $cle->id, $cle->enveloppee, $this->chiffreur->reenvelopper($cle->enveloppee)));
         self::assertSame([], $this->coffre->cles);
+    }
+
+    /** @security SEC-K47 — renew-keys : nouvelle clé, tâches réécrites dessous, PUIS anciennes clés détruites (compromission), sans donnée personnelle */
+    public function testRenewKeysRewritesThenDestroysOldKeys(): void
+    {
+        $a1 = $this->creer('compte-a', 'a1');
+        $a2 = $this->creer('compte-a', 'a2');
+        $b = $this->creer('compte-b', 'b1');
+        $ancienne = $this->coffre->active('compte-a')?->id;
+        $avant = $this->brut('compte-a', $a1);
+        $this->stockage->save('compte-a', new Todo('illisible', 'compte-a', 'pp1:cle-disparue:' . base64_encode('x'), false, new \DateTimeImmutable(), new \DateTimeImmutable()));
+
+        $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        $bilan = (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute('compte-a');
+
+        self::assertSame(['taches' => 2, 'detruites' => 1], $bilan);
+        $nouvelle = $this->coffre->active('compte-a')?->id;
+        self::assertNotNull($nouvelle);
+        self::assertNotSame($ancienne, $nouvelle);
+        self::assertNull($this->coffre->trouver('compte-a', (string) $ancienne), 'ancienne clé détruite');
+        self::assertSame(CoffreDeCles::MOTIF_COMPROMISSION, $this->coffre->journal[$ancienne]['motif']);
+        self::assertStringNotContainsString('compte-a', serialize($this->coffre->journal));
+        self::assertNotSame($avant, $this->brut('compte-a', $a1));
+        self::assertStringStartsWith('pp1:' . $nouvelle . ':', $this->brut('compte-a', $a1));
+        self::assertSame(['a1', 'a2'], array_map(static fn (Todo $t): string => $t->title(), $this->proteger()->findAll('compte-a', 10)));
+        self::assertSame('a2', $this->proteger()->find('compte-a', $a2)?->title());
+        // L'autre personne garde sa clé et ses données.
+        self::assertSame('b1', $this->proteger()->find('compte-b', $b)?->title());
+        self::assertCount(1, $this->coffre->journal);
+    }
+
+    /** @negative — renew-keys aux anciens standards : refusé, rien n'est touché */
+    public function testRenewKeysRefusedInClearMode(): void
+    {
+        $protecteur = Protecteur::clair($this->ids, new FakeClock());
+        $this->expectException(\LogicException::class);
+        (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute('compte-a');
+    }
+
+    /** @edge — protect-existing : seules les valeurs claires héritées sont protégées, par lots, et le rejeu ne réécrit rien */
+    public function testProtectExistingProtectsLegacyValuesOnly(): void
+    {
+        $now = new \DateTimeImmutable('2026-01-01T00:00:00+00:00');
+        $accounts = new FakeAccountStore();
+        foreach (['compte-a', 'compte-b', 'compte-c'] as $c) {
+            $accounts->add(new Account($c, $c . '@exemple.test', 'h', $now));
+        }
+        for ($i = 0; $i < 3; $i++) {
+            $this->stockage->save('compte-a', new Todo("ancien-$i", 'compte-a', "hérité $i", false, $now->modify("+$i seconds"), $now));
+        }
+        $this->stockage->save('compte-c', new Todo('ancien-c', 'compte-c', 'hérité c', false, $now, $now));
+        $deja = $this->creer('compte-a', 'déjà protégé');
+        $brutDeja = $this->brut('compte-a', $deja);
+
+        $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        $proteger = new ProtegerExistant($accounts, new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur, 2);
+
+        self::assertSame(['personnes' => 3, 'taches' => 4], $proteger->execute());
+        foreach (['ancien-0', 'ancien-1', 'ancien-2'] as $id) {
+            self::assertStringStartsWith('pp1:', $this->brut('compte-a', $id));
+        }
+        self::assertStringStartsWith('pp1:', $this->brut('compte-c', 'ancien-c'));
+        self::assertSame($brutDeja, $this->brut('compte-a', $deja), 'une valeur déjà protégée n\'est pas réécrite');
+        self::assertSame('hérité 1', $this->proteger()->find('compte-a', 'ancien-1')?->title());
+        self::assertSame(['personnes' => 3, 'taches' => 0], $proteger->execute(), 'rejouable');
+    }
+
+    /** @negative — protect-existing aux anciens standards : refusé */
+    public function testProtectExistingRefusedInClearMode(): void
+    {
+        $protecteur = Protecteur::clair($this->ids, new FakeClock());
+        $this->expectException(\LogicException::class);
+        (new ProtegerExistant(new FakeAccountStore(), new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute();
     }
 }

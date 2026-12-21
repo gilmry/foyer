@@ -113,8 +113,9 @@ persistances sont inchangés.
 - Service de clés injoignable, accès coupé, coffre scellé : **503**, jamais une valeur en clair.
   Une tâche dont la clé est détruite n'existe plus (404, absente des listes).
 - Pas de cache des clés entre requêtes (PHP n'en garde rien) : une coupure d'accès prend effet à
-  la requête suivante. Écarts avec kit-actix et ce qui reste (courriel chiffré et index aveugle,
-  `renew-keys`, effacement par l'API) : [`docs/adr/ADR-002-protection-par-personne.md`](docs/adr/ADR-002-protection-par-personne.md).
+  la requête suivante. Effacement par l'API : `DELETE /api/me`, depuis la session seulement, phrase
+  « effacer mon compte » (jamais par jeton ; vanilla ne la sert pas). Écarts avec kit-actix et ce
+  qui reste (courriel chiffré et index aveugle) : [`docs/adr/ADR-002-protection-par-personne.md`](docs/adr/ADR-002-protection-par-personne.md).
 - Clé maîtresse : outils `harness/secrets/` (`cle-maitresse.sh`, `coffre-serveur.sh`,
   `cles-temporaires.sh`), les mêmes que kit-actix ; clés age **temporaires** pour les gates et le
   développement, jamais vers `secrets/`.
@@ -200,6 +201,8 @@ php bin/account.php reset-second-factor <courriel>  # facteur perdu : la connexi
 php bin/account.php erase <courriel>   # droit à l'effacement : clés de la personne d'abord, puis tâches et compte
 php bin/account.php rewrap             # après une rotation de la clé maîtresse (ADR-002, point 6)
 php bin/account.php replay-journal     # après la restauration d'une sauvegarde du coffre de clés
+php bin/account.php renew-keys <courriel>|--all  # clés exposées : nouvelle clé, données réécrites, puis anciennes détruites
+php bin/account.php protect-existing   # rétrofit : protège les libellés clairs hérités, par lots
 php bin/warmup.php                     # préchauffe le cache du noyau (poste seulement ; exige vendor/)
 ```
 

@@ -95,6 +95,34 @@ final class Protecteur
         return $this->coffre->detruireTout($personne, $motif, $this->clock->now(), $retentionS);
     }
 
+    /**
+     * Renouvellement de la clé de la personne (ADR-002, point 6.3), premier temps : l'ancienne
+     * cesse d'être active (elle reste lisible), une nouvelle est tirée. Rend son identifiant.
+     */
+    public function renouveler(string $personne): string
+    {
+        if (!$this->actif) {
+            throw new \LogicException('Renouveler une clé exige la protection par personne.');
+        }
+        $this->coffre->desactiver($personne);
+
+        return $this->cleActive($personne)[0];
+    }
+
+    /** Second temps, une fois tout réécrit sous la nouvelle : les autres clés sont détruites. */
+    public function detruireAnciennes(string $personne, string $garder, string $motif, int $retentionS): int
+    {
+        $this->ouvertes = array_intersect_key($this->ouvertes, [$garder => true]);
+
+        return $this->coffre->detruireSauf($personne, $garder, $motif, $this->clock->now(), $retentionS);
+    }
+
+    /** Vrai si la valeur est déjà protégée (`pp1:`), quel que soit le mode. */
+    public static function protegee(string $valeur): bool
+    {
+        return str_starts_with($valeur, self::ENTETE);
+    }
+
     /** @return array{0:string,1:CleDonnees} */
     private function cleActive(string $personne): array
     {

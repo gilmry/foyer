@@ -54,6 +54,16 @@ final class PdoAccountRepository implements AccountRepository
         return $s->rowCount() > 0;
     }
 
+    public function ids(?string $apres, int $taille): array
+    {
+        $s = $this->db->prepare('SELECT id FROM accounts WHERE id > ? ORDER BY id LIMIT ?');
+        $s->bindValue(1, $apres ?? '');
+        $s->bindValue(2, max(1, $taille), PDO::PARAM_INT);
+        $s->execute();
+
+        return array_map('strval', $s->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     private function one(string $sql, string $param): ?Account
     {
         $s = $this->db->prepare($sql);

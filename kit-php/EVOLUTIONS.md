@@ -13,6 +13,23 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Protection par personne, suite (foyer#59, ADR-002 du kit)** : effacement par l'API
+  (`DELETE /api/me`, `eraseAccount`, schémas `EffacementInput` et `Erased` de kit-actix ; depuis
+  la session seulement, sous contrôle d'origine, phrase « effacer mon compte » ; 403 par jeton
+  porteur ; règle C1 qui rougit si l'opération accepte autre chose que la session ; vanilla ne la
+  sert pas, motivé dans l'ADR-002) ; `php bin/account.php renew-keys <courriel>|--all` (nouvelle
+  clé, données réécrites, PUIS anciennes clés détruites, motif `compromission`) ;
+  `php bin/account.php protect-existing` (rétrofit, libellés clairs hérités protégés par lots,
+  rejouable). Port `CoffreDeCles` : `desactiver`, `detruireSauf` ; port `AccountRepository` :
+  `ids` (parcours par lots). Exigences SEC-K46, SEC-K47, deux mutants déclarés.
+  - **Mesuré** : `e2e-apiplatform` 🟢 (jeton → 403, sans origine → 403, phrase fausse ou champ
+    inconnu → 400, effacement → 200, puis session, jeton et mot de passe → 401) ; `unit`,
+    `mutants`, `verify`, `contrat`, tests du harnais 🟢.
+  - **Zone** : code du projet ; aucun fichier du socle. Un projet qui implémente lui-même
+    `CoffreDeCles` ou `AccountRepository` ajoute les nouvelles méthodes.
+  - **Reste** : courriel chiffré et index aveugle (point 11 de kit-actix) ; `renew-keys` et
+    `protect-existing` prouvés par les tests du domaine, pas encore de bout en bout contre OpenBao.
+
 - ⚠️ **Second facteur et jeton depuis la session (foyer#48, foyer#46, ADR-003 du kit)**, repris de
   kit-fastapi, mêmes opérations et mêmes schémas de contrat : connexion en deux temps (`LoginView.step`
   = `complete`, `mfa`, `enrolement`), session partielle de dix minutes sur un cookie à part
