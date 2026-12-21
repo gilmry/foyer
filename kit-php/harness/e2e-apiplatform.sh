@@ -11,7 +11,8 @@
 #   TODO_PERSISTENCE=doctrine bash harness/e2e-apiplatform.sh
 #   E2E_BASE_URL=https://… E2E_A_EMAIL=… E2E_A_PASSWORD=… E2E_B_EMAIL=… E2E_B_PASSWORD=… \
 #     bash harness/e2e-apiplatform.sh                      # distant : ni Docker ni remise à zéro
-# Les deux comptes du mode distant se créent par `php bin/account.php create <courriel>`.
+# Les deux comptes du mode distant se créent par `php bin/account.php create <courriel>`. Un troisième,
+# jetable (E2E_C_EMAIL, E2E_C_PASSWORD), est effacé par l'API (SEC-K46) ; sans lui, ce bloc est dit non joué.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/lib-e2e.sh"
@@ -150,10 +151,19 @@ echo "▶ parcours de référence et cloisonnement — jeton porteur (sans en-t�
 A=(-H "@$E2E_TMP/a.hdr"); B=(-H "@$E2E_TMP/b.hdr")
 e2e_parcours A B
 
-if e2e_complet; then
+# En mode distant, le compte à effacer vient de l'appelant (E2E_C_EMAIL, E2E_C_PASSWORD), créé sur la
+# cible : le harnais n'a pas accès à sa base. Sans lui, le bloc est dit non joué, jamais tu.
+if e2e_complet && [ "$E2E_REMOTE" = 1 ] && [ -z "${E2E_C_EMAIL:-}" ]; then
+  echo "  · SEC-K46 effacement par l'API : NON JOUÉ (mode distant sans compte jetable E2E_C_EMAIL)"
+elif e2e_complet; then
 echo "▶ SEC-K46 droit à l'effacement par l'API : depuis la session, phrase recopiée, jamais par jeton"
-C_EMAIL="efface-$RANDOM-$(date +%s)@exemple.test"; C_PASS="mdp-efface-$(openssl rand -hex 12)"; JC="$E2E_TMP/c.jar"
-printf '%s\n' "$C_PASS" | kit_php php bin/account.php create "$C_EMAIL" >/dev/null 2>&1 || ko "création du compte à effacer"
+JC="$E2E_TMP/c.jar"
+if [ "$E2E_REMOTE" = 1 ]; then
+  C_EMAIL="$E2E_C_EMAIL"; C_PASS="${E2E_C_PASSWORD:?E2E_C_PASSWORD manquant}"
+else
+  C_EMAIL="efface-$RANDOM-$(date +%s)@exemple.test"; C_PASS="mdp-efface-$(openssl rand -hex 12)"
+  printf '%s\n' "$C_PASS" | kit_php php bin/account.php create "$C_EMAIL" >/dev/null 2>&1 || ko "création du compte à effacer"
+fi
 e2e_session C "$C_EMAIL" "$C_PASS" "$JC"
 EFF='{"confirmation":"effacer mon compte"}'
 assert "C : une tâche créée → 201" 201 "$(code -X POST "$BASE/api/todos" "${JSON[@]}" "${ORIGINE[@]}" -b "$JC" -d '{"title":"à effacer"}')"

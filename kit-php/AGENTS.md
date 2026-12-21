@@ -182,6 +182,8 @@ calculent les codes ; la clé TOTP et le dernier pas accepté sont gardés à c�
 (`<fichier>.2fa`, droits 600 ; `E2E_ETAT_2FA` pour les garder d'un passage à l'autre).
 E2E contre une adresse existante (ni Docker ni remise à zéro, nettoie ce qu'il crée) :
 `E2E_BASE_URL=https://… E2E_A_EMAIL=… E2E_A_PASSWORD=… E2E_B_EMAIL=… E2E_B_PASSWORD=… bash harness/e2e-apiplatform.sh`
+(plus `E2E_C_EMAIL=… E2E_C_PASSWORD=…`, un compte jetable que le profil complet efface par l'API ;
+sans lui, ce bloc est écrit « non joué »)
 et `E2E_BASE_URL=https://… E2E_A_TOKEN=… E2E_B_TOKEN=… bash harness/e2e-smoke.sh`.
 Contre un hébergeur réel, ajouter `E2E_PROFIL=public` (parcours allégé, une seconde entre deux
 requêtes) et ne faire **qu'un passage** par combinaison : une rafale de refus fait bloquer l'adresse

@@ -266,8 +266,12 @@ for http in apiplatform vanilla; do
       ko "$http × $persistence : la sonde de santé n'annonce pas cette combinaison"; RESULTAT["$http/$persistence"]="🔴"; continue
     fi
     if [ "$http" = apiplatform ]; then
+      # Un compte jetable par passage, que le smoke efface par l'API (SEC-K46).
+      C_EMAIL="efface-$persistence@exemple.test"; C_PASS="$(openssl rand -hex 16)"
+      printf '%s\n' "$C_PASS" | par_ssh "cd $DOSSIER/courant && php bin/account.php create $C_EMAIL" >/dev/null || ko "$http × $persistence : création du compte à effacer"
       E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
-        E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
+        E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" E2E_C_EMAIL="$C_EMAIL" E2E_C_PASSWORD="$C_PASS" \
+        bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
     else
       E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_TOKEN="$(jeton "$A_EMAIL")" E2E_B_TOKEN="$(jeton "$B_EMAIL")" \
         bash "$ROOT/harness/e2e-smoke.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
