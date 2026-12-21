@@ -2,7 +2,8 @@
 # Gate `verify` / `plancher` — invariants structurels (exit 0 = 🟢, ≠0 = 🔴). Pur (grep/fichiers).
 #   G1 secrets hors code · G2 migrations réversibles + SQL portable · G3 aucun compte par migration · H1 pureté hexagonale
 #   (domaine/application sans infra) · C1 contrat OpenAPI présent · R1 seconde barrière du cloisonnement
-#   (chaque table à propriétaire sous politique de ligne forcée, lue dans les migrations) · K1 socle du kit intact.
+#   (chaque table à propriétaire sous politique de ligne forcée, lue dans les migrations) · P1 aucun résidu `TODO_*`
+#   du kit dans un projet dérivé · K1 socle du kit intact.
 set -uo pipefail
 # Jamais « … | grep -q » sous pipefail : grep -q s'arrête au premier résultat, l'amont reçoit
 # SIGPIPE, le pipeline échoue et le « if » conclut à l'absence. Une règle trouvait sans le dire.
@@ -61,6 +62,22 @@ elif [ "${FOYER_ATELIER:-0}" = 1 ]; then
   echo "  ⏭ R1 non jouée dans l'atelier (python3 absent) : la CI la joue"
 else
   add "R1: python3 absent, la seconde barrière n'est pas vérifiée"
+fi
+
+# P1 — résidus du kit : un projet DÉRIVÉ (registre Foyer à la racine dont l'origine est écrite) ne
+# garde aucune variable `TODO_*` du kit d'exemple dans ce qu'il exécute ou livre ; inopérante dans
+# le kit lui-même (harness/residus_kit.py, identique dans les trois kits). Même conduite que R1 si
+# python3 manque.
+if command -v python3 >/dev/null 2>&1; then
+  p1="$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; from residus_kit import regle_p1; print("\n".join(regle_p1(Path(sys.argv[2]))))' "$ROOT/harness" "$ROOT" 2>&1)" && p1_code=0 || p1_code=$?
+  if [ "$p1_code" != 0 ]; then   # échec fermé : une lecture qui plante
+    add "P1: harness/residus_kit.py sort en $p1_code ($(printf '%s' "$p1" | tail -1 | cut -c1-120))"
+  fi
+  while IFS= read -r ligne; do [ -n "$ligne" ] && [ "$p1_code" = 0 ] && add "$ligne"; done <<<"$p1"
+elif [ "${FOYER_ATELIER:-0}" = 1 ]; then
+  echo "  ⏭ P1 non jouée dans l'atelier (python3 absent) : la CI la joue"
+else
+  add "P1: python3 absent, les résidus du kit ne sont pas vérifiés"
 fi
 
 # K1 — socle du kit intact (foyer#70) : chaque fichier de socle.txt a l'empreinte de socle.sha256.

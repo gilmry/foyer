@@ -273,6 +273,18 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
     un témoin pour chaque règle ajoutée par le projet ; jouer `sast` puis `sast-autotest`, et trier
     chaque nouveau constat du front.
 
+- ➕ **Règle P1 du gate `verify` : résidus du kit dans un projet dérivé**. `harness/residus_kit.py`,
+  **identique** à kit-fastapi (portée commune aux trois kits) : un projet dont le registre Foyer
+  (`PROJET.md`, `RETROFIT.md`, `RELEASE.md`) porte son origine (`Kit d'origine : kit-actix @ …`) ne
+  garde aucune variable `TODO_*` dans son code, ses harnais, ses tests, son déploiement, ses images
+  et son atelier (la documentation et les fichiers du socle sont hors portée). Dans le kit, sans
+  registre, la règle est inopérante. Même conduite que R1 quand python3 manque.
+  - **Mesuré** : kit vert ; copie jetable avec un registre d'origine : rouge, 183 variables à
+    renommer (code 1) ; registre retiré : vert ; module cassé : rouge, « P1: … sort en 1 ».
+  - **Zone** : code du projet (`harness/residus_kit.py`, `harness/verify.sh`).
+  - **Conduite** : reprendre les deux ; la phase B (geste 1) écrit l'origine au registre, la règle
+    s'arme alors : renommer les `TODO_*` au préfixe du projet (sauf dans le socle).
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,
