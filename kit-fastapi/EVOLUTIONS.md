@@ -13,6 +13,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20
 
+- ➕ **Clé maîtresse née dans le dépôt, SOPS et age** (ADR-005 §12, gate `restauration-cle`, dans
+  `ci.sh`) : `harness/secrets/` repris de `kit-actix` à l'identique (seul le nom de la clé change),
+  image `todo-kit-secrets:local` (`ensure_secrets_image`), clé d'index `kit-fastapi-index` posée
+  aussi dans l'OpenBao de développement ; `.secrets/` ignoré par git.
+  - **Zone** : outillage du projet. **Conduite** : créer la clé maîtresse (`cle-maitresse.sh creer`)
+    pour au moins deux détenteurs, deux clés age chacun ; ne jamais versionner `.secrets/`.
 - ➕ **Secret du second facteur par le Chiffreur** (ADR-005 §10) : sous `par-personne`, le secret
   TOTP est scellé sous la clé de sa personne (`BoiteParPersonne`, `key_id` en `pp:<clé>`) et
   s'efface avec elle, sauvegardes comprises ; `TODO_MFA_KEY` n'y est plus exigée. Exigence `SEC-K45`.

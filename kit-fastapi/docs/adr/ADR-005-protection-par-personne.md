@@ -104,6 +104,16 @@ le service de clés. `TODO_MFA_KEY` (ADR-003) n'est alors plus exigée ; donnée
 relire les secrets enrôlés avant le passage aux nouveaux standards. Sous `clair`, rien ne change :
 la clé d'instance reste exigée (sauf `suspendu`).
 
+**12. La clé maîtresse naît dans le dépôt** (gate `harness/e2e-restauration-cle.sh`). Elle est
+tirée par `harness/secrets/cle-maitresse.sh`, chiffrée par SOPS pour au moins deux détenteurs
+(`age`, deux clés chacun, dont une identité de secours protégée par phrase de passe, `age -p`),
+puis importée dans le transit (BYOK) : si OpenBao est perdu, un OpenBao neuf la réimporte et toutes
+les enveloppes se rouvrent ; une rotation se fait dans le dépôt (`tourner`), puis `importer`. Les
+gates jouent sur des **clés age temporaires** (`cles-temporaires.sh`), refusées vers `secrets/`
+(versionné) ; les clés de production sont posées au premier déploiement protégé. L'image
+`todo-kit-secrets:local` porte `sops`, `age` et le client d'OpenBao ; `harness/secrets/` est
+identique dans les trois kits, au nom de la clé près.
+
 ## Alternatives écartées
 
 - **Chiffrer la base entière (TDE, disque)** : protège du vol du disque, pas d'une sauvegarde
@@ -115,6 +125,8 @@ la clé d'instance reste exigée (sauf `suspendu`).
 
 - Un projet aux nouveaux standards dépend d'OpenBao en production (disponibilité : 503 sans lui).
 - La base de clés se sauvegarde **à part** de la base métier, et son journal avec soin.
+- La clé maîtresse et la clé d'index vivent dans le dépôt, chiffrées (SOPS, age) : perdre toutes
+  les clés age des détenteurs, c'est perdre toutes les données protégées.
 - Le titre n'est plus cherchable ni triable en SQL sous `par-personne`, le courriel non plus
   (seulement retrouvable, à l'identique, par son index aveugle).
 
@@ -123,5 +135,3 @@ la clé d'instance reste exigée (sauf `suspendu`).
 - **OpenBao en mode serveur** (scellé, stockage persistant) et **AppRole prouvé** de bout en bout :
   le code le porte, les gates jouent le mode dev et un jeton fixe ; gate `e2e-coffre-serveur.sh`
   à reprendre de `kit-actix`.
-- **Restauration de la clé maîtresse** par SOPS et age (clés temporaires dans les gates) : gate
-  `e2e-restauration-cle.sh` à reprendre de `kit-actix`.

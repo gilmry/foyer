@@ -125,6 +125,14 @@ ensure_openbao() {
 }
 arreter_openbao() { docker stop "$OPENBAO_NOM" >/dev/null 2>&1 || true; }
 
+# Outils de la clé maîtresse et du coffre serveur (sops, age, import BYOK) : image construite depuis
+# harness/secrets/Dockerfile, les mêmes outils que kit-actix et kit-php.
+ensure_secrets_image() {
+  local root; root="$(_kit_root)"
+  docker image inspect todo-kit-secrets:local >/dev/null 2>&1 && return 0
+  docker build -q -t todo-kit-secrets:local "$root/harness/secrets" >/dev/null
+}
+
 # Le coffre de clés : une base SÉPARÉE de la base métier, au même login sans privilège, vide.
 KIT_DB_CLES=kit_fastapi_cles
 CLES_ENV=(-e CLES_DATABASE_URL="postgresql://$KIT_DB:$KIT_DB@127.0.0.1:$KIT_PG_PORT/$KIT_DB_CLES")

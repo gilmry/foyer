@@ -1,6 +1,10 @@
 # Config locale avec secrets — jamais versionnée (gate plancher G1).
 /app/config_local.py
 
+# Accès AppRole de l'application à OpenBao et clés age temporaires (harness/secrets/) : jamais
+# versionnés. `secrets/` (clé maîtresse et clé de descellement chiffrées par SOPS), lui, l'est.
+/.secrets/
+
 # Caches Python.
 __pycache__/
 *.pyc

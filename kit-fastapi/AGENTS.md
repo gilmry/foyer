@@ -100,7 +100,10 @@ Décision et raisons : `docs/adr/ADR-001-authentification.md`. À retenir pour c
   de récupération d'un compte qui a perdu son téléphone (il réenrôle à la connexion suivante) ;
   `adopt <courriel>` rattache les todos antérieurs à la migration `0002`. Protection par
   personne : `erase <courriel>`, `protect-existing`, `renew-keys <courriel>`, `rewrap`,
-  `replay-journal`, `purge-journal` (ADR-005 §4 à §7).
+  `replay-journal`, `purge-journal` (ADR-005 §4 à §7). OpenBao serveur, AppRole et clé maîtresse
+  née dans le dépôt (SOPS, age) : `harness/secrets/` (`cle-maitresse.sh`, `coffre-serveur.sh`,
+  `cles-temporaires.sh`), identique dans les trois kits (ADR-005 §11 à §13) ; les secrets locaux
+  vivent dans `.secrets/`, ignoré par git.
 
 ### Variables d'environnement
 
@@ -176,6 +179,7 @@ ni superutilisateur ni `BYPASSRLS`, propriétaire de sa base), celui d'une base 
 | `deploiement` (répétition locale, 2 montages × 4 combinaisons) | `bash harness/repeter-deploiement.sh` | PostgreSQL (auto), ssh |
 | `chiffrement` (protection par personne, ADR-005 : clair, local, openbao, openbao-cache ; rien en clair en base hors du témoin clair, ni titre, ni courriel (index aveugle), secret TOTP sous la clé de la personne ; OpenBao arrêté → 503 sans donnée ; cache pendant son TTL puis 503) | `bash harness/e2e-chiffrement.sh` | PostgreSQL, OpenBao dev (auto) |
 | `effacement` (deux bases ; chiffré seul ; rotation, `rewrap`, enveloppe ancienne refusée ; effacement journalisé sans donnée personnelle ; sauvegarde métier illisible ; sauvegarde du coffre corrigée par `replay-journal`) | `bash harness/e2e-effacement.sh` | PostgreSQL, OpenBao dev (auto) |
+| `restauration-cle` (clé maîtresse née dans le dépôt, SOPS pour deux détenteurs age ; OpenBao perdu, tout se rouvre ; rotation dans le dépôt ; identité de secours par phrase de passe ; refus : une seule clé age, clé née hors dépôt, secret en clair ; ADR-005 §12 ; clés age temporaires) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev, image `todo-kit-secrets:local` (auto) |
 | `doc-vivante` (preuve de valeur ; **bloquant**, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette en deux temps (mot de passe, puis code), voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | Docker (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre) | `bash harness/e2e-atelier.sh` | Docker ; hors `ci.sh` |
