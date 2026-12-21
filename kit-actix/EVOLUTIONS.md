@@ -316,9 +316,10 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   `harness/fuzz/verdict.py` gardent ce qui est propre à Rust : la panique (`panicked at`), qui
   coupe la connexion sans écrire de réponse. Les lectures du harnais en bibliothèque standard ont
   leurs tests unittest (`tests/harness/`), joués par `harness/run-tests.sh`.
-  - **Mesuré** : voir la vérification de la vague (tests, fuzz, dast, `ci.sh`) ; témoins du verdict
-    sur le journal réel : lignes d'accès retirées → rouge « aucune réponse … lue » ; une 5xx
-    ajoutée → rouge.
+  - **Mesuré** (2026-12-21) : fuzz vert, cqrs 1 583 et orm 1 190 réponses lues, aucune 5xx ; dast
+    actix vert (2xx 792, 4xx 3 337) et Axum vert (2xx 418, 4xx 3 333) ; tests unittest verts ;
+    `ci.sh` vert. Témoins du verdict sur le journal réel : lignes d'accès retirées → rouge « aucune
+    réponse … lue » (code 1) ; une 5xx ajoutée → rouge (code 1).
   - **Zone** : code du projet (`src/http/mod.rs` : `journal_reponses` remplace `journal_5xx`,
     `ligne_de_journal` ; `src/http/axum.rs`, `src/main.rs`, `harness/dast_verdict.py`,
     `harness/dast/verdict.py`, `harness/fuzz/verdict.py`, `harness/run-tests.sh`).
