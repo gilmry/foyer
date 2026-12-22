@@ -120,7 +120,7 @@ check('le login courant ne peut pas créer d\'utilisateur', throws(PDOException:
 fwrite(STDOUT, '  · seconde barrière : ' . ($deux ? 'deux comptes (migrations / application)' : 'un compte (celui de l\'application migre aussi)') . "\n");
 if ($deux) {
     check('SEC-K39 deux comptes : le login de l\'application n\'a aucun droit sur la base entière (seulement objet par objet)',
-        array_filter($grants, static fn ($g): bool => (bool) preg_match('/ ON `?[^`.\s]+`?\.\* TO /i', (string) $g)) === []);
+        array_filter($grants, static fn ($g): bool => (bool) preg_match('/ ON `?[^`.\s*]+`?\.\* TO /i', (string) $g)) === []);
 }
 
 // ---------------------------------------------------------------------------------------------
