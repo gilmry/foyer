@@ -77,8 +77,8 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   2 passes, 1 fil), servi à Symfony par `KitPasswordHasher` ; les empreintes bcrypt existantes se
   vérifient encore et sont refaites à la connexion suivante (`PasswordUpgraderInterface`,
   `AccountRepository::changerHachage`, conditionnel). Les codes de récupération du second facteur
-  restent sous HMAC (écart motivé dans l'ADR-003 : dix vérifications lentes par essai seraient un
-  déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
+  restent sous HMAC, comme dans kit-fastapi et kit-actix (même choix dans les trois kits, ADR-003 :
+  dix vérifications lentes par essai seraient un déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
   `M-SEC-K01-1..3`.
   - **Changement cassant, conduite** : (1) vérifier que le PHP de l'hébergeur a Argon2id
     (`php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`) : sans lui, la création de compte est
