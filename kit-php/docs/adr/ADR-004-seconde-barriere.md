@@ -1,6 +1,6 @@
 # ADR-004 — Seconde barrière du cloisonnement sur MariaDB : vues filtrantes à contexte de connexion
 
-- **Statut** : proposé le 2026-12-20 ; mis en œuvre dans le kit le 2026-12-22 (voir « Mis en
+- **Statut** : accepté le 2026-12-22 par le PO (proposé le 2026-12-20) ; mis en œuvre dans le kit le 2026-12-22 (voir « Mis en
   œuvre ») : deux comptes en local et dans le gate `integration` de la répétition, **un compte**
   sur le site déployé tant que l'API de l'hébergeur n'en crée qu'un. Reste « proposé » jusqu'à la
   vérification de `GRANT OPTION` chez l'hébergeur.

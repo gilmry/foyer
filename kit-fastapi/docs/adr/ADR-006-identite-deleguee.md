@@ -1,6 +1,6 @@
 # ADR-006 — Identité déléguée : OpenID Connect, code d'autorisation avec PKCE, mené par le serveur
 
-- **Statut** : proposé le 2026-12-21, à accepter par le superviseur (relecture de sécurité indépendante avant fusion)
+- **Statut** : accepté le 2026-12-22 par le PO (proposé le 2026-12-21)
 - **Date** : 2026-12-21
 - **Issues** : nivellement des trois kits (kit-actix est la référence : `src/adapter/oidc.rs`, `harness/e2e-oidc.sh`)
 - **Couches touchées** : Domaine (`ExternalIdentity`, ports des comptes), Application (`LogInDelegated`, `LogIn`), Adapter (client OpenID Connect, persistance ×2, protection par personne), Http (FastAPI et Starlette), migration 0007, contrat OpenAPI, client généré, harnais

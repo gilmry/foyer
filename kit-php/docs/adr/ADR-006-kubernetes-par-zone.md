@@ -1,6 +1,6 @@
 # ADR-006 — Kubernetes : la même architecture par zone que kit-actix et kit-fastapi, image FrankenPHP
 
-- **Statut** : proposé le 2026-12-22, à accepter par le superviseur
+- **Statut** : accepté le 2026-12-22 par le PO
 - **Date** : 2026-12-22
 - **Périmètre** : `kit-php/deploiement/k8s/`, gate `harness/e2e-k8s.sh`
 - **Reprend** : l'ADR-004 de kit-actix (accepté le 2026-11-29) et l'ADR-007 de kit-fastapi, qui en

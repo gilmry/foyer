@@ -70,11 +70,11 @@ le langage), `politique_de_ligne.py` (identifiants du kit), témoins SAST propre
 |---|---|---|---|
 | Gates sécurité (SAST à témoins, fuzz, DAST actif, mutation, mutants déclarés, trace-sec, règle P1) | ✅ | ✅ | ✅ |
 | Second facteur TOTP (codes de récupération, verrouillage, jeton porteur seulement depuis une session récente, secret sous `TODO_MFA_KEY`) | ✅ | ✅ (codes de récupération en HMAC : écart motivé, ADR-003) | ✅ |
-| Seconde barrière du cloisonnement en base | ✅ RLS (ADR-004) | ✅ vue `CHECK OPTION` + table de contexte, deux comptes (ADR-004 **proposé**) ; chez l'hébergeur : un seul compte, voir backlog | ✅ RLS (ADR-008) |
+| Seconde barrière du cloisonnement en base | ✅ RLS (ADR-004) | ✅ vue `CHECK OPTION` + table de contexte, deux comptes (ADR-004) ; chez l'hébergeur : un seul compte, voir backlog | ✅ RLS (ADR-008) |
 | Protection par personne (Chiffreur, effacement crypto, rotation, OpenBao serveur, restauration de clé) | ✅ | ✅ | ✅ |
 | Courriel chiffré + index aveugle | ✅ | ✅ | ✅ |
-| Identité déléguée OIDC (Keycloak dev, écran de connexion dans l'îlot) | ✅ (ADR-006 **proposé**) | ✅ API Platform ; vanilla : non | ✅ |
-| Gate k8s (k3d monté comme Sluis, CNPG/MariaDB, OpenBao raft, zones, Trivy sans exception) | ✅ (ADR-007 **proposé**) | ✅ (ADR-006 **proposé**, une réplique) | ✅ (exception glibc validée jusqu'au 2027-01-19) |
+| Identité déléguée OIDC (Keycloak dev, écran de connexion dans l'îlot) | ✅ (ADR-006) | ✅ API Platform ; vanilla : non | ✅ |
+| Gate k8s (k3d monté comme Sluis, CNPG/MariaDB, OpenBao raft, zones, Trivy sans exception) | ✅ (ADR-007) | ✅ (ADR-006, une réplique) | ✅ (exception glibc validée jusqu'au 2027-01-19) |
 | Maquette cliquable, ESLint des îlots, doc vivante bloquante | ✅ | ✅ | ✅ |
 | Agents dans le produit (MCP) | ✅ | ⏸ épopée en pause (#63) | ⏸ épopée en pause (#63) |
 
