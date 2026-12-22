@@ -47,9 +47,10 @@ final class Database
         return self::connect($config);
     }
 
-    private static function pdo(string $dsn, string $user, string $password): PDO
+    /** Le mot de passe ne figure jamais dans une trace d'exception (SensitiveParameter). */
+    private static function pdo(string $dsn, string $user, #[\SensitiveParameter] string $password): PDO
     {
-        return new PDO($dsn, $user, $password, $db['username'] ?? '', $db['password'] ?? '', [
+        return new PDO($dsn, $user, $password, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
