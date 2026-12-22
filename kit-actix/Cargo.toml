@@ -33,7 +33,7 @@ actix-files = "0.6"
 # réponse neutre des deux adaptateurs.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "matched-path"] }
 tower-http = { version = "0.6", default-features = false, features = ["fs"] }
-cookie = "0.16"
+cookie = "0.18"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "chrono", "macros", "migrate"] }
 sea-orm = { version = "1.1", default-features = false, features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-chrono"] }
 serde = { version = "1", features = ["derive"] }
