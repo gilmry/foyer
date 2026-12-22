@@ -122,8 +122,8 @@ les codes et les sessions partielles du compte : la prochaine connexion repart d
 | Chiffrement du secret TOTP | AES-256-GCM sous `TODO_MFA_KEY` | XChaCha20-Poly1305 sous `TODO_MFA_KEY` (même clé, même rotation par `TODO_MFA_KEY_ANCIENNES`, même donnée associée) | libsodium est dans PHP, comme pour le Chiffreur (ADR-002, point 1). |
 | Empreinte des codes de récupération | HMAC sous la clé du second facteur | HMAC sous la clé des jetons (`TokenFingerprint`, dérivée de `secret`) | Écart conservé : changer `secret` invalide donc aussi les codes de récupération restants (le facteur TOTP, lui, reste). |
 | Cookies | `__Host-todo_session`, `__Host-todo_preauth` | `kit_session`, `kit_preauth` (chemin `/api/auth/second-factor`) | Noms de l'ADR-001 du kit ; le préfixe `__Host-` exige `Path=/`, incompatible avec le cantonnement par chemin. |
-| `reset-second-factor` | révoque aussi sessions et jetons | ne révoque ni les sessions ni les jetons | kit-php n'a pas de commande de révocation par compte ; à ajouter (l'opérateur peut changer le secret d'instance, qui révoque tous les jetons). |
-| Adaptateur vanilla | — (Starlette sert le second facteur) | ne sert pas le second facteur | vanilla n'a ni connexion par mot de passe ni session (ADR-001 §6) : rien à protéger par un second facteur ; ses jetons viennent de `bin/account.php token`. |
+| `reset-second-factor` | révoque aussi sessions et jetons | révoque aussi sessions et jetons (SEC-K48, depuis le 2026-12-22) | Plus d'écart. |
+| Adaptateur vanilla | — (Starlette sert le second facteur) | ne sert pas le second facteur | En identité interne, vanilla n'a ni connexion par mot de passe ni session (ADR-001 §6) : rien à protéger par un second facteur ; ses jetons viennent de `bin/account.php token`. En identité déléguée, le second facteur est celui du fournisseur (ADR-005), comme sur apiplatform. |
 
 ## Conséquences
 

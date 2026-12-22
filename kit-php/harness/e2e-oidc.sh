@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Gate `oidc` (ADR-005 du kit) — identité DÉLÉGUÉE (TODO_IDENTITE=oidc) prouvée contre un vrai
 # fournisseur OpenID Connect : Keycloak (image publique épinglée, celle de kit-actix et kit-fastapi)
-# en mode dev, sur 127.0.0.1, sur l'adaptateur apiplatform (vanilla, qui ne sert que le jeton
-# porteur, refuse de démarrer dans ce mode : vérifié aussi), puis dans un vrai navigateur.
+# en mode dev, sur 127.0.0.1, avec la MÊME liste d'assertions sur les deux adaptateurs HTTP :
+# apiplatform (sessions Symfony) puis vanilla (session gardée en base, SEC-K51), chacun aussi dans
+# un vrai navigateur.
 #
 # Le royaume, le secret du client et les mots de passe sont TIRÉS à chaque exécution et écrits
 # dans un répertoire temporaire : rien de tout cela n'est versionné ni passé en argument.
@@ -102,13 +103,14 @@ connecter() {
 }
 printf '%s' "$MDP_ALICE" > "$T/alice.mdp"; printf '%s' "$MDP_BOB" > "$T/bob.mdp"
 
-echo ""; echo "[vanilla : l'identité déléguée n'y est pas servie]"
+# Le parcours complet sur un adaptateur ($1 : apiplatform | vanilla) ; $2 : la ligne que son journal
+# porte pour un retour du fournisseur (preuve que le journal relevé couvre le service délégué).
+parcours() {
+local HTTP="$1" PREUVE_JOURNAL="$2"
+: > "$T/journal"
+echo ""; echo "[$HTTP]"
 kit_reset_db >/dev/null
-kit_serve vanilla cqrs "${OIDC[@]}" || true   # la page d'accueil aussi répond 503 : on n'attend pas le document
-assert "vanilla en identité déléguée : l'API refuse de servir → 503" 503 "$(code "$BASE/api/health")"
-
-echo ""; echo "[apiplatform]"
-releve; kit_serve apiplatform cqrs "${OIDC[@]}"
+kit_serve "$HTTP" cqrs "${OIDC[@]}"
 
 echo "— configuration : identité déléguée, routes par mot de passe et du second facteur fermées"
 cfg=$(curl -s "$BASE/api/auth/config")
@@ -156,6 +158,8 @@ assert "POST /api/todos avec la session déléguée → 201" 201 "$(printf '%s' 
 assert "même session, origine étrangère → 403" 403 "$(code -H "@$T/alice.cookie" -H 'Origin: https://ailleurs.exemple.test' -X POST "$BASE/api/todos" -H 'Content-Type: application/json' -d '{"title":"x"}')"
 assert "SEC-K50 la session déléguée n'ouvre pas l'enrôlement d'un second facteur → 403" 403 "$(code -H "@$T/alice.cookie" "${ORIGINE[@]}" -X POST "$BASE/api/auth/second-factor/enrolment")"
 assert "la session déléguée émet un jeton porteur (session récente) → 201" 201 "$(code -H "@$T/alice.cookie" "${ORIGINE[@]}" -X POST "$BASE/api/tokens")"
+assert "la session seule ne révoque pas de jeton porteur (aucun jeton) → 400" 400 "$(code -H "@$T/alice.cookie" "${ORIGINE[@]}" -X DELETE "$BASE/api/tokens/current")"
+assert "déconnexion sans session → 401" 401 "$(code "${ORIGINE[@]}" -X POST "$BASE/api/logout")"
 
 echo "— refus au retour"
 curl -s -D "$T/rejoue" -o /dev/null "$(cat "$T/alice.url")"
@@ -183,11 +187,11 @@ verifier "POST /api/logout → adresse de fin de session chez le fournisseur" "[
 assert "après déconnexion, la session est refusée → 401" 401 "$(code -H "@$T/alice.cookie" "$BASE/api/me")"
 
 echo "— l'écran de connexion déléguée, dans un vrai navigateur (îlot, client généré)"
-mkdir -p "$ROOT/harness/rapports/oidc"
+mkdir -p "$ROOT/harness/rapports/oidc/$HTTP"
 ( umask 077; printf 'OIDC_PASSWORD=%s\n' "$MDP_ALICE" > "$T/navigateur.env" )   # jamais en argument
 if docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$ROOT":/app -w /app/harness/visual \
     -e OIDC_BASE_URL="$BASE" -e OIDC_ISSUER="$ISSUER" -e OIDC_USER=alice -e OIDC_EMAIL="$ALICE" \
-    --env-file "$T/navigateur.env" -e OIDC_CAPTURES=/app/harness/rapports/oidc \
+    --env-file "$T/navigateur.env" -e OIDC_CAPTURES="/app/harness/rapports/oidc/$HTTP" \
     todo-kit-visual:local node oidc.mjs > "$T/navigateur" 2>&1; then
   cat "$T/navigateur"
 else
@@ -206,21 +210,27 @@ docker unpause "$KEYCLOAK_CONTENEUR" >/dev/null
 assert "fournisseur revenu → le départ redirige de nouveau (303)" 303 "$(code "$BASE/api/auth/oidc/start")"
 
 echo "— identité interne : les routes déléguées n'existent pas"
-releve; kit_serve apiplatform cqrs
+releve; kit_serve "$HTTP" cqrs
 assert "GET /api/auth/oidc/start en identité interne → 404" 404 "$(code "$BASE/api/auth/oidc/start")"
 assert "GET /api/auth/oidc/callback en identité interne → 404" 404 "$(code "$BASE/api/auth/oidc/callback?code=x&state=y")"
 verifier "GET /api/auth/config annonce interne" "curl -s '$BASE/api/auth/config' | grep -q '\"mode\":\"interne\"'"
 
 echo "— aucun secret en clair, en base ou dans le journal"
 releve
-{ sql "SELECT * FROM accounts"; sql "SELECT * FROM access_tokens"; sql "SELECT * FROM oidc_requests"; } > "$T/base"
+{ sql "SELECT * FROM accounts"; sql "SELECT * FROM access_tokens"; sql "SELECT * FROM oidc_requests"; sql "SELECT * FROM web_sessions"; } > "$T/base"
 { printf '%s\n%s\n%s\n' "$SECRET_CLIENT" "$MDP_ALICE" "$MDP_BOB"; sed -nE 's/.*kit_session=([^;]*).*/\1/p' "$T/alice.cookie"; } | grep -v '^$' > "$T/secrets"
 verifier "ni secret du client, ni mot de passe, ni session dans la base" "! grep -qFf '$T/secrets' '$T/base'"
 # Le serveur intégré de PHP n'écrit pas la ligne de requête quand un routeur est posé : la preuve que
-# le journal couvre le service délégué est la route relevée par le noyau (KIT_LOG_LEVEL=debug).
-verifier "le journal relevé couvre le service délégué (retour du fournisseur routé)" "grep -q 'kit_oidc_callback' '$T/journal'"
+# le journal couvre le service délégué est la route relevée par le noyau (apiplatform,
+# KIT_LOG_LEVEL=debug) ou l'issue du retour écrite par l'adaptateur (vanilla).
+verifier "le journal relevé couvre le service délégué (retour du fournisseur)" "grep -qF '$PREUVE_JOURNAL' '$T/journal'"
 verifier "ni secret du client, ni mot de passe, ni session dans le journal" "[ -s '$T/journal' ] && ! grep -qFf '$T/secrets' '$T/journal'"
+}
+
+parcours apiplatform 'kit_oidc_callback'
+releve; kit_stop
+parcours vanilla 'connexion déléguée acceptée'
 
 echo ""
-if [ "$fail" = 0 ]; then echo "e2e-oidc (identité déléguée, Keycloak, apiplatform ; vanilla refusé): 🟢"; else echo "e2e-oidc: 🔴"; fi
+if [ "$fail" = 0 ]; then echo "e2e-oidc (identité déléguée, Keycloak, apiplatform et vanilla): 🟢"; else echo "e2e-oidc: 🔴"; fi
 exit "$fail"

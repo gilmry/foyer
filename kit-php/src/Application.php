@@ -6,8 +6,13 @@ namespace TodoApp;
 
 use TodoApp\Adapter\Account\FixedCurrentUser;
 use TodoApp\Adapter\Services;
+use TodoApp\Application\Account\FermerSession;
+use TodoApp\Application\Account\IssueAccessToken;
+use TodoApp\Application\Account\OuvrirSession;
 use TodoApp\Application\Account\ResolveAccessToken;
+use TodoApp\Application\Account\ResoudreSession;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Identity\ConnecterIdentiteDeleguee;
 use TodoApp\Application\Todo\CreateTodo;
 use TodoApp\Application\Todo\DeleteTodo;
 use TodoApp\Application\Todo\GetTodo;
@@ -15,9 +20,12 @@ use TodoApp\Application\Todo\ListTodos;
 use TodoApp\Application\Todo\ToggleTodo;
 use TodoApp\Domain\Account\AuthenticationRequiredException;
 use TodoApp\Domain\Account\CurrentUser;
+use TodoApp\Domain\Identity\FournisseurIndisponibleException;
+use TodoApp\Domain\Identity\IdentiteDelegueeRefuseeException;
 use TodoApp\Domain\Todo\TodoNotFoundException;
 use TodoApp\Domain\Todo\TodoValidationException;
 use TodoApp\Http\MalformedRequestException;
+use TodoApp\Http\Origine;
 use TodoApp\Http\Problem;
 use TodoApp\Http\Request;
 use TodoApp\Http\Response;
@@ -26,9 +34,13 @@ use TodoApp\Http\Response;
  * Adaptateur HTTP vanilla — routeur maison, sans Composer. Câble les routes REST du périmètre
  * Todo vers les MÊMES cas d'usage que l'adaptateur API Platform, sous le même contrat OpenAPI.
  *
- * Authentification : JETON PORTEUR seulement, vérifié contre la table `access_tokens` (ADR-001).
- * Cet adaptateur n'ouvre pas de session, ne connecte pas par mot de passe, n'inscrit pas et
- * n'émet pas de jeton : ces routes n'y existent pas.
+ * Authentification en identité interne : JETON PORTEUR seulement, vérifié contre la table
+ * `access_tokens` (ADR-001 §6) : ni session, ni connexion par mot de passe, ni inscription, ni
+ * émission de jeton. En identité déléguée (`TODO_IDENTITE=oidc`, ADR-005), le même contrat
+ * qu'apiplatform : navigations vers le fournisseur et retour, session par cookie HttpOnly gardée en
+ * base (`web_sessions`, SEC-K51), émission d'un jeton porteur depuis une session récente,
+ * déconnexion qui rend l'adresse de fin de session du fournisseur ; connexion par mot de passe,
+ * inscription et second facteur du kit fermés (403).
  */
 final class Application
 {
@@ -39,10 +51,11 @@ final class Application
      * est au contrat ; la cible jetable en tire le contrat servi (fuzz, DAST). Login, inscription
      * et émission de jeton n'y sont pas, par décision (ADR-001 §6).
      *
-     * @var list<array{0:string,1:string,2:?string}>
+     * @var list<array{0:string,1:string,2:null|string|list<string>}>
      */
     public const OPERATIONS = [
         ['get', '/api/health', null],
+        ['get', '/api/auth/config', null],
         ['get', '/api/me', 'bearerToken'],
         ['delete', '/api/tokens/current', 'bearerToken'],
         ['get', '/api/todos', 'bearerToken'],
@@ -51,6 +64,35 @@ final class Application
         ['patch', '/api/todos/{id}', 'bearerToken'],
         ['delete', '/api/todos/{id}', 'bearerToken'],
     ];
+
+    /**
+     * Les opérations servies en identité déléguée (ADR-005), jugées de même par le gate `verify`
+     * (C1). Une liste de schémas : l'un ou l'autre. La connexion par mot de passe, l'inscription
+     * et le second facteur du kit n'y sont pas : fermés en 403 avant tout routage.
+     *
+     * @var list<array{0:string,1:string,2:null|string|list<string>}>
+     */
+    public const OPERATIONS_DELEGUEES = [
+        ['get', '/api/health', null],
+        ['get', '/api/auth/config', null],
+        ['get', '/api/auth/oidc/start', null],
+        ['get', '/api/auth/oidc/callback', null],
+        ['get', '/api/me', ['sessionCookie', 'bearerToken']],
+        ['post', '/api/logout', 'sessionCookie'],
+        ['post', '/api/tokens', 'sessionCookie'],
+        ['delete', '/api/tokens/current', 'bearerToken'],
+        ['get', '/api/todos', ['sessionCookie', 'bearerToken']],
+        ['post', '/api/todos', ['sessionCookie', 'bearerToken']],
+        ['get', '/api/todos/{id}', ['sessionCookie', 'bearerToken']],
+        ['patch', '/api/todos/{id}', ['sessionCookie', 'bearerToken']],
+        ['delete', '/api/todos/{id}', ['sessionCookie', 'bearerToken']],
+    ];
+
+    /** Le cookie de session : le même nom que celui d'apiplatform. */
+    public const SESSION_COOKIE = 'kit_session';
+
+    /** Fermées en identité déléguée : le compte naît et s'authentifie chez le fournisseur. */
+    private const FERMEES_EN_OIDC = '#^/api/(login|register|auth/second-factor(/.*)?)$#';
 
     public function __construct(private readonly Services $services)
     {
@@ -62,7 +104,7 @@ final class Application
         try {
             $this->route($request);
         } catch (AuthenticationRequiredException) {
-            Response::problem(401, 'Jeton porteur requis.');
+            Response::problem(401, $this->delegue() ? 'Session ou jeton porteur requis.' : 'Jeton porteur requis.');
         } catch (MalformedRequestException $e) {
             Response::problem(400, $e->getMessage());
         } catch (TodoValidationException $e) {
@@ -84,6 +126,7 @@ final class Application
         $m = $r->method();
         $p = rtrim($r->path(), '/') ?: '/';
         $config = $this->services->config();
+        $delegue = $this->delegue();
 
         if ($p === '/api/health' && $m === 'GET') {
             $this->services->pdo()->query('SELECT 1');
@@ -92,19 +135,37 @@ final class Application
                 'version' => $config['version'],
                 'http' => 'vanilla',
                 'persistence' => $config['persistence'],
-                'auth' => ['bearer'],
+                'auth' => $delegue ? ['session', 'bearer'] : ['bearer'],
                 'registration' => 'closed',
-            ]);
+            ] + ($delegue ? ['secondFactor' => 'delegue'] : []));
+
+            return;
+        }
+
+        if ($p === '/api/auth/config' && $m === 'GET') {
+            // Mode d'identité (ADR-005) : l'îlot y choisit son écran ; vanilla n'inscrit jamais.
+            Response::json(['mode' => $delegue ? 'oidc' : 'interne', 'registration' => false]);
+
+            return;
+        }
+
+        if ($delegue) {
+            if ($this->routeDeleguee($r, $m, $p)) {
+                return;
+            }
+        } elseif (str_starts_with($p, '/api/auth/oidc/')) {
+            // Identité interne : les routes de la connexion déléguée n'existent pas (comme apiplatform).
+            Response::problem(404, 'Ressource introuvable.');
 
             return;
         }
 
         // Tout le reste de /api exige une identité : elle est établie AVANT le routage, pour que
-        // la réponse sans jeton soit 401 quelle que soit la route (existante ou non).
+        // la réponse sans identité soit 401 quelle que soit la route (existante ou non).
         $user = $this->authenticate($r);
         $accountId = $user->id();
 
-        if (!self::servie($m, $p)) {
+        if (!self::servie($m, $p, $delegue)) {
             Response::problem(404, 'Ressource introuvable.');
 
             return;
@@ -120,6 +181,10 @@ final class Application
             return;
         }
         if ($p === '/api/tokens/current' && $m === 'DELETE') {
+            if ($r->bearerToken() === null) {
+                // Session déléguée sans jeton : rien à révoquer (400, comme apiplatform).
+                throw new MalformedRequestException('Aucun jeton porteur.');
+            }
             (new RevokeAccessToken($this->services->tokens(), $this->services->tokenFingerprint()))->execute((string) $r->bearerToken());
             Response::noContent();
 
@@ -177,7 +242,10 @@ final class Application
     {
         $token = $r->bearerToken();
         if ($token === null) {
-            return new FixedCurrentUser(null);
+            // Sans en-tête Authorization, la session déléguée (cookie) ; un en-tête présent mais
+            // illisible n'y retombe pas : il est refusé, comme sur apiplatform.
+            return new FixedCurrentUser($this->delegue() && !$r->carriesAuthorization()
+                ? $this->resoudreSession()->execute($r->cookie(self::SESSION_COOKIE)) : null);
         }
         $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock(), $this->services->tokenFingerprint());
         $id = $resolve->execute($token);
@@ -191,6 +259,110 @@ final class Application
         return new FixedCurrentUser($id);
     }
 
+    /**
+     * Identité déléguée (ADR-005) : routes fermées, contrôle d'origine, navigations, déconnexion et
+     * émission de jeton. Rend vrai si la requête a reçu sa réponse.
+     */
+    private function routeDeleguee(Request $r, string $m, string $p): bool
+    {
+        $config = $this->services->config();
+        if (preg_match(self::FERMEES_EN_OIDC, $p) === 1) {
+            Response::problem(403, 'Identité déléguée : connexion par le fournisseur d\'identité seulement.');
+
+            return true;
+        }
+        // CSRF (SEC-K51) : une requête non sûre sans en-tête Authorization ne peut s'authentifier
+        // que par le cookie ; son origine doit être admise, sinon 403 avant toute autre chose.
+        if (!$r->isSafe() && !$r->carriesAuthorization()
+            && !Origine::admise($r->origin(), (string) $config['public_url'], $r->host())) {
+            Response::problem(403, 'Origine de la requête refusée.');
+
+            return true;
+        }
+        if ($p === '/api/auth/oidc/start' && $m === 'GET') {
+            try {
+                Response::redirect($this->services->identiteDeleguee()->commencer());
+            } catch (FournisseurIndisponibleException | IdentiteDelegueeRefuseeException) {
+                error_log('kit-php (vanilla) : connexion déléguée impossible au départ, fournisseur injoignable');
+                Response::problem(503, 'Le service de connexion est indisponible.');
+            }
+
+            return true;
+        }
+        if ($p === '/api/auth/oidc/callback' && $m === 'GET') {
+            $this->retourDuFournisseur($r);
+
+            return true;
+        }
+        if ($p === '/api/logout' && $m === 'POST') {
+            // Comme le pare-feu d'apiplatform : sans session valide, 401 (rien à fermer).
+            if ($r->carriesAuthorization() || $this->resoudreSession()->execute($r->cookie(self::SESSION_COOKIE)) === null) {
+                throw new AuthenticationRequiredException();
+            }
+            (new FermerSession($this->services->sessions(), $this->services->tokenFingerprint()))->execute($r->cookie(self::SESSION_COOKIE));
+            Response::sessionCookie(self::SESSION_COOKIE, '', Config::isHttps($config));
+            Response::json(['endSessionUrl' => $this->services->identiteDeleguee()->adresseDeFinDeSession()]);
+
+            return true;
+        }
+        if ($p === '/api/tokens' && $m === 'POST') {
+            // Le jeton porteur ne naît que d'une session récente (ADR-003), jamais d'un autre jeton.
+            $id = $r->carriesAuthorization() ? null : $this->resoudreSession()->execute($r->cookie(self::SESSION_COOKIE), true);
+            if ($id === null) {
+                throw new AuthenticationRequiredException();
+            }
+            $issued = (new IssueAccessToken($this->services->tokens(), $this->services->tokenGenerator(), $this->services->clock(),
+                $this->services->tokenFingerprint()))->execute($id);
+            Response::json(['token' => $issued['token'], 'expiresAt' => $issued['expiresAt']->format(DATE_ATOM)], 201);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Retour du fournisseur : session ouverte et accueil, ou accueil marqué `#connexion-refusee` /
+     * `#connexion-indisponible`, sans détail ni cookie. Le journal n'en garde que l'issue.
+     */
+    private function retourDuFournisseur(Request $r): void
+    {
+        try {
+            $identite = $this->services->identiteDeleguee()->terminer((string) $r->query('code'), (string) $r->query('state'));
+            $compte = (new ConnecterIdentiteDeleguee($this->services->accounts(), $this->services->clock(), $this->services->ids()))
+                ->execute($identite);
+        } catch (IdentiteDelegueeRefuseeException) {
+            error_log('kit-php (vanilla) : connexion déléguée refusée');
+            Response::redirect('/#connexion-refusee');
+
+            return;
+        } catch (FournisseurIndisponibleException) {
+            error_log('kit-php (vanilla) : connexion déléguée impossible, fournisseur injoignable');
+            Response::redirect('/#connexion-indisponible');
+
+            return;
+        }
+        $config = $this->services->config();
+        $session = (new OuvrirSession($this->services->sessions(), $this->services->tokenGenerator(), $this->services->clock(),
+            $this->services->tokenFingerprint(), (int) $config['session_idle'], (int) $config['session_max']))->execute($compte->id());
+        Response::sessionCookie(self::SESSION_COOKIE, $session, Config::isHttps($config));
+        error_log('kit-php (vanilla) : connexion déléguée acceptée');
+        Response::redirect('/');
+    }
+
+    private function resoudreSession(): ResoudreSession
+    {
+        $config = $this->services->config();
+
+        return new ResoudreSession($this->services->sessions(), $this->services->accounts(), $this->services->clock(),
+            $this->services->tokenFingerprint(), (int) $config['session_idle'], (int) $config['session_max']);
+    }
+
+    private function delegue(): bool
+    {
+        return ($this->services->config()['identite'] ?? 'interne') === 'oidc';
+    }
+
     /** `limit` absent, ou entier de 1 à ListTodos::MAX_LIMIT écrit en chiffres (contrat). */
     private static function limitConforme(?string $valeur): bool
     {
@@ -198,10 +370,13 @@ final class Application
             || (preg_match('/^\d{1,9}$/', $valeur) === 1 && (int) $valeur >= 1 && (int) $valeur <= ListTodos::MAX_LIMIT);
     }
 
-    /** L'opération (méthode, chemin reçu) est-elle dans OPERATIONS ? Un paramètre de chemin vaut un segment. */
-    public static function servie(string $methode, string $chemin): bool
+    /**
+     * L'opération (méthode, chemin reçu) est-elle servie (OPERATIONS, ou OPERATIONS_DELEGUEES en
+     * identité déléguée) ? Un paramètre de chemin vaut un segment.
+     */
+    public static function servie(string $methode, string $chemin, bool $delegue = false): bool
     {
-        foreach (self::OPERATIONS as [$verbe, $gabarit]) {
+        foreach ($delegue ? self::OPERATIONS_DELEGUEES : self::OPERATIONS as [$verbe, $gabarit]) {
             $motif = '#^' . preg_replace('#\\\{[^/]+\\\}#', '[^/]+', preg_quote($gabarit, '#')) . '$#';
             if (strtolower($methode) === $verbe && preg_match($motif, $chemin) === 1) {
                 return true;
@@ -211,12 +386,12 @@ final class Application
         return false;
     }
 
-    /** Les opérations servies, en fragment OpenAPI (chemins, verbes, sécurité effective). */
-    public static function openapiServi(): array
+    /** Les opérations servies, en fragment OpenAPI (chemins, verbes, sécurité effective : une alternative par schéma). */
+    public static function openapiServi(bool $delegue = false): array
     {
         $paths = [];
-        foreach (self::OPERATIONS as [$verbe, $gabarit, $schema]) {
-            $paths[$gabarit][$verbe] = ['security' => $schema === null ? [] : [[$schema => []]]];
+        foreach ($delegue ? self::OPERATIONS_DELEGUEES : self::OPERATIONS as [$verbe, $gabarit, $schemas]) {
+            $paths[$gabarit][$verbe] = ['security' => array_map(static fn (string $s): array => [$s => []], (array) $schemas)];
         }
 
         return ['openapi' => '3.1.0', 'paths' => $paths];

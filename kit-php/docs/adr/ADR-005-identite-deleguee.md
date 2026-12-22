@@ -1,14 +1,17 @@
-# ADR-005 — Identité déléguée (OpenID Connect), par l'adaptateur API Platform
+# ADR-005 — Identité déléguée (OpenID Connect), par les deux adaptateurs HTTP
 
 - **Statut** : accepté le 2026-12-22 (nivellement des kits, vague 5)
 - **Date** : 2026-12-22
 - **Issues** : nivellement des trois kits sur la sécurité outillée ; transposition de l'ADR-006 de
   kit-fastapi et de l'identité déléguée de kit-actix
-- **Exigence** : SEC-K50 (`docs/modele-de-menaces.md`)
+- **Amendé** le 2026-12-22 (vague 6) : servie aussi par l'adaptateur vanilla (section « Adaptateur
+  vanilla », qui remplace l'écart motivé d'origine)
+- **Exigences** : SEC-K50, SEC-K51 (`docs/modele-de-menaces.md`)
 - **Couches touchées** : Domain (`Identity/`), Application (`ConnecterIdentiteDeleguee`), Adapter
   (`Identity/OidcClient`, dépôt des comptes), Http (API Platform : `IdentiteGuard`, routes
-  `oidcStart`, `oidcCallback`, `authConfig`), migration `0009_identite_deleguee`, contrat, îlot,
-  harnais (`e2e-oidc.sh`, `integration`, `mutants`)
+  `oidcStart`, `oidcCallback`, `authConfig` ; vanilla : `Application`, sessions `OuvrirSession`,
+  `ResoudreSession`, `FermerSession`, `PdoSessionRepository`), migrations `0009_identite_deleguee`
+  et `0010_sessions_deleguees`, contrat, îlot, harnais (`e2e-oidc.sh`, `integration`, `mutants`)
 
 ## Contexte
 
@@ -56,14 +59,40 @@ fermées, même santé, même écran délégué dans l'îlot, même gate contre 
    session ; au départ, 503 au format problème. Refus du fournisseur ou retour invalide :
    `/#connexion-refusee`, sans détail.
 
-## Écart motivé : pas d'identité déléguée sur l'adaptateur vanilla
+## Adaptateur vanilla (amendement du 2026-12-22)
 
-vanilla ne sert que le **jeton porteur** (ADR-001 §6, SEC-K29) : pas de session, pas de cookie,
-pas de redirection de connexion. L'identité déléguée y demanderait un second mécanisme de session
-écrit à la main, en double de celui de Symfony, pour un adaptateur dont la raison d'être est
-d'être minimal. `TODO_IDENTITE=oidc` avec `TODO_HTTP=vanilla` est donc **refusé au démarrage**
-(503), et le gate `oidc` le vérifie. Un projet en vanilla qui veut l'identité déléguée passe par
-apiplatform.
+La première version refusait `TODO_IDENTITE=oidc` avec `TODO_HTTP=vanilla` (503 au démarrage) :
+l'identité déléguée y demandait un mécanisme de session écrit à la main. kit-fastapi et kit-actix
+la servent sur leurs deux adaptateurs HTTP ; le nivellement fait de même, avec le **même contrat**
+observable qu'apiplatform, prouvé par la même liste d'assertions du gate `oidc` :
+
+1. Mêmes navigations (`oidcStart` en 303, ou 503 si le fournisseur est injoignable ; `oidcCallback`
+   en 303 vers `/`, `/#connexion-refusee` ou `/#connexion-indisponible`, sans cookie en cas
+   d'échec), même demande à usage unique (le même `OidcClient`, la même table `oidc_requests`),
+   même rattachement par (émetteur, sujet) (`ConnecterIdentiteDeleguee`).
+2. Même santé (`auth: [session, bearer]`, `secondFactor: delegue`) et même `authConfig` : l'îlot
+   choisit son écran sans savoir quel adaptateur répond.
+3. Connexion par mot de passe, inscription et second facteur du kit : 403.
+4. **La session** (SEC-K51) : PHP sans framework ne garde rien entre deux requêtes, et un jeton
+   porteur dans une adresse ou un fragment est écarté (historique, journaux, en-tête Referer :
+   l'alternative « jeton dans le navigateur » écartée aussi par l'ADR-006 de kit-fastapi). Le
+   cookie `kit_session` (même nom, HttpOnly, SameSite=Strict, Secure en https) ne porte qu'un aléa
+   préfixé `kses_` ; la table `web_sessions` (migration 0010) n'en garde que l'empreinte HMAC, la
+   clé de l'instance étant celle des jetons porteurs. Mêmes bornes qu'apiplatform : `session_idle`
+   d'inactivité, `session_max` depuis l'ouverture ; refusée si elle précède la révocation des accès
+   du compte (SEC-K48) ou si le compte ne se lit plus (SEC-K49) ; détruite en base à la
+   déconnexion. Une session vanilla ne s'ouvre QUE par le fournisseur : l'identité interne en
+   vanilla reste au jeton porteur seul (ADR-001 §6), sans limitation d'essais à réécrire.
+5. CSRF : une requête non sûre sans en-tête Authorization doit porter une origine admise (403),
+   par la même règle qu'apiplatform (`TodoApp\Http\Origine`, partagée par `OriginGuard`).
+6. Un jeton porteur s'émet depuis une session de moins de cinq minutes (`POST /api/tokens`, 201),
+   jamais depuis un autre jeton ; la déconnexion rend l'adresse de fin de session du fournisseur.
+7. Le gate `verify` (C1) juge aussi `Application::OPERATIONS_DELEGUEES` contre le contrat ; en
+   identité interne, `OPERATIONS` gagne seulement `GET /api/auth/config` (`interne`, sans
+   inscription), comme apiplatform ; fuzz et DAST, joués en identité interne, la sondent. Le
+   routeur applique la sécurité de chaque opération : `DELETE /api/tokens/current` sans jeton
+   porteur, 400 ; `POST /api/logout` sans session valide, 401 (comme apiplatform). vanilla charge les
+   dépendances Composer en mode `oidc` seulement (`firebase/php-jwt`) ; sans elles, 503.
 
 ## Conséquences
 
@@ -72,6 +101,8 @@ apiplatform.
   refusée tant qu'un compte délégué existe (il perdrait toute porte d'entrée).
 - Changement cassant pour un client qui attendait toujours 204 à la déconnexion : en `oidc`
   seulement, 200 avec un corps. En identité interne, rien ne change.
+- Migration `0010_sessions_deleguees` : table `web_sessions` (empreinte, compte, deux instants),
+  effacée avec le compte (clé étrangère en cascade) ; réversible (les sessions vanilla tombent).
 - Le gate `oidc` (`harness/e2e-oidc.sh`) prouve le parcours contre Keycloak 26.4.2 (image épinglée,
   conteneur et port propres à kit-php), dans un vrai navigateur pour l'écran délégué. Il est joué
   par `harness/ci.sh`, comme dans kit-fastapi (il demande le réseau pour l'image Keycloak).

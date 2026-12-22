@@ -9,6 +9,7 @@ use TodoApp\Adapter\Identity\OidcClient;
 use TodoApp\Domain\Identity\IdentiteDeleguee;
 use TodoApp\Adapter\Account\NativePasswordHasher;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
+use TodoApp\Adapter\Account\PdoSessionRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\PdoAttemptLimiter;
 use TodoApp\Adapter\Account\PdoSecondFactorStore;
@@ -26,6 +27,7 @@ use TodoApp\Application\Protection\ProtectedTodoRepository;
 use TodoApp\Application\Protection\Protecteur;
 use TodoApp\Database;
 use TodoApp\Domain\Account\AccessTokenRepository;
+use TodoApp\Domain\Account\SessionRepository;
 use TodoApp\Domain\Account\AccountRepository;
 use TodoApp\Domain\Account\PasswordHasher;
 use TodoApp\Domain\Account\TokenGenerator;
@@ -106,6 +108,12 @@ final class Services
     public function tokens(): AccessTokenRepository
     {
         return new PdoAccessTokenRepository($this->pdo());
+    }
+
+    /** Sessions de l'adaptateur vanilla en identité déléguée (ADR-005) : empreintes seulement. */
+    public function sessions(): SessionRepository
+    {
+        return new PdoSessionRepository($this->pdo());
     }
 
     /** Compteurs d'essais (connexion, inscription) : en base, sous verrou de la base. */

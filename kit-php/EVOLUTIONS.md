@@ -13,6 +13,22 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Identité déléguée servie aussi par l'adaptateur vanilla (ADR-005 du kit amendé ; SEC-K51),
+  comme kit-fastapi et kit-actix sur leurs deux adaptateurs** (2026-12-22) : `TODO_HTTP=vanilla`
+  avec `TODO_IDENTITE=oidc` ne refuse plus de démarrer ; même contrat qu'apiplatform (navigations,
+  santé `delegue`, 403 sur la connexion par mot de passe, l'inscription et le second facteur,
+  fournisseur injoignable, demande à usage unique, déconnexion avec `endSessionUrl`, jeton porteur
+  depuis une session de moins de cinq minutes). Session par cookie `kit_session` (HttpOnly,
+  SameSite=Strict, Secure en https) gardée en base en empreinte HMAC (`web_sessions`,
+  `OuvrirSession`, `ResoudreSession`, `FermerSession`) : `session_idle`, `session_max`, révocation
+  SEC-K48, compte effacé ; origine contrôlée sur les requêtes non sûres (`TodoApp\Http\Origine`,
+  partagée avec `OriginGuard`). Le gate `oidc` joue la même liste d'assertions sur les deux
+  adaptateurs ; `verify` (C1) juge aussi `Application::OPERATIONS_DELEGUEES` ; mutants
+  `M-SEC-K51-1..5`. Identité interne : vanilla sert en plus `GET /api/auth/config` (`interne`,
+  sans inscription), comme apiplatform ; rien d'autre ne change. Facultatif ; pour le reprendre : jouer
+  `php bin/migrate.php up` (`0010_sessions_deleguees`, réversible) et, en vanilla, livrer `vendor/`
+  (`composer install`) : sans lui, l'API répond 503 en mode `oidc`.
+
 - ➕ **Gate `k8s` : l'architecture Sluis par zone (ADR-006 du kit, proposé), comme kit-actix et
   kit-fastapi** (2026-12-22) : `deploiement/k8s/` (k3d, zones production et confiance en refus
   réseau par défaut, Pod Security « restricted », plafonds, OpenBao raft par Helm, MySQL en
@@ -35,7 +51,7 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   fournisseur injoignable : `/#connexion-indisponible`, 503 au départ. Contrat : `authConfig`,
   `oidcStart`, `oidcCallback` (navigations, 303), `LogoutView` ; le générateur du client range les
   opérations de navigation dans `navigations` ; l'îlot a l'écran de connexion déléguée. vanilla :
-  refus au démarrage (écart motivé, ADR-005). Gate `oidc` (`harness/e2e-oidc.sh`, Keycloak dev)
+  refus au démarrage (écart levé le même jour, entrée SEC-K51 ci-dessus). Gate `oidc` (`harness/e2e-oidc.sh`, Keycloak dev)
   dans `ci.sh`, mutants `M-SEC-K50-1..5`.
   - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (`0009_identite_deleguee` :
     colonnes `external_issuer`, `external_subject`, `password_hash` nullable, contrainte `CHECK`,
@@ -77,8 +93,8 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   2 passes, 1 fil), servi à Symfony par `KitPasswordHasher` ; les empreintes bcrypt existantes se
   vérifient encore et sont refaites à la connexion suivante (`PasswordUpgraderInterface`,
   `AccountRepository::changerHachage`, conditionnel). Les codes de récupération du second facteur
-  restent sous HMAC (écart motivé dans l'ADR-003 : dix vérifications lentes par essai seraient un
-  déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
+  restent sous HMAC, comme dans kit-fastapi et kit-actix (même choix dans les trois kits, ADR-003 :
+  dix vérifications lentes par essai seraient un déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
   `M-SEC-K01-1..3`.
   - **Changement cassant, conduite** : (1) vérifier que le PHP de l'hébergeur a Argon2id
     (`php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`) : sans lui, la création de compte est

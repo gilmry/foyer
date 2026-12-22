@@ -163,6 +163,11 @@ prenant le composant de sécurité de Symfony. Un jeton pour l'adaptateur vanill
 `bin/account.php token` ou par l'adaptateur de référence. Le front y fonctionne en collant un
 jeton, gardé en mémoire le temps de la page (le gate `visuel` le rejoue dans un navigateur).
 
+*Amendement du 2026-12-22 (ADR-005)* : en identité **déléguée** (`TODO_IDENTITE=oidc`), vanilla
+ouvre une session, par le seul retour du fournisseur : aucun mot de passe n'y entre, donc aucune
+limitation d'essais à réécrire. Cette session est gardée en base (SEC-K51) ; ce qui précède reste
+vrai en identité interne.
+
 ### 7. Un seul contrat pour les deux adaptateurs
 
 `openapi/todos.openapi.json` reste la seule source du client `api.ts`. Les deux adaptateurs sont

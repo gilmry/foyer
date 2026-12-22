@@ -61,3 +61,25 @@ def test_une_operation_plus_ouverte_qu_au_contrat_rougit() -> None:  # @security
         "GET /api/me : schéma(s) ['apiKey'] hors du contrat",
         "GET /api/todos : ouverte par l'adaptateur, le contrat exige une identité",
     ]
+
+
+VANILLA_DELEGUE = {"paths": {
+    "/api/auth/oidc/start": {"get": {"security": []}},
+    "/api/logout": {"post": {"security": [{"sessionCookie": []}]}},
+    "/api/tokens": {"post": {"security": [{"sessionCookie": []}]}},
+    "/api/todos": {"get": {"security": [{"sessionCookie": []}, {"bearerToken": []}]}},
+}}
+
+
+def test_vanilla_en_identite_deleguee_session_ou_jeton() -> None:  # @happy
+    assert ecarts(CONTRAT, VANILLA_DELEGUE) == []
+
+
+def test_vanilla_en_identite_deleguee_n_ouvre_pas_plus_que_le_contrat() -> None:  # @security SEC-K51
+    genere = copy.deepcopy(VANILLA_DELEGUE)
+    genere["paths"]["/api/tokens"]["post"]["security"] = [{"bearerToken": []}]
+    genere["paths"]["/api/todos"]["get"]["security"] = [{"sessionCookie": []}, {"apiKey": []}]
+    assert ecarts(CONTRAT, genere) == [
+        "GET /api/todos : schéma(s) ['apiKey'] hors du contrat",
+        "POST /api/tokens : schéma(s) ['bearerToken'] hors du contrat",
+    ]

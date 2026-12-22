@@ -31,6 +31,7 @@ use TodoApp\Http\ApiPlatform\Security\AccountUserProvider;
 use TodoApp\Http\ApiPlatform\Security\KitPasswordHasher;
 use TodoApp\Http\ApiPlatform\Security\SecurityUser;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
+use TodoApp\Adapter\Account\PdoSessionRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\RandomTokenGenerator;
 use TodoApp\Adapter\Migration\Cloisonnement;
@@ -41,7 +42,10 @@ use TodoApp\Adapter\Todo\Doctrine\EntityManagerFactory;
 use TodoApp\Adapter\Todo\DoctrineTodoRepository;
 use TodoApp\Adapter\Todo\RealClock;
 use TodoApp\Adapter\Todo\UuidGenerator;
+use TodoApp\Application\Account\FermerSession;
 use TodoApp\Application\Account\IssueAccessToken;
+use TodoApp\Application\Account\OuvrirSession;
+use TodoApp\Application\Account\ResoudreSession;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\RevoquerAcces;
 use TodoApp\Application\Account\ResolveAccessToken;
@@ -137,13 +141,15 @@ fwrite(STDOUT, "\n[outil de migration]\n");
 drop_all($mig);
 $migrator = new Migrator($mig, $migrations);
 $first = $migrator->up();
-check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee']);
+check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee', '0010_sessions_deleguees']);
 check('up rejoué : aucune migration rejouée', $migrator->up() === []);
-check('les migrations passées sont tracées avec leur somme de contrôle', (int) $mig->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 9);
+check('les migrations passées sont tracées avec leur somme de contrôle', (int) $mig->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 10);
 $type = (string) $mig->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todos' AND COLUMN_NAME = 'title'")->fetchColumn();
 check('0004 : le libellé tient un chiffré pp1: (TEXT, ADR-002)', strtolower($type) === 'text');
 check('SEC-K50 0009 : un compte est interne (mot de passe ET index) ou délégué (émetteur ET sujet), jamais les deux', throws(PDOException::class, static fn () => $mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('mixte', 'm@exemple.test', 'm@exemple.test', 'h', '2026-01-01 00:00:00', 'https://idp', 's')"))
     && throws(PDOException::class, static fn () => $mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('sans', 'n@exemple.test', NULL, NULL, '2026-01-01 00:00:00', NULL, NULL)")));
+check('SEC-K51 0010 : une session vanilla ne garde que l\'empreinte, le compte et deux instants', $mig->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'web_sessions'")->fetchColumn() === 'session_hash,account_id,created_at,last_seen_at');
+check('down : 0010 annulée (web_sessions disparue)', $migrator->down() === '0010_sessions_deleguees' && !in_array('web_sessions', $mig->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN), true));
 $mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('delegue', 'd@exemple.test', NULL, NULL, '2026-01-01 00:00:00', 'https://idp', 's')");
 check('SEC-K50 0009 : la descente est refusée tant qu\'un compte délégué existe', throws(Throwable::class, static fn () => $migrator->down()) && in_array('0009_identite_deleguee', array_column(array_filter($migrator->status(), static fn (array $m): bool => $m['state'] === 'applied'), 'version'), true));
 $mig->exec("DELETE FROM accounts WHERE id = 'delegue'");
@@ -157,12 +163,13 @@ $tables = $mig->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 check('down : la colonne propriétaire et les tables de comptes ont disparu', !in_array('owner_id', $columns, true) && !in_array('accounts', $tables, true) && !in_array('access_tokens', $tables, true) && !in_array('attempt_windows', $tables, true)
     && !in_array('second_factors', $tables, true) && !in_array('recovery_codes', $tables, true) && !in_array('preauth_sessions', $tables, true)
     && !in_array('todos_lignes', $tables, true) && !in_array('todo_contexte', $tables, true));
-check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee']);
+check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee', '0010_sessions_deleguees']);
 if ($deux) {
     $accordes = Cloisonnement::accorder($mig, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);
     check('deux comptes : le compte des migrations accorde à l\'application les vues et les tables sans propriétaire, rien d\'autre',
         in_array('todos', $accordes, true) && in_array('mon_contexte', $accordes, true) && in_array('accounts', $accordes, true)
         && in_array('oidc_requests', $accordes, true)
+        && in_array('web_sessions', $accordes, true)
         && !in_array('todos_lignes', $accordes, true) && !in_array('todo_contexte', $accordes, true) && !in_array('schema_migrations', $accordes, true));
 }
 
@@ -261,6 +268,28 @@ $fresh = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $emp
 check('émettre un jeton purge les jetons échus', (int) $db->query('SELECT COUNT(*) FROM access_tokens')->fetchColumn() === 1);
 (new RevokeAccessToken($tokens, $empreinte))->execute($fresh);
 check('SEC-K03 un jeton révoqué ne se résout plus', $resolve->execute($fresh) === null);
+
+// Sessions vanilla en identité déléguée (SEC-K51) : l'adaptateur PDO, sous les mêmes cas d'usage.
+$sessions = new PdoSessionRepository($db);
+$db->exec('DELETE FROM web_sessions');
+$ouvrir = new OuvrirSession($sessions, new RandomTokenGenerator(), $clock, $empreinte, 7200, 43200);
+$resoudre = new ResoudreSession($sessions, $accounts, $clock, $empreinte, 7200, 43200);
+$sessionB = $ouvrir->execute($b->id());
+$lignes = $db->query('SELECT * FROM web_sessions')->fetchAll();
+check('SEC-K51 la session est stockée en empreinte HMAC, jamais en clair', count($lignes) === 1 && $lignes[0]['session_hash'] === $empreinte->of($sessionB) && !str_contains(json_encode($lignes), $sessionB));
+check('SEC-K51 la session se résout vers son compte, et pas un jeton porteur', $resoudre->execute($sessionB) === $b->id() && $resoudre->execute($fresh) === null);
+$db->exec('UPDATE web_sessions SET last_seen_at = last_seen_at - 7201');
+check('SEC-K51 une session inactive ne se résout plus, et disparaît', $resoudre->execute($sessionB) === null && (int) $db->query('SELECT COUNT(*) FROM web_sessions')->fetchColumn() === 0);
+$sessionB = $ouvrir->execute($b->id());
+$db->exec('UPDATE web_sessions SET created_at = created_at - 43201');
+$autreB = $ouvrir->execute($b->id());
+check('SEC-K51 ouvrir purge les sessions trop anciennes', (int) $db->query('SELECT COUNT(*) FROM web_sessions')->fetchColumn() === 1 && $resoudre->execute($autreB) === $b->id());
+(new FermerSession($sessions, $empreinte))->execute($autreB);
+check('SEC-K51 une session fermée ne se résout plus', $resoudre->execute($autreB) === null);
+$c = $register->execute('carole@exemple.test', 'mot-de-passe-' . bin2hex(random_bytes(8)));
+$ouvrir->execute($c->id());
+$db->exec("DELETE FROM accounts WHERE id = " . $db->quote($c->id()));
+check('SEC-K51 effacer le compte emporte ses sessions (clé étrangère en cascade)', (int) $db->query('SELECT COUNT(*) FROM web_sessions')->fetchColumn() === 0);
 
 // ---------------------------------------------------------------------------------------------
 fwrite(STDOUT, "\n[identité déléguée : compte et signature du jeton d'identité (ADR-005)]\n");
