@@ -95,8 +95,13 @@ Le jeton porteur reste délivré depuis une session récente (ADR-001), donc par
   **deux** adaptateurs HTTP ; refus au retour, courriel non vérifié, pas de rattachement par
   courriel, fournisseur injoignable (conteneur suspendu), coexistence avec le second facteur, aucun
   secret en base ni au journal.
-- Le front ne montre pas encore d'écran de connexion déléguée (kit-actix en a un) : écart nommé,
-  à niveler avec la retouche UX.
+- Le front choisit son écran sur `authConfig` (rendu conditionnel, comme kit-actix) : sous `oidc`,
+  un seul bouton « Se connecter », qui suit la navigation `oidcStart` du client généré ; ni mot de
+  passe ni lien d'inscription ; un retour en échec (`#connexion-refusee`,
+  `#connexion-indisponible`) montre un message sans détail ; la déconnexion suit `endSessionUrl`.
+  Le gate `oidc` le joue dans Chromium (`harness/visual/oidc.mjs`), captures dans
+  `harness/rapports/oidc/`. Le lien « Créer un compte » n'est montré que si l'inscription est
+  ouverte.
 
 ## Alternatives écartées
 

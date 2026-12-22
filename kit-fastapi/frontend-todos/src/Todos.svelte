@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { createBrowserTransport } from './transport';
-  import { createTodosClient } from './generated/api';
+  import { createTodosClient, navigations } from './generated/api';
 
   // Client généré et TYPÉ (issu d'OpenAPI) = seule porte d'accès à l'API. L'identité est le
   // cookie de session posé par l'API à la connexion : ce script ne voit ni ne stocke aucun jeton.
@@ -17,6 +17,8 @@
   let recoveryCodes = $state([]);
   let pendingAccount = null;
   let mode = $state('login'); // 'login' | 'register'
+  let identite = $state('interne'); // 'interne' | 'oidc' (délégation à un fournisseur, ADR-006)
+  let inscription = $state(false); // l'instance ouvre-t-elle l'inscription ?
   let email = $state('');
   let password = $state('');
   let todos = $state([]);
@@ -44,7 +46,24 @@
     }
   }
 
+  // Retour du fournisseur d'identité en échec : marqueur dans le fragment, jamais de détail.
+  const RETOURS = {
+    '#connexion-refusee': 'La connexion a été refusée. Réessayez.',
+    '#connexion-indisponible': 'Le service de connexion est indisponible. Réessayez plus tard.',
+  };
+
   async function start() {
+    if (RETOURS[location.hash]) {
+      error = RETOURS[location.hash];
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    try {
+      const cfg = await client.authConfig();
+      identite = cfg.mode;
+      inscription = cfg.registration;
+    } catch {
+      // configuration illisible : on garde le mode interne, l'API refusera ce qui ne s'applique pas
+    }
     try {
       account = await client.me();
       await load();
@@ -126,9 +145,14 @@
     error = '';
   }
 
+  function onDelegated() {
+    location.assign(navigations.oidcStart);
+  }
+
   async function onLogout() {
+    let finChezLeFournisseur = null;
     try {
-      await client.logout();
+      finChezLeFournisseur = (await client.logout())?.endSessionUrl ?? null;
     } catch {
       // déjà déconnecté côté serveur : le résultat est le même pour l'utilisateur
     }
@@ -136,6 +160,8 @@
     todos = [];
     error = '';
     step = '';
+    // Identité déléguée : fermer aussi la session chez le fournisseur, sinon il reconnecte d'office.
+    if (finChezLeFournisseur) location.assign(finChezLeFournisseur);
   }
 
   function switchMode() {
@@ -225,6 +251,13 @@
       {/each}
     </ul>
     <button type="button" onclick={enter}>J'ai noté mes codes</button>
+  {:else if !account && identite === 'oidc'}
+    <h1>Connexion</h1>
+    <p class="hint">La connexion passe par le service d'identité de votre organisation.</p>
+    <button type="button" onclick={onDelegated}>Se connecter</button>
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
   {:else if !account}
     <h1>{mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
 
@@ -253,9 +286,11 @@
       <p class="error" role="alert">{error}</p>
     {/if}
 
-    <button type="button" class="switch" onclick={switchMode}>
-      {mode === 'login' ? 'Pas encore de compte ? Créer un compte' : 'Déjà un compte ? Se connecter'}
-    </button>
+    {#if inscription}
+      <button type="button" class="switch" onclick={switchMode}>
+        {mode === 'login' ? 'Pas encore de compte ? Créer un compte' : 'Déjà un compte ? Se connecter'}
+      </button>
+    {/if}
   {:else}
     <header>
       <h1>Mes tâches</h1>

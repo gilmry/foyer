@@ -13,6 +13,18 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-22
 
+- ➕ **Écran de connexion déléguée dans l'îlot** (ADR-006, comme `kit-actix`) : `Todos.svelte` lit
+  `authConfig` ; sous `oidc`, un bouton « Se connecter » suit la navigation `oidcStart` du client
+  généré, sans mot de passe ni inscription ; les retours en échec (`#connexion-refusee`,
+  `#connexion-indisponible`) donnent un message sans détail ; la déconnexion suit `endSessionUrl`
+  chez le fournisseur. Le lien « Créer un compte » n'apparaît plus si l'inscription est fermée.
+  Le gate `oidc` rejoue l'écran dans Chromium (`harness/visual/oidc.mjs`, captures dans
+  `harness/rapports/oidc/`).
+  - **Zone** : code du projet (`frontend-todos/src/Todos.svelte`, `public/todos-island/`,
+    `harness/e2e-oidc.sh`). **Conduite** : facultatif ; un îlot du projet qui garde son formulaire
+    reprend le choix d'écran sur `authConfig` s'il adopte l'identité déléguée. Sous inscription
+    fermée (défaut), le lien d'inscription disparaît.
+
 - ➕ **Gate `k8s` : le kit sur un k3s jetable monté comme Sluis** (ADR-007, reprise de l'ADR-004 de
   `kit-actix`) : `deploiement/k8s/` (zones Kustomize `kit-production` et `kit-confiance`, CNPG et
   OpenBao raft par Helm, versions épinglées) et `harness/e2e-k8s.sh`. Image d'exécution distroless
@@ -38,8 +50,7 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
   - **Zone** : code du projet (`app/`, migration `0007_identite_deleguee`, contrat, client généré,
     `frontend-todos/scripts/gen-api.mjs`, `harness/run-contract.sh`). **Conduite** : facultatif ;
     sous `interne` (défaut), rien ne change hormis la migration `0007` (colonnes nullables, table
-    `oidc_requests`), à jouer par `python -m app.migrate up`. Le front n'a pas encore d'écran de
-    connexion déléguée (écart avec `kit-actix`).
+    `oidc_requests`), à jouer par `python -m app.migrate up`.
 
 ## 2026-12-20
 

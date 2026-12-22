@@ -12,7 +12,7 @@
 # suspendu) : au retour, puis au départ d'un processus neuf.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$ROOT/harness/ensure-images.sh"; ensure_py_image; ensure_postgres
+source "$ROOT/harness/ensure-images.sh"; ensure_py_image; ensure_postgres; ensure_visual_image; ensure_visual_modules
 T="$(mktemp -d)"; chmod 755 "$T"   # lisible par l'utilisateur de l'image Keycloak (royaume monté)
 PORT="${KIT_OIDC_PORT:-18086}"
 NOM_KC=todo-keycloak-fastapi; NOM_APP=todo-oidc-fastapi
@@ -183,6 +183,18 @@ parcours() {
   fin=$(curl -s -H "@$T/alice.cookie" "${ORIGINE[@]}" -X POST "$BASE/api/auth/logout")
   verifier "POST /api/auth/logout → adresse de fin de session chez le fournisseur" "[[ \"\$(champ endSessionUrl '$fin')\" == '$ISSUER/protocol/openid-connect/logout?'*client_id=todo-kit* ]]"
   assert "après déconnexion, la session est refusée → 401" 401 "$(code -H "@$T/alice.cookie" "$BASE/api/auth/me")"
+
+  echo "— l'écran de connexion déléguée, dans un vrai navigateur (îlot, client généré)"
+  mkdir -p "$ROOT/harness/rapports/oidc"
+  (umask 077; printf 'OIDC_PASSWORD=%s\n' "$MDP_ALICE" > "$T/navigateur.env")  # jamais en argument
+  if docker run --rm --network host -v "$ROOT":/app -w /app/harness/visual \
+      -e OIDC_BASE_URL="$BASE" -e OIDC_ISSUER="$ISSUER" -e OIDC_USER=alice -e OIDC_EMAIL="$ALICE" \
+      --env-file "$T/navigateur.env" -e OIDC_CAPTURES="/app/harness/rapports/oidc/$http" \
+      todo-kit-visual:local node oidc.mjs > "$T/navigateur" 2>&1; then
+    cat "$T/navigateur"
+  else
+    cat "$T/navigateur"; echo "  ✗ parcours de l'écran délégué dans le navigateur"; fail=1
+  fi
 
   echo "— fournisseur injoignable (conteneur suspendu)"
   curl -s -D "$T/start-panne" -o /dev/null "$BASE/api/auth/oidc/start"
