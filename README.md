@@ -144,7 +144,8 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   export-donnees.md          accès, portabilité, réversibilité, effacement par crypto-shredding (gate export)
   decommissionnement.md      fin de vie : restituer, archiver sous clé distincte, prouver, détruire
   correctif-securite.md      changement d'urgence : triage CVSS/EPSS/KEV, branche tirée de la prod, séquence B
-  test-intrusion-web.md      avant release : cartographier, analyse passive puis active sur cible jetable, trier
+  test-intrusion-web.md      par brique : cartographier, analyse passive puis active sur cible jetable, trier
+  chasse-aux-failles.md      avant la mise en production : le backend assemblé, à l'aveugle, sur une fausse production éphémère
   support-trois-lignes.md    L1/L2/L3 et shift left : chaque escalade produit une fiche ou un test E2E
   retouche-ux.md             retoucher l'UX à la fin, dans l'îlot ; changer le domaine = arbitrage
   agents-workflows.md        agents dans le produit : adaptateur par les ports, MCP cloisonné par personne, gate agents sur modèle simulé (ADR-agents-workflows.md)
@@ -172,7 +173,7 @@ personas/                  PHASES 2-4 · qui tient le cercle
   chef-de-projet · csi-engineer · support-engineer · estimateur-capacite-cout   (invariants)
   scrum-master · lead-developer · platform-engineer     (conditionnels barreau)
   growth-engineer                                        (conditionnel au mode commerce)
-  architecte-securite · appsec · testing-engineer · pentester · testeur-exploratoire   (gardiens de tags)
+  architecte-securite · appsec · testing-engineer · pentester · chasseur-de-failles · testeur-exploratoire   (gardiens de tags)
   stratege-produit-marche · chercheur-ux · dpo · veilleur-reglementaire · juriste-contrats   (cadrage, conformité)
   mainteneur-securite                                    (exploitation, correctif d'urgence)
   nexus-integration-team · rte                          (conditionnels échelle)

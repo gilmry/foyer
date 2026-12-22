@@ -76,6 +76,10 @@
 - **Faire** : dérouler les stories en rouge/vert/bleu, dans l'ordre des couches ; **contrat**
   régénéré (jamais édité à la main) ; **doc vivante** enrichie du parcours de référence (une
   story = un parcours filmé si elle touche un écran critique).
+- **Pentester** (persona [`../../personas/pentester.md`](../../personas/pentester.md), skill
+  [`../../skills/test-intrusion-web.md`](../../skills/test-intrusion-web.md)), produit exposé
+  seulement : à la fin de **chaque brique**, gates verts, il joue sur sa cible jetable les scénarios
+  écrits en phase A (passe sécurité). Ses trouvailles deviennent des stories de la brique.
 - **Points irréversibles possibles** : bascule de rendu D2 sur un écran refondu, rupture de
   contrat → arbitrage (`../arbitrage.md`).
 - **Sortie** : release prête, gates verts, preuve de valeur à jour, un commit par étape
@@ -94,6 +98,22 @@
 - **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
   demandes de changement de domaine au backlog.
 
+## Phase R — Réfuter l'ensemble (produit exposé, juste avant de livrer)
+- **Déclencheur** : toutes les briques du backend finies et assemblées, gates verts ; première mise
+  en production, ou release qui touche une **frontière de confiance** (authentification, droits,
+  entrée exposée, échange entre briques). Sinon, la phase est **sans objet** et le registre le dit.
+- **Persona** : [`../../personas/chasseur-de-failles.md`](../../personas/chasseur-de-failles.md),
+  skill [`../../skills/chasse-aux-failles.md`](../../skills/chasse-aux-failles.md). Un agent
+  **neuf, en dossier vide**, qui ne reçoit que son mandat : pas `foyer-persona`, qui lit le registre.
+- **Cible** : une **fausse production éphémère**. **Jamais la production.** Si elle ne peut pas être
+  montée, la phase est bloquée : on le dit, on ne se rabat pas.
+- **Faire** : monter la cible, écrire le mandat, lancer la chasse ; l'AppSec
+  ([`../../personas/appsec.md`](../../personas/appsec.md)) rejoue et trie chaque rapport ; les
+  failles confirmées repartent en phase C ; détruire la cible.
+- **Point irréversible possible** : no-go recommandé → arbitrage ([`../arbitrage.md`](../arbitrage.md)).
+- **Sortie** : chaque rapport écarté avec sa raison ou devenu une story ; aucun no-go ouvert ; au
+  registre : date, commit testé, limites de la cible, cible détruite.
+
 ## Phase D — Clôture
 - **Rôle** : [`../roles/verrouillage-convergence.md`](../roles/verrouillage-convergence.md)
 - **Faire** : CI verte bloquante, tag de release, registre à jour (backlog soldé, ADR des
@@ -104,7 +124,7 @@
 
 ## Phase L — Livrer (quand tout est vert, sans qu'on le demande)
 - **Déclencheur** : **tous les gates bloquants verts sur le head**, gate `deploiement` compris
-  ([`../gates/README.md`](../gates/README.md)). Le pilote n'attend pas qu'on lui demande de livrer.
+  ([`../gates/README.md`](../gates/README.md)), et **phase R** close ou sans objet. Le pilote n'attend pas qu'on lui demande de livrer.
 - **Rôle** : [`../roles/deployeur-heberge.md`](../roles/deployeur-heberge.md) (persona
   `../../personas/platform-engineer.md`, skill `../../skills/deploiement-heberge-infogere.md`).
   Le rôle choisit lui-même sa séquence : premier déploiement, ou redéploiement.

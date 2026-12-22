@@ -68,7 +68,7 @@ Deux revues : **avant le vert** (une classe faible renvoie au rouge) et **au ble
 ---
 ## Le backlog commun
 
-Toute trouvaille devient une story portant sa classe, d'où qu'elle vienne : gardien, pentester avant une release, testeur exploratoire, support, mainteneur sécurité en production.
+Toute trouvaille devient une story portant sa classe, d'où qu'elle vienne : gardien, pentester à la fin de chaque brique, chasseur de failles avant la mise en production, testeur exploratoire, support, mainteneur sécurité en production.
 
 Elle rouvre un rouge.
 

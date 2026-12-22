@@ -21,7 +21,7 @@ BMAD traduit la vision stratégique (TOGAF) en backlog structuré : par où comm
 | E — Solutions | [Scrum Master](personas/04-scrum-master.md) | [Epics & Stories](livrables/epics-stories.template.md) |
 | F — Migration | [Validateur](personas/05-validateur.md) | [Rapport de validation](livrables/validation.template.md) |
 
-**Passe sécurité** : sur un produit exposé, ou au rejeu d'une conception existante, quatre gardiens relisent l'architecture avant le découpage en stories. Ce qu'ils ajoutent (exigences, mutants à écrire, stories de preuve) entre dans le backlog du Scrum Master, et le Validateur le réfute comme le reste. Le Pentester n'attaque encore rien : il écrit les scénarios qu'il jouera avant la release.
+**Passe sécurité** : sur un produit exposé, ou au rejeu d'une conception existante, quatre gardiens relisent l'architecture avant le découpage en stories. Ce qu'ils ajoutent (exigences, mutants à écrire, stories de preuve) entre dans le backlog du Scrum Master, et le Validateur le réfute comme le reste. Le Pentester n'attaque encore rien : il écrit les scénarios qu'il jouera à la fin du cycle-dev de la brique.
 
 **Usage** : charge un persona à la fois dans le contexte de l'agent (une conversation = un rôle), fais-lui remplir son template, valide, passe au suivant.
 

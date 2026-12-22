@@ -63,7 +63,9 @@ gates. See `pilote/README.md`.
 
 Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
 engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
-(`@happy`); pentester and exploratory tester feed the shared backlog. A proof is a **declared
+(`@happy`); pentester (each brick, at the end of its cycle), bug bounty hunter (`chasseur-de-failles`: all
+bricks assembled, blind, on an ephemeral fake production, never the real one, right before going
+live) and exploratory tester feed the shared backlog. A proof is a **declared
 mutant** (`tests/mutants/catalogue.toml`, gate `mutants`), replayed on every CI; only a survivor
 becomes a story. Decision: `skills/ADR-mutants-declares.md`.
 A mutant may cite its CWE weakness (`cwe = [...]`); `python3 -I tools/cwe/veille.py statut <project>`
@@ -108,8 +110,9 @@ This is a methodology repository for the Foyer framework. Key directories:
   `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite, test-intrusion-web (web penetration testing before release:
-  map, passive then active scan against a throwaway target, triage, back to the backlog),
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite, test-intrusion-web (web penetration testing, brick by brick:
+  map, passive then active scan against a throwaway target, triage, back to the backlog), chasse-aux-failles (blind bug hunt on the assembled backend,
+  phase R; decision in `skills/ADR-chasse-aux-failles.md`),
   support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent
   as an adapter, MCP as the exposed contract, one native library per kit, an `agents` gate on a
   simulated model; decision in `skills/ADR-agents-workflows.md`)

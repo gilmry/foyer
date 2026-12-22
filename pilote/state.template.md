@@ -23,7 +23,7 @@
      une valeur hors forme est ignorée par le cockpit.
        portes                  liste séparée par des virgules : nouveau, retrofit, release,
                                exploitation, export, decommissionnement
-       phase                   l'identifiant de la phase courante (A, B, C, L, E1bis, 2…)
+       phase                   l'identifiant de la phase courante (A, B, C, R, L, E1bis, 2…)
        gates-rouges            noms des gates bloquants rouges, séparés par des virgules, ou « aucun »
        rouge-depuis            date du premier de ces rouges
        version                 version en service ; version-precedente : celle du retour arrière
