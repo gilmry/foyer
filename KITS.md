@@ -69,7 +69,7 @@ le langage), `politique_de_ligne.py` (identifiants du kit), témoins SAST propre
 | Capacité | kit-fastapi | kit-php | kit-actix |
 |---|---|---|---|
 | Gates sécurité (SAST à témoins, fuzz, DAST actif, mutation, mutants déclarés, trace-sec, règle P1) | ✅ | ✅ | ✅ |
-| Second facteur TOTP (codes de récupération, verrouillage, jeton porteur seulement depuis une session récente, secret sous `TODO_MFA_KEY`) | ✅ | ✅ (codes de récupération en HMAC : écart motivé, ADR-003) | ✅ |
+| Second facteur TOTP (codes de récupération, verrouillage, jeton porteur seulement depuis une session récente, secret sous `TODO_MFA_KEY`, codes de récupération sous HMAC à clé d'instance dans les trois) | ✅ | ✅ | ✅ |
 | Seconde barrière du cloisonnement en base | ✅ RLS (ADR-004) | ✅ vue `CHECK OPTION` + table de contexte, deux comptes (ADR-004) ; chez l'hébergeur : un seul compte, voir backlog | ✅ RLS (ADR-008) |
 | Protection par personne (Chiffreur, effacement crypto, rotation, OpenBao serveur, restauration de clé) | ✅ | ✅ | ✅ |
 | Courriel chiffré + index aveugle | ✅ | ✅ | ✅ |
