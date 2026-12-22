@@ -334,6 +334,16 @@ reçoit les gates que kit-fastapi a au plancher depuis le 2026-12-02, avec des o
   kit-fastapi et la règle déjà écrite dans `harness/verify.sh`.
   - **Zone** : code du projet (`harness/e2e-atelier.sh`). **Conduite** : reprendre.
 
+- ➕ **Gate `oidc` sur les deux adaptateurs HTTP**. `harness/e2e-oidc.sh` ne jouait le parcours
+  délégué (Keycloak) que sur actix ; il le joue maintenant sur actix **puis** Axum
+  (`TODO_HTTP`), comme kit-fastapi sur FastAPI et Starlette : base remise à zéro et Keycloak relancé
+  (même royaume) entre les deux passages, et une vérification que le journal annonce l'adaptateur
+  attendu. Rien de retiré du parcours actix.
+  - **Mesuré** (2026-12-22) : vert, 33 vérifications sur chaque adaptateur (66 en tout). Témoin :
+    serveur lancé en actix pendant le passage « axum » → rouge, « adaptateur HTTP servi : axum ».
+  - **Zone** : code du projet (`harness/e2e-oidc.sh`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre ; le gate dure environ deux fois plus longtemps.
+
 ## 2026-12-02
 
 - ⚠️ **Le code tient le contrat écrit en conception** (#90 ; `skills/contrat-api.md`, éléments 0,

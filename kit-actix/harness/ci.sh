@@ -46,7 +46,7 @@ run env TODO_HTTP=axum bash "$ROOT/harness/run-conformite.sh"    # le contrat se
 run env TODO_HTTP=axum bash "$ROOT/harness/run-fuzz.sh"          # fuzz du contrat contre Axum, deux persistances
 run env TODO_HTTP=axum bash "$ROOT/harness/run-dast.sh"          # DAST actif contre Axum (rapport dast-axum/)
 run bash "$ROOT/harness/e2e-chiffrement.sh" # port Chiffreur, quatre variantes, OpenBao dev (foyer#28)
-run bash "$ROOT/harness/e2e-oidc.sh"        # connexion déléguée (Keycloak), identité interne
+run bash "$ROOT/harness/e2e-oidc.sh"        # identité déléguée (Keycloak dev), actix et axum
 run bash "$ROOT/harness/e2e-restauration-cle.sh" # perte d'OpenBao : clé maîtresse restaurée depuis le dépôt (ADR-002)
 run bash "$ROOT/harness/e2e-coffre-serveur.sh"   # OpenBao serveur : amorçage, AppRole, coupure d'accès, descellement (ADR-002)
 run bash "$ROOT/harness/e2e-effacement.sh"       # par-personne : rotation + rewrap, effacement, sauvegardes restaurées (ADR-002)
