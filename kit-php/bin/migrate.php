@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * Outil de migration : php bin/migrate.php up|down|status
+ * Outil de migration : php bin/migrate.php up|down|status [--coffre] (coffre de clés, base séparée)
  *
  *   up      applique les migrations manquantes de database/migrations/pending/, dans l'ordre
  *   down    annule la dernière migration passée
@@ -25,14 +25,17 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 $command = $argv[1] ?? '';
 if (!in_array($command, ['up', 'down', 'status'], true)) {
-    fwrite(STDERR, "usage : php bin/migrate.php up|down|status\n");
+    fwrite(STDERR, "usage : php bin/migrate.php up|down|status [--coffre]\n");
     exit(2);
 }
 
 try {
     $config = Config::load();
-    $dir = getenv('KIT_MIGRATIONS_DIR') ?: dirname(__DIR__) . '/database/migrations/pending';
-    $db = Database::connectMigrations($config);
+    // `--coffre` : le coffre de clés (CLES_DB_*, schéma database/cles/), base séparée (ADR-002),
+    // par son propre login ; ni contexte de ligne ni droits à accorder.
+    $coffre = in_array('--coffre', $argv, true);
+    $dir = $coffre ? dirname(__DIR__) . '/database/cles' : (getenv('KIT_MIGRATIONS_DIR') ?: dirname(__DIR__) . '/database/migrations/pending');
+    $db = $coffre ? Database::connect(['db' => $config['cles_db']]) : Database::connectMigrations($config);
     $migrator = new Migrator($db, $dir);
 
     if ($command === 'status') {
@@ -47,7 +50,10 @@ try {
         foreach ($done as $version) {
             echo "  appliquée : $version\n";
         }
-        printf("migrations : %d appliquée(s)\n", count($done));
+        printf("migrations : %d appliquée(s)%s\n", count($done), $coffre ? ' (coffre de clés)' : '');
+        if ($coffre) {
+            exit(0);
+        }
         Cloisonnement::purgerContextes($db);
         if (Database::deuxComptes($config)) {
             $accordes = Cloisonnement::accorder($db, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);

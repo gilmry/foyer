@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 run() { echo ""; echo "▶ $*"; "$@"; }
+# KIT_K8S=0 saute le gate k8s (cluster k3d jetable, plusieurs minutes) et le dit en fin de passage.
+KIT_K8S="${KIT_K8S:-1}"
+case "$KIT_K8S" in 0|1) ;; *) echo "KIT_K8S doit valoir 0 ou 1 (reçu : $KIT_K8S)" >&2; exit 2 ;; esac
+non_joues=()
 
 # 1. Plancher + structurel (G1/G2/H1/C1/D1).
 run bash "$ROOT/harness/run-verify.sh"
@@ -55,5 +59,17 @@ run bash "$ROOT/harness/run-demo.sh"         # doc vivante : le parcours de réf
 #    deployer.sh joué deux fois, puis les smokes pour chaque combinaison d'adaptateurs.
 run bash "$ROOT/harness/repeter-deploiement.sh"
 
+# 8. Architecture Sluis : k3s jetable (k3d), deux zones, OpenBao en raft, image non-root scannée,
+#    seconde barrière sur la base du cluster, perte totale reconstruite (ADR-006).
+if [ "$KIT_K8S" = 1 ]; then
+  run bash "$ROOT/harness/e2e-k8s.sh"
+else
+  echo ""; echo "⏭ k8s non joué (KIT_K8S=0) : architecture Sluis non prouvée par cette CI."; non_joues+=(k8s)
+fi
+
 echo ""
-echo "CI: 🟢 tous les gates bloquants sont verts."
+if [ "${#non_joues[@]}" -gt 0 ]; then
+  echo "CI: 🟢 les gates joués sont verts ; non joué(s) : ${non_joues[*]}."
+else
+  echo "CI: 🟢 tous les gates bloquants sont verts."
+fi

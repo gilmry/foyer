@@ -203,6 +203,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
 | `oidc` (identité déléguée, ADR-005 : Keycloak dev, PKCE, demande à usage unique, compte jamais rattaché par le courriel, routes par mot de passe et du second facteur en 403, fournisseur injoignable, écran de connexion déléguée dans l'îlot par Chromium ; vanilla refusé au démarrage ; rien de secret en base ni au journal) | `bash harness/e2e-oidc.sh` | **oui** + Keycloak (auto) |
+| `k8s` (architecture Sluis, ADR-006 : k3d jetable, zones production et confiance, OpenBao raft, MySQL par zone, image FrankenPHP non-root sans shell scannée par Trivy sans exception, e2e-apiplatform contre le cluster en HTTPS, seconde barrière sur la base du cluster, réseau fermé, Pod Security, effacement, perte totale reconstruite depuis une clé age ; `KIT_K8S=0 bash harness/ci.sh` le saute et le dit ; `deploiement/k8s/README.md`) | `bash harness/e2e-k8s.sh` | k3d (auto) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `chiffrement` (port `Chiffreur`, variantes `clair`, `local`, `openbao` ; les deux adaptateurs HTTP et les deux persistances aux nouveaux standards ; une clé ouverte une fois par requête ; OpenBao arrêté → 503 sans libellé ; ADR-002) | `bash harness/e2e-chiffrement.sh` | **oui** + OpenBao dev (auto) |
@@ -240,6 +241,7 @@ est couverte par le gate `deploiement`, qui y rejoue aussi `integration`.
 
 ```bash
 php bin/migrate.php up|down|status     # applique les migrations manquantes / annule la dernière / liste
+php bin/migrate.php up --coffre        # le coffre de clés (CLES_DB_*, database/cles/), base séparée
 php bin/account.php create <courriel>  # mot de passe lu sur l'entrée standard, ou tiré et affiché une fois
 php bin/account.php token <courriel>   # émet un jeton porteur, affiché une fois
 php bin/account.php reset-second-factor <courriel>  # facteur perdu : sessions et jetons révoqués, la connexion suivante réenrôle

@@ -13,6 +13,18 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Gate `k8s` : l'architecture Sluis par zone (ADR-006 du kit, proposé), comme kit-actix et
+  kit-fastapi** (2026-12-22) : `deploiement/k8s/` (k3d, zones production et confiance en refus
+  réseau par défaut, Pod Security « restricted », plafonds, OpenBao raft par Helm, MySQL en
+  StatefulSet dans chaque zone, image FrankenPHP non-root sans shell ni apk, scannée par Trivy sans
+  exception, `image/Caddyfile` pendant de `public/.htaccess`) et `harness/e2e-k8s.sh` : `e2e-apiplatform` entier contre le cluster en HTTPS, seconde
+  barrière vérifiée sur la base du cluster, réseau fermé, effacement, perte totale reconstruite
+  depuis les sauvegardes et une clé age. Dans `ci.sh`, sauté par `KIT_K8S=0` (écrit « non joué »).
+  `bin/migrate.php up --coffre` migre le coffre de clés ; `harness/connexion.py` accepte une
+  autorité de test (`CONNEXION_CA`) et résout `*.localhost` sur la boucle locale. Écart : une
+  seule réplique (sessions d'API Platform en fichiers du pod). Facultatif : à reprendre si le
+  projet vise Sluis.
+
 - ⚠️ **Identité déléguée OpenID Connect (ADR-005 du kit, proposé ; SEC-K50), comme kit-actix et
   kit-fastapi** (2026-12-22) : `TODO_IDENTITE=oidc` (apiplatform), `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
   `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` (`OIDC_ISSUER_INTERNE` facultatif). Code

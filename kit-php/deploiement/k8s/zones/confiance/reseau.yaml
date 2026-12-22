@@ -1,0 +1,41 @@
+# Refus par défaut. OpenBao et le coffre ne répondent qu'aux pods d'accès aux données de la zone
+# production ; OpenBao s'enregistre auprès de l'API Kubernetes ; le coffre ne sort nulle part.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: refus-par-defaut, namespace: kit-confiance}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openbao, namespace: kit-confiance}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: openbao}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kit-production}
+          podSelector:
+            matchLabels: {kit.foyer/acces-donnees: "oui"}
+      ports: [{port: 8200, protocol: TCP}]
+  egress:
+    - ports: [{port: 6443, protocol: TCP}, {port: 443, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: base-cles, namespace: kit-confiance}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: kit-mysql-cles}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kit-production}
+          podSelector:
+            matchLabels: {kit.foyer/acces-donnees: "oui"}
+      ports: [{port: 3306, protocol: TCP}]
+  egress: []

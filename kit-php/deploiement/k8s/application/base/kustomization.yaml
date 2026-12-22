@@ -1,0 +1,29 @@
+# L'application, sans profil : un Deployment non-root à système de fichiers en lecture seule,
+# sa migration en Job, son Service et son Ingress HTTPS. Les secrets sont posés par l'opérateur
+# (ou le gate), jamais versionnés : kit-php-db (login de l'application), kit-php-db-migrations
+# (compte des migrations, Job seulement), kit-cles-acces, kit-openbao-acces (AppRole),
+# kit-php-cles-instance (KIT_SECRET, TODO_MFA_KEY).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kit-production
+labels:
+  - pairs: {app.kubernetes.io/part-of: kit-php}
+resources:
+  - deployment.yaml
+  - migration.yaml
+  - service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: kit-php-config
+    literals:
+      - TODO_HTTP=apiplatform
+      - TODO_PERSISTENCE=cqrs
+      - TODO_PROTECTION=par-personne
+      - CHIFFREMENT=openbao
+      - OPENBAO_ADDR=http://openbao.kit-confiance.svc:8200
+      - OPENBAO_CLE=kit-php
+      - KIT_REGISTRATION=closed
+      - KIT_SECOND_FACTEUR=exige
+      - KIT_PUBLIC_URL=https://kit.localhost:8445
+      - KIT_VAR_DIR=/tmp/var
+      - KIT_LOG_LEVEL=warning

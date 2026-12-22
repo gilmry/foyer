@@ -1,0 +1,76 @@
+# Migration des deux bases (métier, par le compte des migrations, qui accorde ensuite au login de
+# l'application ses seuls droits ; puis coffre de clés) avant tout démarrage. Un Job est immuable :
+# on le supprime avant de réappliquer une nouvelle version.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kit-php-migration
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kit-php-migration
+        kit.foyer/acces-donnees: "oui"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # kube-router n'ouvre les règles réseau d'un pod qu'après l'avoir vu démarrer (une à
+        # quelques secondes) : une migration qui se connecte aussitôt est refusée. On attend que
+        # les deux bases répondent (60 s au plus), sans rien lire ni écrire.
+        - name: reseau
+          image: kit-php:k8s
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - -r
+            - |
+              foreach ([[getenv('DB_HOST'), (int) getenv('DB_PORT')], [getenv('CLES_DB_HOST'), (int) getenv('CLES_DB_PORT')]] as [$h, $p]) {
+                  for ($i = 0; @fsockopen($h, $p, $e, $m, 2) === false; $i++) {
+                      if ($i >= 60) { fwrite(STDERR, "base injoignable : $h:$p\n"); exit(1); }
+                      sleep(1);
+                  }
+              }
+          securityContext: &restreint
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - configMapRef: {name: kit-php-config}
+            - secretRef: {name: kit-php-db}
+            - secretRef: {name: kit-cles-acces}
+          resources: &petit
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+        - name: metier
+          image: kit-php:k8s
+          imagePullPolicy: IfNotPresent
+          command: ["php", "bin/migrate.php", "up"]
+          securityContext: *restreint
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          envFrom: &acces
+            - configMapRef: {name: kit-php-config}
+            - secretRef: {name: kit-php-db}
+            - secretRef: {name: kit-php-db-migrations}
+            - secretRef: {name: kit-cles-acces}
+            - secretRef: {name: kit-openbao-acces}
+            - secretRef: {name: kit-php-cles-instance}
+          resources: *petit
+      containers:
+        - name: coffre
+          image: kit-php:k8s
+          imagePullPolicy: IfNotPresent
+          command: ["php", "bin/migrate.php", "up", "--coffre"]
+          securityContext: *restreint
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          envFrom: *acces
+          resources: *petit
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 16Mi}}

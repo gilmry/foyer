@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kit-php
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: kit-php}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kit-php
+        kit.foyer/acces-donnees: "oui"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: server
+          image: kit-php:k8s
+          imagePullPolicy: IfNotPresent
+          # FrankenPHP : Caddy et PHP en un seul binaire, le contrôleur frontal public/index.php.
+          command: ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
+          ports: [{name: http, containerPort: 8080}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          # Le login de l'application seulement : le compte des migrations n'entre que dans le Job.
+          envFrom:
+            - configMapRef: {name: kit-php-config}
+            - secretRef: {name: kit-php-db}
+            - secretRef: {name: kit-cles-acces}
+            - secretRef: {name: kit-openbao-acces}
+            - secretRef: {name: kit-php-cles-instance}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 5
+          # Vie : le seuil (6 × 20 s) laisse passer une coupure courte de base sans redémarrer.
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            # Argon2id (19 Mio par vérification) sous des connexions simultanées.
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
