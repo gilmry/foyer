@@ -12,7 +12,10 @@ from datetime import timedelta
 from app.application.identity.fingerprint import fingerprint
 from app.application.identity.log_in import IssuedToken
 from app.domain.identity.account import Account
-from app.domain.identity.external_identity import ExternalIdentity, ExternalIdentityRejectedError
+from app.domain.identity.external_identity import (
+    ExternalIdentity,
+    ExternalIdentityRejectedError,
+)
 from app.domain.identity.ports import AccountRepository, TokenGenerator, TokenRepository
 from app.domain.identity.token import SESSION, AccessToken
 from app.domain.todo.clock import Clock

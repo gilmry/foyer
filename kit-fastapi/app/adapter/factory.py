@@ -13,10 +13,10 @@ interchangeables sans toucher au domaine ni à l'application. Ce choix est un po
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Iterator
 
 from app.domain.identity.ports import (
     AccountRepository,
@@ -98,9 +98,14 @@ def _persistence(which: str | None = None) -> Iterator[tuple]:
         from sqlalchemy.orm import Session
 
         from app.adapter.identity.orm_identity_store import (
-            OrmAccountRepository, OrmLoginAttempts, OrmTokenRepository)
+            OrmAccountRepository,
+            OrmLoginAttempts,
+            OrmTokenRepository,
+        )
         from app.adapter.identity.orm_second_factor_store import (
-            OrmRecoveryCodeRepository, OrmSecondFactorRepository)
+            OrmRecoveryCodeRepository,
+            OrmSecondFactorRepository,
+        )
         from app.adapter.orm_models import engine
         from app.adapter.todo.orm_todo_repository import OrmTodoRepository
         with Session(engine(), expire_on_commit=False) as session:
@@ -109,9 +114,14 @@ def _persistence(which: str | None = None) -> Iterator[tuple]:
                               OrmSecondFactorRepository(session), OrmRecoveryCodeRepository(session))
     else:  # cqrs (SQL pur)
         from app.adapter.identity.cqrs_identity_store import (
-            CqrsAccountRepository, CqrsLoginAttempts, CqrsTokenRepository)
+            CqrsAccountRepository,
+            CqrsLoginAttempts,
+            CqrsTokenRepository,
+        )
         from app.adapter.identity.cqrs_second_factor_store import (
-            CqrsRecoveryCodeRepository, CqrsSecondFactorRepository)
+            CqrsRecoveryCodeRepository,
+            CqrsSecondFactorRepository,
+        )
         from app.adapter.todo.cqrs_todo_repository import CqrsTodoRepository
         from app.db import connect
         conn = connect()
@@ -167,7 +177,11 @@ def oidc_client():
 
 @contextmanager
 def _oidc_erreurs() -> Iterator[None]:
-    from app.adapter.identity.oidc import OidcRejectedError, OidcRequestError, OidcUnavailableError
+    from app.adapter.identity.oidc import (
+        OidcRejectedError,
+        OidcRequestError,
+        OidcUnavailableError,
+    )
     try:
         yield
     except (OidcRequestError, OidcRejectedError) as exc:

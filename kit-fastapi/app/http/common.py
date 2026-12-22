@@ -37,9 +37,9 @@ from app.application.identity.second_factor import (
     VerifySecondFactor,
 )
 from app.application.protection.effacer_personne import EffacerPersonne
-from app.domain.identity.external_identity import ExternalIdentityRejectedError
 from app.domain.identity import second_factor as sf
 from app.domain.identity.account import Account
+from app.domain.identity.current_user import CurrentUser
 from app.domain.identity.exceptions import (
     AccountValidationError,
     EmailAlreadyUsedError,
@@ -53,7 +53,7 @@ from app.domain.identity.exceptions import (
     SecondFactorUnavailableError,
     TooManyAttemptsError,
 )
-from app.domain.identity.current_user import CurrentUser
+from app.domain.identity.external_identity import ExternalIdentityRejectedError
 from app.domain.identity.token import BEARER, ENROLEMENT, MFA, SESSION
 from app.domain.protection.protection import ProtectionIndisponible
 from app.domain.todo.exceptions import TodoNotFoundError, TodoValidationError

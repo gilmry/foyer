@@ -33,7 +33,10 @@ from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 from joserfc.jws import extract_compact
 
-from app.domain.identity.external_identity import ExternalIdentity, ExternalIdentityRejectedError
+from app.domain.identity.external_identity import (
+    ExternalIdentity,
+    ExternalIdentityRejectedError,
+)
 
 log = logging.getLogger("todo")
 
@@ -70,7 +73,7 @@ def state_digest(state: str) -> str:
 
 
 class _SansRedirection(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):  # noqa: ANN002, ANN003 — signature d'urllib
+    def redirect_request(self, *args, **kwargs):
         return None
 
 

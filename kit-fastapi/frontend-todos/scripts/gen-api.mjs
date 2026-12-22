@@ -152,7 +152,7 @@ export const securitySchemes = ${JSON.stringify(securitySchemes, null, 2)} as co
 /** Schémas acceptés par opération ; liste vide = opération ouverte. */
 export const operationSecurity = ${JSON.stringify(operationSecurity, null, 2)} as const;
 
-/** Opérations de navigation (redirections) : \`location.assign(navigations.x)\`, jamais un fetch. */
+/** Opérations de navigation (redirections) : \`location.assign(navigations.x)\`, jamais une requête du transport. */
 export const navigations = ${JSON.stringify(navigations, null, 2)} as const;
 
 export interface ClientOptions {

@@ -332,7 +332,7 @@ def essais_simultanes(kind: str, email: str, bon_mdp: str) -> None:
                 verdicts.append("vérifié")
             except TooManyAttemptsError:
                 verdicts.append("limité")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 verdicts.append(f"erreur {type(exc).__name__}")
 
     fils = [threading.Thread(target=essai) for _ in range(n)]
@@ -426,7 +426,7 @@ def second_facteur(kind: str) -> None:
                 verdicts.append("ouvert")
             except SecondFactorRejectedError:
                 verdicts.append("refusé")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 verdicts.append(f"erreur {type(exc).__name__}")
 
     fils = [threading.Thread(target=essai, args=(c,)) for c in codes[1:1 + n]]
@@ -597,7 +597,12 @@ def identite_deleguee(kind: str) -> None:
     # Demandes d'authentification sur la vraie table : état en empreinte, usage unique.
     from urllib.parse import parse_qs, urlsplit
 
-    from app.adapter.identity.oidc import OidcClient, OidcConfig, OidcRequestError, state_digest
+    from app.adapter.identity.oidc import (
+        OidcClient,
+        OidcConfig,
+        OidcRequestError,
+        state_digest,
+    )
     client = OidcClient(OidcConfig("https://sso.exemple.test", "c", "s", "https://kit.exemple.test/cb"))
     client._decouverte = {"issuer": "https://sso.exemple.test", "authorization_endpoint": "https://sso.exemple.test/a",
                           "token_endpoint": "https://sso.exemple.test/t", "jwks_uri": "https://sso.exemple.test/k"}

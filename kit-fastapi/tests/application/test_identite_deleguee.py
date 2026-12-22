@@ -11,7 +11,10 @@ from app.application.identity.log_in_delegated import LogInDelegated
 from app.application.identity.register_account import RegisterAccount
 from app.domain.identity import second_factor as sf
 from app.domain.identity.exceptions import InvalidCredentialsError
-from app.domain.identity.external_identity import ExternalIdentity, ExternalIdentityRejectedError
+from app.domain.identity.external_identity import (
+    ExternalIdentity,
+    ExternalIdentityRejectedError,
+)
 from app.domain.identity.token import SESSION
 from tests.fakes.fake_clock import FakeClock
 from tests.fakes.fake_id_generator import FakeIdGenerator
@@ -40,7 +43,7 @@ def _monde():
 
 
 def test_first_delegated_login_creates_an_account_without_password() -> None:  # @security SEC-K48
-    accounts, tokens, deleguee = _monde()
+    accounts, _tokens, deleguee = _monde()
     issued = deleguee.execute(ExternalIdentity.of(ISSUER, "s1", "Alice@Exemple.test"), TTL)
     compte = accounts.find(issued.account_id)
     assert compte.password_hash is None and compte.email == "alice@exemple.test"
