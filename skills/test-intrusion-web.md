@@ -1,6 +1,6 @@
 # Skill — Test d'intrusion web (la boucle de réfutation, outillée)
 
-*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à **chaque brique** d'un produit exposé, à la fin de son cycle-dev. L'outil qui objective est un **mandataire d'interception avec son scanner** (OWASP ZAP, retenu sous surveillance par `../tools/gates/ADR-outillage.md`), puis la main du [pentester](../personas/pentester.md) pour ce qu'aucun outil ne juge. Il compose `gates.md` (le DAST est une exigence de jalon) et `cycle-dev.md` (le backlog commun).*
+*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à **chaque story** d'un produit exposé, au sixième temps de son cycle. L'outil qui objective est un **mandataire d'interception avec son scanner** (OWASP ZAP, retenu sous surveillance par `../tools/gates/ADR-outillage.md`), puis la main du [pentester](../personas/pentester.md) pour ce qu'aucun outil ne juge. Il compose `gates.md` (le DAST est une exigence de jalon) et `cycle-dev.md` (le backlog commun).*
 
 ---
 
@@ -8,7 +8,7 @@
 
 Les tests du cycle prouvent ce que l'équipe a pensé à écrire. Un test d'intrusion cherche ce qu'elle **n'a pas pensé** : une page servie que personne n'a déclarée, un paramètre que personne n'a borné, une réponse qui en dit trop. C'est une tentative de réfutation : ne rien trouver est un résultat provisoire, borné par le périmètre et le temps, jamais une garantie.
 
-*Sa place.* Il se joue **brique par brique**, à la fin du cycle-dev de chacune. Ce qui naît de leur assemblage relève de la [chasse aux failles](chasse-aux-failles.md), juste avant la mise en production.
+*Sa place.* Il se joue **story par story**, après la revue des gardiens au bleu (`cycle-dev.md`), et se borne à ce que la story ajoute ou change. Ce qui naît de l'assemblage des briques relève de la [chasse aux failles](chasse-aux-failles.md), à l'intégration.
 
 ## Avant tout : le cadrage
 

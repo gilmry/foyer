@@ -25,8 +25,8 @@ Les skills sont les outils qui **objectivent** chaque terrain — code, infra, c
 - **[Conformité réglementaire](skills/conformite.md)** — mapping mondial → européen → national.
 - **[Enforcement](skills/enforcement.md)** — les trois anneaux : ce qui contraint vraiment.
 - **[Fiabilité (SRE)](skills/fiabilite-sre.md)** · **[Correctif de sécurité](skills/correctif-securite.md)** · **[Support à trois lignes](skills/support-trois-lignes.md)** — l'exploitation, jusqu'à la fin de vie.
-- **[Test d'intrusion web](skills/test-intrusion-web.md)** — la réfutation de chaque brique : cartographier, lire, attaquer une cible jetable, trier.
-- **[Chasse aux failles](skills/chasse-aux-failles.md)** — le regard extérieur, juste avant la mise en production : le backend assemblé, sur une fausse production éphémère.
+- **[Test d'intrusion web](skills/test-intrusion-web.md)** — la réfutation de chaque story : cartographier, lire, attaquer une cible jetable, trier.
+- **[Chasse aux failles](skills/chasse-aux-failles.md)** — le regard extérieur, à l'intégration de toutes les briques : le backend assemblé, sur une fausse production éphémère.
 - **[Retouche UX](skills/retouche-ux.md)** — quand l'UI qui émerge du domaine gêne l'utilisateur.
 - **[Agents et workflows](skills/agents-workflows.md)** — des agents dans le produit, sans perdre le cloisonnement ni la reproductibilité des gates.
 - **[Abaque coût-capacité](skills/abaque-cout-capacite.md)** · **[Arbitrage hybride](skills/arbitrage-hybride.md)** · **[Adoption](skills/adoption.md)** · **[Expérimentation](skills/experimentation.md)** · **[Bootstrap délivrabilité](skills/bootstrap-delivrabilite.md)**.

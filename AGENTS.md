@@ -63,8 +63,8 @@ gates. See `pilote/README.md`.
 
 Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
 engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
-(`@happy`); pentester (each brick, at the end of its cycle), bug bounty hunter (`chasseur-de-failles`: all
-bricks assembled, blind, on an ephemeral fake production, never the real one, right before going
+(`@happy`); pentester (sixth step of each story: red, guardians, green, blue, guardians, pentester), bug bounty hunter (`chasseur-de-failles`: all
+bricks assembled, blind, on an ephemeral fake production, never the real one, at integration, before going
 live) and exploratory tester feed the shared backlog. A proof is a **declared
 mutant** (`tests/mutants/catalogue.toml`, gate `mutants`), replayed on every CI; only a survivor
 becomes a story. Decision: `skills/ADR-mutants-declares.md`.
@@ -110,7 +110,7 @@ This is a methodology repository for the Foyer framework. Key directories:
   `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite, test-intrusion-web (web penetration testing, brick by brick:
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, correctif-securite, test-intrusion-web (web penetration testing, story by story:
   map, passive then active scan against a throwaway target, triage, back to the backlog), chasse-aux-failles (blind bug hunt on the assembled backend,
   phase R; decision in `skills/ADR-chasse-aux-failles.md`),
   support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent

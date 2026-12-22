@@ -12,8 +12,8 @@
 - [Architecte sécurité](architecte-securite.md) — modèle de menaces, exigences `SEC-xxx` (`@security`, conception)
 - [AppSec](appsec.md) — revue de code sécurisée (`@security`, bleu)
 - [Testing engineer](testing-engineer.md) — pertinence des tests (`@negative`, `@edge`)
-- [Pentester](pentester.md) — réfutation de chaque brique, dans son cycle *(conditionnel : produit exposé)*
-- [Chasseur de failles](chasseur-de-failles.md) — *bug bounty hunter* : toutes les briques assemblées, à l'aveugle, sur une fausse production, juste avant la mise en production *(conditionnel : produit exposé)*
+- [Pentester](pentester.md) — réfutation de chaque story, sixième temps du cycle *(conditionnel : produit exposé)*
+- [Chasseur de failles](chasseur-de-failles.md) — *bug bounty hunter* : toutes les briques assemblées, à l'aveugle, à l'intégration, sur une fausse production *(conditionnel : produit exposé)*
 - [Veilleur mutants](veilleur-mutants.md) — trace exigence → CWE → mutant, couverture calculée, survivants en stories (`tools/cwe/`)
 - [Testeur exploratoire](testeur-exploratoire.md) — l'imprévu et l'UX *(conditionnel : full-stack)*
 

@@ -78,8 +78,9 @@
   story = un parcours filmé si elle touche un écran critique).
 - **Pentester** (persona [`../../personas/pentester.md`](../../personas/pentester.md), skill
   [`../../skills/test-intrusion-web.md`](../../skills/test-intrusion-web.md)), produit exposé
-  seulement : à la fin de **chaque brique**, gates verts, il joue sur sa cible jetable les scénarios
-  écrits en phase A (passe sécurité). Ses trouvailles deviennent des stories de la brique.
+  seulement : **sixième temps de chaque story**, après la revue des gardiens au bleu, sur la cible
+  jetable. Une faille confirmée renvoie la story au rouge ; aucune surface exposée touchée : « sans
+  objet », avec la raison.
 - **Points irréversibles possibles** : bascule de rendu D2 sur un écran refondu, rupture de
   contrat → arbitrage (`../arbitrage.md`).
 - **Sortie** : release prête, gates verts, preuve de valeur à jour, un commit par étape
@@ -98,10 +99,10 @@
 - **Sortie** : l'écran revu par l'utilisateur, les retouches commitées, gates verts ; les
   demandes de changement de domaine au backlog.
 
-## Phase R — Réfuter l'ensemble (produit exposé, juste avant de livrer)
-- **Déclencheur** : toutes les briques du backend finies et assemblées, gates verts ; première mise
-  en production, ou release qui touche une **frontière de confiance** (authentification, droits,
-  entrée exposée, échange entre briques). Sinon, la phase est **sans objet** et le registre le dit.
+## Phase R — Réfuter l'ensemble, à l'intégration (produit exposé, avant de livrer)
+- **Déclencheur** : l'**intégration rassemble toutes les briques** du backend, chaque story passée par
+  ses six temps ([`../../skills/cycle-dev.md`](../../skills/cycle-dev.md)), gates verts. Produit non
+  exposé : la phase est **sans objet** et le registre le dit.
 - **Persona** : [`../../personas/chasseur-de-failles.md`](../../personas/chasseur-de-failles.md),
   skill [`../../skills/chasse-aux-failles.md`](../../skills/chasse-aux-failles.md). Un agent
   **neuf, en dossier vide**, qui ne reçoit que son mandat : pas `foyer-persona`, qui lit le registre.

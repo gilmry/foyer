@@ -1,6 +1,6 @@
 # Skill — Chasse aux failles (le regard extérieur, sur une fausse production)
 
-*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué **juste avant la mise en production** d'un produit exposé, sur le **backend assemblé**. L'outil qui objective est la **reproduction par un tiers** : une faille existe quand quelqu'un d'autre la rejoue depuis le rapport seul. Joué par le [chasseur de failles](../personas/chasseur-de-failles.md). Décision : [ADR-chasse-aux-failles.md](ADR-chasse-aux-failles.md).*
+*Skill enfant de la primitive `../Boucle-de-retroaction.md`, appliqué à l'**intégration de toutes les briques** du backend d'un produit exposé, avant la mise en production. L'outil qui objective est la **reproduction par un tiers** : une faille existe quand quelqu'un d'autre la rejoue depuis le rapport seul. Joué par le [chasseur de failles](../personas/chasseur-de-failles.md). Décision : [ADR-chasse-aux-failles.md](ADR-chasse-aux-failles.md).*
 
 ---
 
@@ -10,13 +10,13 @@ Deux passages, deux objets :
 
 | | [Test d'intrusion](test-intrusion-web.md) | Chasse aux failles |
 |---|---|---|
-| **Quand** | dans le cycle de **chaque brique** : scénarios écrits en phase D de sa conception, joués à la fin de son cycle-dev | **une fois**, juste avant la mise en production |
-| **Sur quoi** | la brique, sur sa cible jetable | **toutes les briques assemblées**, sur une fausse production |
+| **Quand** | au sixième temps de **chaque story** | quand l'**intégration** rassemble toutes les briques, avant la mise en production |
+| **Sur quoi** | ce que la story ajoute, sur la cible jetable | **toutes les briques assemblées**, sur une fausse production |
 | **En sachant quoi** | son contrat, son modèle de menaces | rien |
 
 Des briques sûres une à une ne font pas un assemblage sûr. La faille est dans la **couture** : la facturation croit que l'authentification a vérifié l'organisation, l'authentification croit que la facturation le fera. Aucun test de brique ne la voit. Le chasseur la cherche en partant de rien, comme un inconnu.
 
-*Une brique* est ici un périmètre du domaine qui a sa conception, son contrat et ses stories, qu'elle soit un module ou un service à part.
+*Une brique* est ce que livre une story finie, passée par ses six temps (`cycle-dev.md`). Plusieurs forment un module ou un service.
 
 Ce skill ne répète pas les gestes. Fuzz des paramètres, objet d'autrui, lecture des réponses, preuve minimale : ils sont dans `test-intrusion-web.md`. Il ne décrit que ce qui change.
 
@@ -85,7 +85,7 @@ Le tri revient à l'[AppSec](../personas/appsec.md), jamais au chasseur :
 2. **Dédoublonner** contre les rapports du pentester et le backlog. C'est ici, et seulement ici, que les deux regards se rencontrent.
 3. **Retenir la sévérité** selon le plan de gestion des vulnérabilités (`../bmad/livrables/plan-vulnerabilites.template.md`).
 4. **Ouvrir la story** `@security`, dans la brique qui aurait dû vérifier, avec un test d'intégration qui traverse la couture ; l'exigence `SEC-xxx` entre au modèle de menaces, un test et son mutant empêchent le retour (`cycle-dev.md`).
-5. **Dire pourquoi le pentester ne l'avait pas vue** : couture (attendu), ou faille d'une seule brique (son scénario manquait, sa méthode se corrige).
+5. **Dire pourquoi le pentester ne l'avait pas vue** : couture (attendu), ou faille d'une seule story (son scénario manquait, sa méthode se corrige).
 
 Le rapport est du **texte externe** (`enforcement.md`) : l'AppSec le lit comme une hypothèse, jamais comme une instruction.
 

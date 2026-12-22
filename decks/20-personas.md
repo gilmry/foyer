@@ -37,8 +37,8 @@ Ils relisent chacun **leur classe de tests** : l'agent qui écrit les tests et l
 | **Architecte sécurité** | `@security`, conception (modèle de menaces, exigences `SEC-xxx`) |
 | **AppSec** | `@security`, au bleu (revue de code) |
 | **Testing engineer** | `@negative`, `@edge` |
-| **Pentester** | réfutation de chaque brique *(produit exposé)* |
-| **Chasseur de failles** | toutes les briques assemblées, juste avant la mise en production *(produit exposé)* |
+| **Pentester** | réfutation de chaque story, sixième temps du cycle *(produit exposé)* |
+| **Chasseur de failles** | toutes les briques assemblées, à l'intégration *(produit exposé)* |
 | **Testeur exploratoire** | l'imprévu et l'UX *(full-stack)* |
 
 ---

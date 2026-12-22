@@ -98,8 +98,8 @@ ici (et son sous-agent, [`adapters/claude/agents/`](adapters/claude/agents/READM
 | `personas/testing-engineer.md` | `nouveau` et `release`, phase C ; `rétrofit`, phase 2 : gardien de `@negative` et `@edge`, fin du rouge puis bleu | `roles/gardien-de-tags.md` |
 | `personas/architecte-securite.md` | phase A (3), lu par l'Architecte pour le modèle de menaces ; phase C et `rétrofit` phase 2 : gardien de `@security` à la fin du rouge | `roles/conception-bmad.md`, puis `roles/gardien-de-tags.md` |
 | `personas/appsec.md` | phase C et `rétrofit` phase 2 : gardien de `@security` au bleu, à partir de la matrice `trace-sec` | `roles/gardien-de-tags.md` |
-| `personas/pentester.md` | phase A (passe sécurité de BMAD, D) : scénarios de la brique ; `nouveau` et `release`, phase C : il les joue à la fin de chaque brique (produit exposé) | aucun rôle : `foyer-persona` |
-| `personas/chasseur-de-failles.md` | `nouveau` et `release`, phase R : toutes les briques assemblées, sur une fausse production, juste avant la phase L (produit exposé) | aucun rôle : agent neuf en dossier vide, **pas** `foyer-persona` |
+| `personas/pentester.md` | phase A (passe sécurité de BMAD) : scénarios ; `nouveau` et `release`, phase C : sixième temps de chaque story (produit exposé) | aucun rôle : `foyer-persona` |
+| `personas/chasseur-de-failles.md` | `nouveau` et `release`, phase R : à l'intégration de toutes les briques, sur une fausse production, avant la phase L (produit exposé) | aucun rôle : agent neuf en dossier vide, **pas** `foyer-persona` |
 | `personas/testeur-exploratoire.md` | **hors parcours** : le skill `cycle-dev` le place avant une release, aucune phase ne l'appelle encore ; ses trouvailles rejoignent le même backlog | — |
 | `personas/chercheur-ux.md` | `nouveau` et `release`, phases M (maquette cliquable) et U (retouche UX), facultatives | `roles/frontend-ilots.md` |
 | `personas/support-engineer.md` | `exploitation`, phase E2 | aucun rôle : le parcours cite la persona directement (`foyer-persona`) |
@@ -135,7 +135,7 @@ désignent des rôles (`diagnostic`, `harnais`, `extracteur-couche`, `frontend-i
 | `skills/retouche-ux.md` | `nouveau` et `release`, phases M et U | `frontend-ilots` |
 | `skills/deploiement-heberge-infogere.md` | `nouveau` et `release`, phase L ; `exploitation`, E1 infogéré | `deployeur-heberge` |
 | `skills/deploiement-progressif.md` | `exploitation`, E1ter ; phase L sur Kubernetes | `deployeur-heberge` (infogéré), sinon aucun rôle |
-| `skills/test-intrusion-web.md` | `nouveau` et `release`, phase C, à la fin de chaque brique | aucun rôle |
+| `skills/test-intrusion-web.md` | `nouveau` et `release`, phase C, sixième temps de chaque story | aucun rôle |
 | `skills/export-donnees.md` | `export`, X0 à X3 | aucun rôle |
 | `skills/decommissionnement.md` | `decommissionnement`, D0 à D5 | aucun rôle |
 | `skills/depot-cible-sluis.md` | **hors parcours** (voir ci-dessous) | — |
