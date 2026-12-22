@@ -46,7 +46,7 @@ Volumes de cache cargo → compilations rapides après la première.
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | PostgreSQL (auto) |
 | `doc-vivante` (preuve de valeur, **bloquant** : dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | PostgreSQL (auto) |
 | `chiffrement` (port `Chiffreur`, foyer#28) | `bash harness/e2e-chiffrement.sh` | PostgreSQL + OpenBao dev (auto) |
-| `oidc` (identité déléguée, Keycloak dev) | `bash harness/e2e-oidc.sh` | PostgreSQL + Keycloak dev (auto) |
+| `oidc` (identité déléguée, Keycloak dev ; parcours complet sur les deux adaptateurs HTTP, actix puis axum) | `bash harness/e2e-oidc.sh` | PostgreSQL + Keycloak dev (auto) |
 | `restauration-cle` (perte d'OpenBao, clé maîtresse SOPS/age du dépôt, ADR-002) | `bash harness/e2e-restauration-cle.sh` | OpenBao dev (auto) |
 | `coffre-serveur` (OpenBao serveur, AppRole, exercice de compromission, ADR-002) | `bash harness/e2e-coffre-serveur.sh` | PostgreSQL + OpenBao serveur (auto) |
 | `effacement` (nouveaux standards de bout en bout : rotation et `accounts rewrap`, droit à l'effacement, sauvegardes restaurées, reconstruction totale depuis une clé age, ADR-002) | `bash harness/e2e-effacement.sh` | PostgreSQL (deux bases) + OpenBao serveur (auto) |
