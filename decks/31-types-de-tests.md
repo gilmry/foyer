@@ -243,5 +243,5 @@ S'y ajoutent le test qui reproduit un bug corrigé, et la caractérisation du co
 ## Ce qui n'est pas encore là
 
 - **Test d'intrusion** : la méthode est écrite ; la découverte par liste de mots n'est pas dans un harnais.
-- Mutation, fuzz, DAST, SAST et propriétés ne sont que dans **kit-fastapi** ; les deux autres kits suivront.
+- Les tests de propriétés ne sont que dans **kit-fastapi** ; mutation, fuzz, DAST et SAST sont dans les trois kits.
 - Le rôle des gardiens dans le pilote est écrit, pas encore joué sur un projet.
