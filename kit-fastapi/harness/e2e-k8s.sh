@@ -52,7 +52,10 @@ nettoyer() {
     { kubectl get pods -A -o wide; kubectl get events -A --sort-by=.lastTimestamp | tail -40; } > "$d/cluster.txt" 2>&1
     kubectl -n kit-production logs deploy/$APP --all-containers --prefix --tail=200 > "$d/application.log" 2>&1
     kubectl -n kit-production logs deploy/$APP --previous --tail=50 > "$d/application-precedent.log" 2>&1
-    kubectl -n kit-production logs job/$APP-migration --tail=50 > "$d/migration.log" 2>&1
+    kubectl -n kit-production logs -l job-name=$APP-migration --prefix --tail=20 > "$d/migration.log" 2>&1
+    # Une tentative refusée avant d'atteindre Postgres n'y laisse aucune ligne FATAL.
+    { kubectl -n kit-production logs kit-pg-1 -c postgres --tail=300; kubectl -n kit-confiance logs kit-pg-cles-1 -c postgres --tail=300; } \
+      2>&1 | grep -E 'FATAL|authentication|no pg_hba' > "$d/bases-refus.log"
     # Dates de naissance (ni valeur ni donnée) : un secret plus vieux que sa base trahit une course.
     kubectl get secrets,clusters.postgresql.cnpg.io -A -o custom-columns=NS:.metadata.namespace,NOM:.metadata.name,NE:.metadata.creationTimestamp > "$d/naissances.txt" 2>&1
     echo "  (diagnostic conservé dans $d)"
@@ -190,6 +193,8 @@ deployer_app() {
   kubectl apply -k "$K/application/dev" > "$T/app.log" || { cat "$T/app.log"; return 1; }
   kubectl -n kit-production wait job/$APP-migration --for=condition=Complete --timeout=3m >/dev/null \
     || { kubectl -n kit-production logs job/$APP-migration; return 1; }
+  # Tentatives de migration en échec avant la réussite (masquées par le backoffLimit du Job).
+  echo "  · migration : $(kubectl -n kit-production get pods -l job-name=$APP-migration --no-headers | grep -c Error || true) tentative(s) en échec avant la réussite"
   kubectl -n kit-production rollout restart deploy/$APP >/dev/null
   kubectl -n kit-production rollout status deploy/$APP --timeout=3m >/dev/null \
     || { kubectl -n kit-production logs deploy/$APP --tail=20; return 1; }

@@ -13,6 +13,14 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-22
 
+- ➕ **La migration attend une base tout juste joignable** : `app.migrate` réessaie la connexion
+  pendant 30 s (une par seconde, `connect_timeout=5`), comme le pool de `kit-actix`. Un pod neuf
+  dont les règles réseau ne sont pas encore posées, ou une base remontée, refusait les premières
+  connexions ; le Job de migration du gate `k8s` échouait alors ses quatre essais après une
+  reconstruction, sous charge. Le message d'échec reste sans détail.
+  - **Zone** : code du projet (`app/migrate.py`). **Conduite** : facultatif ; une base vraiment
+    absente fait échouer la migration 30 s plus tard qu'avant.
+
 - ➕ **Écran de connexion déléguée dans l'îlot** (ADR-006, comme `kit-actix`) : `Todos.svelte` lit
   `authConfig` ; sous `oidc`, un bouton « Se connecter » suit la navigation `oidcStart` du client
   généré, sans mot de passe ni inscription ; les retours en échec (`#connexion-refusee`,

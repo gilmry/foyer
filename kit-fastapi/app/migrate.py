@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -29,6 +30,9 @@ from app.config import dsn
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "database" / "migrations" / "pending"
 CLES_DIR = Path(__file__).resolve().parents[1] / "database" / "cles"
 _LOCK_KEY = 7_203_301_001  # arbitraire, propre à cet outil
+# Une base tout juste joignable (pod neuf dont les règles réseau ne sont pas encore posées, base
+# remontée) refuse les premières connexions : l'outil réessaie, borné, comme le pool de kit-actix.
+_ATTENTE_CONNEXION = 30.0  # secondes
 
 
 class MigrationError(RuntimeError):
@@ -133,8 +137,19 @@ def status(conn: psycopg.Connection, directory: Path = MIGRATIONS_DIR) -> list[t
     return lines
 
 
+def _connect(url: str) -> psycopg.Connection:
+    fin = time.monotonic() + _ATTENTE_CONNEXION
+    while True:
+        try:
+            return psycopg.connect(url, connect_timeout=5)
+        except psycopg.OperationalError:
+            if time.monotonic() >= fin:
+                raise
+            time.sleep(1)
+
+
 def run(command: str, directory: Path = MIGRATIONS_DIR, url: str | None = None) -> int:
-    with psycopg.connect(url or dsn()) as conn:
+    with _connect(url or dsn()) as conn:
         conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
         try:
             _ensure_table(conn)
