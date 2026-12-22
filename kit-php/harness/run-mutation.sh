@@ -33,7 +33,8 @@ docker build -q -t todo-kit-php-mutation:local "$ROOT/harness/mutation" >/dev/nu
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/harness"
 cp -r "$ROOT/src" "$ROOT/tests" "$ROOT/database" "$W/"
-cp "$ROOT/harness/bootstrap.php" "$ROOT/harness/phpunit.xml" "$ROOT/harness/.phpunit.phar" "$W/harness/"
+# barriere_de_ligne.php : le lecteur des migrations (règle R1) que tests/Unit/BarriereDeLigneTest.php juge.
+cp "$ROOT/harness/bootstrap.php" "$ROOT/harness/phpunit.xml" "$ROOT/harness/.phpunit.phar" "$ROOT/harness/barriere_de_ligne.php" "$W/harness/"
 cp "$PHAR" "$W/infection.phar"
 cat > "$W/infection.json5" <<'JSON'
 {
