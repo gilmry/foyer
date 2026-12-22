@@ -122,9 +122,9 @@ OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skill
 ### C4 · Identité et accès
 
 - **Kits** :
-  - kit-fastapi et kit-php ont Argon2id, la session par cookie, le jeton porteur, une limite d'essais et le cloisonnement par propriétaire (ADR-001 de chaque kit) ;
-  - kit-actix délègue l'authentification à OIDC (gate `e2e-oidc` avec Keycloak, PR #55) ;
-  - **aucun n'a de second facteur**.
+  - les trois kits ont Argon2id, la session par cookie, le jeton porteur, une limite d'essais et le cloisonnement par propriétaire, doublé d'une seconde barrière en base (RLS PostgreSQL ; vue `CHECK OPTION` à deux comptes sous MariaDB) ;
+  - les trois ont l'identité déléguée OIDC au choix (gate `e2e-oidc` avec Keycloak ; vanilla de kit-php excepté) ;
+  - **les trois ont le second facteur** (nivellement du 2026-12-22, branches `kits/nivellement-*`, à fusionner) : TOTP avec refus du rejeu, codes de récupération, verrouillage croissant, jeton porteur seulement depuis une session récente, secret sous une clé d'instance (ADR-009 de kit-actix). Écart motivé : codes de récupération de kit-php en HMAC (ADR-003 de kit-php).
 - **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
 - **H0** :
   - #32 se ferme avec la fusion de #55 ;
@@ -143,7 +143,7 @@ Une clé par personne, l'effacement cryptographique, SOPS et age, OpenBao.
 
 - **Kits** :
   - kit-actix est prouvé (ADR-002 ; gates `e2e-chiffrement`, `e2e-effacement`, `e2e-restauration-cle`, `e2e-coffre-serveur`), sur des clés **temporaires** ;
-  - kit-fastapi et kit-php n'ont rien.
+  - kit-fastapi et kit-php l'ont rejoint au nivellement du 2026-12-22 (#59, mêmes gates ; courriel chiffré et index aveugle dans les trois).
 - **Sluis** : épopée de l'étape 5, backend chiffré avec une clé par personne (Sluis #48) ; campagne de mesure lancée par le noyau (Sluis #104).
 - **Restes nommés** :
   - pas de TLS entre l'application et OpenBao ;
@@ -177,7 +177,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
 - **Kits** :
   - kit-actix a un gate `k8s` sur k3d : zones, réseau fermé, effacement, reconstruction depuis une clé age (ADR-004) ;
   - mais **pas encore Flux** ;
-  - les deux autres kits n'ont rien.
+  - kit-fastapi et kit-php ont le même gate depuis le nivellement du 2026-12-22, Trivy sans exception (image distroless Debian 13 pour kit-fastapi, alpine mise à jour pour kit-php) ;
 - **Sluis** : la feuille de route en huit étapes (ADR-033), avec ses épopées Sluis #44 à #51 :
   - étape 1 : identités et clés ;
   - étape 2 : machine de confiance ;
@@ -195,7 +195,7 @@ K3s par zone, Flux, CloudNativePG et OpenBao ; le poste répète la production p
   - opérateur de secrets, descellement automatique, CNPG à trois instances.
 - **H3** :
   - éclatement des zones et bascule d'un namespace d'un cluster à l'autre ;
-  - étendre le gate `k8s` à kit-fastapi et kit-php quand un projet en aura besoin.
+  - ~~étendre le gate `k8s` à kit-fastapi et kit-php~~ fait au nivellement du 2026-12-22.
 
 ### C8 · Exploiter
 
