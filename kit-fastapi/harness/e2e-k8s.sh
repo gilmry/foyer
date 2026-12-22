@@ -72,7 +72,7 @@ k3d cluster delete "$CLUSTER" >/dev/null 2>&1 || true
 
 echo "[0. construction : livraison et image d'exécution]"
 # Un seul chemin de construction : la livraison de l'hébergement infogéré, ses dépendances
-# installées depuis le verrou dans l'image du Python de la base distroless (3.11, Debian 12).
+# installées depuis le verrou dans l'image du Python de la base distroless (3.13, Debian 13).
 KIT_IMAGE_CIBLE="$BUILD_IMAGE" bash "$ROOT/deploiement/alwaysdata/construire.sh" >/dev/null
 mkdir -p "$T/contexte"
 tar -C "$T/contexte" -xzf "$ROOT/deploiement/alwaysdata/dist/livraison.tgz" ./app ./database ./public ./deps
@@ -158,7 +158,7 @@ verifier "clé maîtresse et clé d'index importées du dépôt" 2 \
   "$(grep -cE "$OPENBAO_CLE v1 importée|$OPENBAO_CLE-index importée \(hmac\)" "$T/amorcage.log" || true)"
 poser_secrets
 # Certificat de test : une autorité jetable, que seul ce gate reconnaît (.curlrc de $CURL_HOME pour
-# curl, SSL_CERT_FILE pour le Python de harness/connexion.py).
+# curl, CONNEXION_CA pour harness/connexion.py, qui résout aussi kit.localhost sur la boucle locale).
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=autorite-de-test" \
   -keyout "$T/ca.key" -out "$T/ca.pem" 2>/dev/null
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=kit.localhost" \
@@ -168,7 +168,7 @@ openssl x509 -req -in "$T/tls.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreates
   -extfile "$T/san.ext" -out "$T/tls.crt" 2>/dev/null
 kubectl -n kit-production create secret tls kit-tls --cert="$T/tls.crt" --key="$T/tls.key" >/dev/null
 printf 'cacert = "%s"\n' "$T/ca.pem" > "$T/.curlrc"
-export SSL_CERT_FILE="$T/ca.pem"
+export CONNEXION_CA="$T/ca.pem"
 
 # Un pod de l'application qui a redémarré fait échouer le gate ; la cause (lastState, événements)
 # est conservée dans le diagnostic.

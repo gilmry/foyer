@@ -16,7 +16,7 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - ➕ **Gate `k8s` : le kit sur un k3s jetable monté comme Sluis** (ADR-007, reprise de l'ADR-004 de
   `kit-actix`) : `deploiement/k8s/` (zones Kustomize `kit-production` et `kit-confiance`, CNPG et
   OpenBao raft par Helm, versions épinglées) et `harness/e2e-k8s.sh`. Image d'exécution distroless
-  Python (Debian 12, Python 3.11 des paquets, uid 65532, sans shell), dépendances installées depuis
+  Python (Debian 13, Python 3.13 des paquets, uid 65532, sans shell), dépendances installées depuis
   le verrou par `construire.sh` ; scan Trivy sans exception (`trivyignore.yaml` vide). Le gate
   vérifie la seconde barrière sous CNPG (login ni superutilisateur ni `BYPASSRLS`, politique forcée,
   rien sans propriétaire), au déploiement et après la reconstruction totale. `harness/ci.sh` le joue ;

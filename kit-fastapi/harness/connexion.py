@@ -23,6 +23,8 @@ import hashlib
 import hmac
 import json
 import os
+import socket
+import ssl
 import struct
 import sys
 import time
@@ -31,6 +33,22 @@ import urllib.request
 from urllib.parse import urlsplit
 
 PAS = 30
+
+# Un nom en `.localhost` se résout sur la boucle locale, comme le font curl et les navigateurs
+# (RFC 6761) ; CONNEXION_CA : autorité de test reconnue en plus (gate `k8s`). Comme kit-actix.
+_resoudre = socket.getaddrinfo
+
+
+def _boucle_locale(hote, *args, **kwargs):
+    if isinstance(hote, str) and hote.endswith(".localhost"):
+        hote = "127.0.0.1"
+    return _resoudre(hote, *args, **kwargs)
+
+
+socket.getaddrinfo = _boucle_locale
+_CONTEXTE = ssl.create_default_context()
+if os.environ.get("CONNEXION_CA"):
+    _CONTEXTE.load_verify_locations(os.environ["CONNEXION_CA"])
 
 
 class Refus(Exception):
@@ -57,7 +75,7 @@ def poster(adresse: str, chemin: str, corps: dict | None, cookie: str | None = N
         entetes["Cookie"] = cookie
     requete = urllib.request.Request(adresse.rstrip("/") + chemin, donnees, entetes, method="POST")
     try:
-        with urllib.request.urlopen(requete, timeout=20) as reponse:
+        with urllib.request.urlopen(requete, timeout=20, context=_CONTEXTE) as reponse:
             texte = reponse.read().decode("utf-8")
             poses = reponse.headers.get_all("Set-Cookie") or []
     except urllib.error.HTTPError as exc:

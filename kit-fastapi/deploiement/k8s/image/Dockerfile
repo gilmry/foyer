@@ -1,5 +1,5 @@
 # Image d'exécution : la livraison de construire.sh (app/, database/, public/, deps/ installées
-# depuis le verrou pour Python 3.11) sur distroless Python de Debian 12, « nonroot » (uid 65532),
+# depuis le verrou pour Python 3.13) sur distroless Python de Debian 13, « nonroot » (uid 65532),
 # sans shell. Construite par harness/e2e-k8s.sh depuis la livraison : un seul chemin de
 # construction, celui de l'hébergement infogéré.
 ARG RUNTIME_IMAGE
