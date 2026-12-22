@@ -159,6 +159,9 @@ ensure_openbao() {
   local base="http://127.0.0.1:$OPENBAO_PORT" i
   if ! docker ps --filter name="^$OPENBAO_CONTENEUR\$" --format '{{.Names}}' | grep -qx "$OPENBAO_CONTENEUR"; then
     docker rm -f "$OPENBAO_CONTENEUR" >/dev/null 2>&1 || true
+    # Un conteneur `--rm` arrêté garde son nom tant que Docker ne l'a pas retiré (asynchrone) :
+    # attendre que le nom soit libre, sinon `docker run --name` échoue en conflit (machine chargée).
+    local _i; for _i in $(seq 1 60); do docker ps -aq --filter name="^$OPENBAO_CONTENEUR\$" | grep -q . || break; sleep 0.5; done
     docker run -d --rm --name "$OPENBAO_CONTENEUR" --cap-add IPC_LOCK -p "127.0.0.1:$OPENBAO_PORT:8200" \
       -v "$(_kit_root)/harness/openbao/audit.hcl":/openbao/config/audit.hcl:ro "$OPENBAO_IMAGE" \
       server -dev -dev-root-token-id="$OPENBAO_JETON_DEV" -dev-listen-address=0.0.0.0:8200 \
