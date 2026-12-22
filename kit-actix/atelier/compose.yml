@@ -185,7 +185,7 @@ services:
 
   journaux:
     <<: *durci
-    image: amir20/dozzle:v11.5.0@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
+    image: amir20/dozzle:v11.6.2@sha256:eb26b30adc2284e7b1a0ba2aeda78b1665c5271942c4b00c9d68e5a313ea4ac9
     environment:
       DOCKER_HOST: tcp://socket:2375
       DOZZLE_BASE: /journaux
@@ -200,7 +200,7 @@ services:
 
   pilotage:
     <<: *durci
-    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    image: nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     # nginx s'arrête s'il ne résout pas « journaux » au démarrage : il réessaie.
     restart: on-failure
     read_only: true
