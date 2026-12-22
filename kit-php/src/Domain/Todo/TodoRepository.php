@@ -23,4 +23,7 @@ interface TodoRepository
     public function save(string $ownerId, Todo $todo): void;
 
     public function delete(string $ownerId, string $id): void;
+
+    /** Supprime toutes les tâches du propriétaire (droit à l'effacement) ; rend leur nombre. */
+    public function deleteAllOf(string $ownerId): int;
 }

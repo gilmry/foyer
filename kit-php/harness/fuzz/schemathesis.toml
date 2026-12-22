@@ -1,0 +1,4 @@
+# Réglage de Schemathesis pour le gate `fuzz` (harness/run-fuzz.sh). Sans QUERY ni TRACE : le serveur
+# intégré de PHP de la cible jetable les refuse lui-même (501), avant l'application.
+[phases.coverage]
+unexpected-methods = ["get", "put", "post", "delete", "options", "patch"]

@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { ApiError, createBrowserTransport } from './transport';
-  import { createTodosClient } from './generated/api';
+  import { createTodosClient, navigations } from './generated/api';
 
   // Jeton porteur éventuel : en mémoire seulement, jamais dans le stockage du navigateur.
   let token = null;
@@ -9,13 +9,22 @@
   // Client généré et TYPÉ (issu d'OpenAPI) = seule porte d'accès à l'API.
   const client = createTodosClient(createBrowserTransport(() => token));
 
-  // 'chargement' → 'connexion' (l'API a répondu 401) ou 'pret'.
+  // 'chargement' → 'connexion' (l'API a répondu 401) → 'code' ou 'enrolement' puis 'codes'
+  // (second facteur) → 'pret'.
   let vue = $state('chargement');
   // Ce que l'adaptateur HTTP servi sait faire, d'après la sonde : session (formulaire de
   // connexion) ou jeton porteur seulement (champ de jeton) ; inscription ouverte ou non.
   let parSession = $state(true);
   let inscriptionOuverte = $state(false);
   let inscription = $state(false);
+  // Identité déléguée (ADR-005) : la connexion passe par le fournisseur d'identité, pas de formulaire.
+  let delegue = $state(false);
+
+  // Retour du fournisseur d'identité en échec : marqueur dans le fragment, jamais de détail.
+  const RETOURS = {
+    '#connexion-refusee': 'La connexion a été refusée. Réessayez.',
+    '#connexion-indisponible': 'Le service de connexion est indisponible. Réessayez plus tard.',
+  };
 
   let compte = $state(null);
   let todos = $state([]);
@@ -24,6 +33,11 @@
   let password = $state('');
   let jeton = $state('');
   let error = $state('');
+  // Second facteur (ADR-003) : code à six chiffres, secret à enrôler, codes de récupération.
+  let code = $state('');
+  let secret = $state('');
+  let lienOtp = $state('');
+  let codesRecuperation = $state([]);
 
   /** Toute réponse 401 ramène au formulaire de connexion. */
   function echec(e) {
@@ -39,14 +53,22 @@
   }
 
   async function demarrer() {
+    const retour = RETOURS[location.hash] ?? '';
+    if (retour) history.replaceState(null, '', location.pathname + location.search);
     try {
       const sante = await client.health();
       parSession = sante.auth.includes('session');
       inscriptionOuverte = sante.registration === 'open';
+      delegue = sante.secondFactor === 'delegue';
     } catch (e) {
       error = e?.message ?? 'Service indisponible';
     }
     await ouvrir();
+    if (retour && vue !== 'pret') error = retour;
+  }
+
+  function onDelegue() {
+    location.assign(navigations.oidcStart);
   }
 
   async function ouvrir() {
@@ -78,8 +100,21 @@
         jeton = '';
       } else {
         if (inscription) await client.register({ email, password });
-        await client.login({ email, password });
+        const suite = await client.login({ email, password });
         password = '';
+        if (suite.step === 'mfa') {
+          code = '';
+          vue = 'code';
+          return;
+        }
+        if (suite.step === 'enrolement') {
+          const e = await client.startSecondFactorEnrolment();
+          secret = e.secret;
+          lienOtp = e.otpauthUri;
+          code = '';
+          vue = 'enrolement';
+          return;
+        }
       }
       await ouvrir();
       if (vue !== 'pret' && !error) error = parSession ? 'Identifiants refusés.' : 'Jeton refusé.';
@@ -89,9 +124,44 @@
     }
   }
 
-  async function onDeconnexion() {
+  async function onCode(ev) {
+    ev.preventDefault();
+    error = '';
     try {
-      if (parSession) await client.logout();
+      await client.verifySecondFactor({ code: code.trim() });
+      code = '';
+      await ouvrir();
+    } catch (e) {
+      code = '';
+      error = e?.message ?? 'Code refusé.';
+    }
+  }
+
+  async function onConfirmer(ev) {
+    ev.preventDefault();
+    error = '';
+    try {
+      const r = await client.confirmSecondFactorEnrolment({ code: code.trim() });
+      code = '';
+      secret = '';
+      lienOtp = '';
+      codesRecuperation = r.recoveryCodes;
+      vue = 'codes';
+    } catch (e) {
+      code = '';
+      error = e?.message ?? 'Code refusé.';
+    }
+  }
+
+  async function onCodesNotes() {
+    codesRecuperation = [];
+    await ouvrir();
+  }
+
+  async function onDeconnexion() {
+    let finChezLeFournisseur = null;
+    try {
+      if (parSession) finChezLeFournisseur = (await client.logout())?.endSessionUrl ?? null;
     } catch {
       // Session déjà fermée : rien à faire de plus.
     }
@@ -100,6 +170,8 @@
     todos = [];
     error = '';
     vue = 'connexion';
+    // Identité déléguée : fermer aussi la session chez le fournisseur, sinon il reconnecte d'office.
+    if (finChezLeFournisseur) location.assign(finChezLeFournisseur);
   }
 
   async function onCreate(ev) {
@@ -138,7 +210,12 @@
 <section class="todos">
   <h1>Mes tâches</h1>
 
-  {#if vue === 'connexion'}
+  {#if vue === 'connexion' && delegue}
+    <div class="auth">
+      <p class="hint">Connectez-vous par votre fournisseur d'identité pour voir vos tâches.</p>
+      <button type="button" onclick={onDelegue}>Se connecter</button>
+    </div>
+  {:else if vue === 'connexion'}
     <form class="auth" onsubmit={onConnexion}>
       {#if parSession}
         <p class="hint">{inscription ? 'Créer un compte' : 'Connectez-vous pour voir vos tâches.'}</p>
@@ -163,6 +240,28 @@
         <button type="submit">Utiliser ce jeton</button>
       {/if}
     </form>
+  {:else if vue === 'code'}
+    <form class="auth" onsubmit={onCode}>
+      <p class="hint">Saisissez le code de votre application d'authentification, ou un code de récupération.</p>
+      <input type="text" bind:value={code} placeholder="Code à six chiffres" aria-label="Code du second facteur" autocomplete="one-time-code" inputmode="numeric" required />
+      <button type="submit">Valider</button>
+    </form>
+  {:else if vue === 'enrolement'}
+    <form class="auth" onsubmit={onConfirmer}>
+      <p class="hint">Un second facteur protège ce compte. Ajoutez cette clé à votre application d'authentification, puis saisissez le code qu'elle affiche.</p>
+      <code class="secret" aria-label="Clé du second facteur">{secret}</code>
+      <a class="link" href={lienOtp}>Ouvrir dans l'application</a>
+      <input type="text" bind:value={code} placeholder="Code à six chiffres" aria-label="Code du second facteur" autocomplete="one-time-code" inputmode="numeric" required />
+      <button type="submit">Activer</button>
+    </form>
+  {:else if vue === 'codes'}
+    <div class="auth">
+      <p class="hint">Notez ces codes de récupération : chacun sert une fois, si vous perdez votre application. Ils ne seront plus montrés.</p>
+      <ul class="codes" aria-label="Codes de récupération">
+        {#each codesRecuperation as c (c)}<li><code>{c}</code></li>{/each}
+      </ul>
+      <button type="button" onclick={onCodesNotes}>J'ai noté mes codes</button>
+    </div>
   {:else if vue === 'pret'}
     <p class="session">
       <span>{compte?.email}</span>
@@ -222,4 +321,7 @@
   .hint { color: #555; margin: 0; }
   .error { color: #c00; }
   .empty { color: #777; }
+  .secret { font-size: 1rem; letter-spacing: 0.1em; word-break: break-all; padding: 0.5rem; background: #f5f5f5; }
+  ul.codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
+  ul.codes li { border: none; padding: 0.1rem 0; }
 </style>

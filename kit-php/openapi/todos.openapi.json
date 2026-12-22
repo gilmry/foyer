@@ -69,6 +69,81 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "eraseAccount",
+        "summary": "Efface le compte de l'appelant et rend ses données illisibles (droit à l'effacement)",
+        "description": "Depuis la session du navigateur seulement (jamais par jeton porteur), avec la phrase « effacer mon compte » recopiée. Les clés de la personne sont détruites d'abord (ADR-002), puis ses tâches, ses jetons et son compte ; la session est fermée.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EffacementInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Compte effacé ; cookie de session retiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide, champ inconnu ou phrase de confirmation absente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Demandé par jeton porteur, ou origine refusée (CSRF)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés indisponible : rien n'est effacé",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/login": {
@@ -91,11 +166,11 @@
         },
         "responses": {
           "200": {
-            "description": "Session ouverte",
+            "description": "Mot de passe juste : étape suivante. `complete` ouvre la session ; `mfa` et `enrolement` ne posent que la session partielle (ADR-003).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Account"
+                  "$ref": "#/components/schemas/LoginView"
                 }
               }
             }
@@ -111,7 +186,7 @@
             }
           },
           "403": {
-            "description": "Origine refusée",
+            "description": "Origine refusée ; identité déléguée (TODO_IDENTITE=oidc) : route fermée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -122,6 +197,332 @@
           },
           "429": {
             "description": "Trop de tentatives",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/verify": {
+      "post": {
+        "operationId": "verifySecondFactor",
+        "summary": "Second temps de la connexion : code de l'application (6 chiffres) ou code de récupération ; consomme la session partielle et ouvre la session",
+        "security": [
+          {
+            "preauthCookie": []
+          }
+        ],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Code refusé, ou session partielle absente ou échue",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Code attendu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop d'essais (verrouillage croissant, Retry-After)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/enrolment": {
+      "post": {
+        "operationId": "startSecondFactorEnrolment",
+        "summary": "Tire un secret TOTP, rendu une seule fois ; le facteur reste inactif jusqu'à la confirmation (dix minutes)",
+        "security": [
+          {
+            "preauthCookie": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "responses": {
+          "200": {
+            "description": "Secret et lien otpauth://",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Un facteur est déjà actif",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/enrolment/confirm": {
+      "post": {
+        "operationId": "confirmSecondFactorEnrolment",
+        "summary": "Active le facteur sur son premier code juste, remet dix codes de récupération (une seule fois) et ouvre la session",
+        "security": [
+          {
+            "preauthCookie": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Codes de récupération, montrés une fois",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Code refusé, ou authentification requise",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aucun enrôlement en attente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Code attendu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop d'essais (verrouillage croissant, Retry-After)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/config": {
+      "get": {
+        "operationId": "authConfig",
+        "summary": "Mode d'identité de l'instance (interne ou déléguée) et ouverture de l'inscription : l'îlot choisit son écran de connexion",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "responses": {
+          "200": {
+            "description": "Mode d'identité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": {
+        "operationId": "oidcStart",
+        "summary": "Navigation : commence une connexion déléguée (code d'autorisation, PKCE S256) et envoie le navigateur chez le fournisseur",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "responses": {
+          "303": {
+            "description": "Vers le fournisseur d'identité"
+          },
+          "404": {
+            "description": "Identité interne : pas de connexion déléguée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fournisseur d'identité injoignable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "operationId": "oidcCallback",
+        "summary": "Navigation : retour du fournisseur ; ouvre la session (le même cookie que l'identité interne) et renvoie à l'accueil",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Vers l'accueil : `/` (session ouverte), `/#connexion-refusee` ou `/#connexion-indisponible`"
+          },
+          "404": {
+            "description": "Identité interne : pas de connexion déléguée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -146,8 +547,18 @@
           "apiplatform"
         ],
         "responses": {
+          "200": {
+            "description": "Session fermée ; identité déléguée : adresse de fin de session chez le fournisseur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutView"
+                }
+              }
+            }
+          },
           "204": {
-            "description": "Session fermée"
+            "description": "Session fermée (identité interne)"
           }
         }
       }
@@ -192,7 +603,7 @@
             }
           },
           "403": {
-            "description": "Inscription fermée ou origine refusée",
+            "description": "Inscription fermée ou origine refusée ; identité déléguée (TODO_IDENTITE=oidc) : route fermée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -227,21 +638,15 @@
     "/api/tokens": {
       "post": {
         "operationId": "issueToken",
-        "summary": "Émet un jeton porteur (rendu en clair cette seule fois)",
-        "security": [],
+        "summary": "Émet un jeton porteur depuis une session ouverte il y a moins de cinq minutes (rendu en clair cette seule fois)",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "x-adaptateurs": [
           "apiplatform"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Credentials"
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
             "description": "Jeton émis",
@@ -254,17 +659,7 @@
             }
           },
           "401": {
-            "description": "Identifiants refusés",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Trop de tentatives",
+            "description": "Session absente, trop ancienne, ou jeton porteur (un jeton n'en fabrique pas d'autre)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -339,7 +734,23 @@
                   "items": {
                     "$ref": "#/components/schemas/TodoView"
                   }
-                }
+                },
+                "example": [
+                  {
+                    "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+                    "title": "Relire la proposition de la coopérative",
+                    "done": false,
+                    "createdAt": "2026-11-28T09:15:00+00:00",
+                    "updatedAt": "2026-11-28T09:15:00+00:00"
+                  },
+                  {
+                    "id": "6a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                    "title": "Appeler le fournisseur",
+                    "done": true,
+                    "createdAt": "2026-11-27T16:40:00+00:00",
+                    "updatedAt": "2026-11-28T08:02:00+00:00"
+                  }
+                ]
               }
             }
           },
@@ -537,7 +948,13 @@
       "bearerToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Jeton opaque émis par POST /api/tokens ou par `php bin/account.php token`."
+        "description": "Jeton opaque émis par POST /api/tokens depuis une session récente, ou par `php bin/account.php token`."
+      },
+      "preauthCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kit_preauth",
+        "description": "Session partielle du second facteur (dix minutes), posée par POST /api/login quand un code ou un enrôlement est attendu ; n'ouvre que les routes du second facteur (adaptateur API Platform)."
       }
     },
     "schemas": {
@@ -568,6 +985,13 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "id": "5f1e2d3c-4b5a-4968-8776-655443322110",
+          "title": "Relire la proposition de la coopérative",
+          "done": false,
+          "createdAt": "2026-11-28T09:15:00+00:00",
+          "updatedAt": "2026-11-28T09:15:00+00:00"
         }
       },
       "TodoCreateInput": {
@@ -615,6 +1039,10 @@
           "email": {
             "type": "string"
           }
+        },
+        "example": {
+          "id": "0b7c1e9a-2f4d-4c8e-9a1b-3d5e7f9a1c2e",
+          "email": "camille@exemple.invalid"
         }
       },
       "IssuedToken": {
@@ -631,6 +1059,10 @@
             "type": "string",
             "format": "date-time"
           }
+        },
+        "example": {
+          "token": "jeton-fictif-de-maquette",
+          "expiresAt": "2026-12-28T09:15:00+00:00"
         }
       },
       "Health": {
@@ -680,7 +1112,29 @@
               "open",
               "closed"
             ]
+          },
+          "secondFactor": {
+            "type": "string",
+            "enum": [
+              "exige",
+              "facultatif",
+              "suspendu",
+              "delegue"
+            ],
+            "description": "Réglage du second facteur de l'instance (ADR-003) ; `delegue` : identité déléguée à un fournisseur OpenID Connect, son second facteur fait foi (ADR-005)."
           }
+        },
+        "example": {
+          "status": "ok",
+          "version": "1.0.0",
+          "http": "apiplatform",
+          "persistence": "cqrs",
+          "auth": [
+            "session",
+            "bearer"
+          ],
+          "registration": "open",
+          "secondFactor": "exige"
         }
       },
       "Violation": {
@@ -696,6 +1150,10 @@
           "message": {
             "type": "string"
           }
+        },
+        "example": {
+          "propertyPath": "title",
+          "message": "Le titre est obligatoire."
         }
       },
       "Problem": {
@@ -724,6 +1182,18 @@
               "$ref": "#/components/schemas/Violation"
             }
           }
+        },
+        "example": {
+          "type": "about:blank",
+          "title": "Requête invalide",
+          "status": 422,
+          "detail": "Le titre est obligatoire.",
+          "violations": [
+            {
+              "propertyPath": "title",
+              "message": "Le titre est obligatoire."
+            }
+          ]
         }
       },
       "Registration": {
@@ -738,6 +1208,181 @@
               "accepted"
             ]
           }
+        },
+        "example": {
+          "status": "accepted"
+        }
+      },
+      "LoginView": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "step"
+        ],
+        "additionalProperties": false,
+        "description": "`step` : `complete` (session ouverte), `mfa` (code du second facteur attendu) ou `enrolement` (second facteur à enrôler) — ADR-003.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "mfa",
+              "enrolement"
+            ]
+          }
+        },
+        "example": {
+          "id": "0b6f3c1e-9a52-4f7e-8d43-2c1a7e5b9f10",
+          "email": "alice@exemple.test",
+          "step": "complete"
+        }
+      },
+      "CodeInput": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "example": {
+          "code": "123456"
+        }
+      },
+      "EnrolmentView": {
+        "type": "object",
+        "required": [
+          "secret",
+          "otpauthUri"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "otpauthUri": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+          "otpauthUri": "otpauth://totp/Todo:alice%40exemple.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Todo&algorithm=SHA1&digits=6&period=30"
+        }
+      },
+      "RecoveryCodesView": {
+        "type": "object",
+        "required": [
+          "recoveryCodes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "example": {
+          "recoveryCodes": [
+            "abcd-efgh-jkmn",
+            "pqrs-tuvw-xyz2",
+            "3456-789a-bcde",
+            "fghj-kmnp-qrst",
+            "uvwx-yz23-4567",
+            "89ab-cdef-ghjk",
+            "mnpq-rstu-vwxy",
+            "z234-5678-9abc",
+            "defg-hjkm-npqr",
+            "stuv-wxyz-2345"
+          ]
+        }
+      },
+      "EffacementInput": {
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "La phrase « effacer mon compte », recopiée"
+          }
+        },
+        "example": {
+          "confirmation": "effacer mon compte"
+        }
+      },
+      "Erased": {
+        "type": "object",
+        "required": [
+          "erased"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "erased": {
+            "type": "boolean"
+          }
+        },
+        "example": {
+          "erased": true
+        }
+      },
+      "AuthConfig": {
+        "type": "object",
+        "required": [
+          "mode",
+          "registration"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interne",
+              "oidc"
+            ],
+            "description": "`interne` : courriel, mot de passe et second facteur du kit ; `oidc` : connexion déléguée (ADR-005)."
+          },
+          "registration": {
+            "type": "boolean",
+            "description": "L'instance ouvre-t-elle l'inscription ? Jamais en identité déléguée."
+          }
+        },
+        "example": {
+          "mode": "interne",
+          "registration": false
+        }
+      },
+      "LogoutView": {
+        "type": "object",
+        "required": [
+          "endSessionUrl"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "endSessionUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Identité déléguée : adresse de fin de session chez le fournisseur, où envoyer le navigateur ; null s'il n'en annonce pas."
+          }
+        },
+        "example": {
+          "endSessionUrl": null
         }
       }
     }

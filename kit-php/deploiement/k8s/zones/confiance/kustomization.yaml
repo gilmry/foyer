@@ -1,0 +1,9 @@
+# Zone « confiance » : OpenBao (clé maîtresse, clé d'index) et le coffre des clés enveloppées.
+# Au palier 2 de Sluis, même cluster, namespace dédié, nœud étiqueté (ADR-043, ADR-044).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - plafonds.yaml
+  - reseau.yaml
+  - base-cles.yaml

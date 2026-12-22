@@ -32,6 +32,26 @@ use TodoApp\Http\Response;
  */
 final class Application
 {
+    /**
+     * Opérations du contrat que cet adaptateur SERT, et le schéma de sécurité qu'il y applique
+     * (`null` : ouverte). Le routeur refuse en 404 toute autre opération avant d'en chercher le
+     * code : la liste ne peut pas taire une route servie. Le gate `verify` (C1) vérifie que chacune
+     * est au contrat ; la cible jetable en tire le contrat servi (fuzz, DAST). Login, inscription
+     * et émission de jeton n'y sont pas, par décision (ADR-001 §6).
+     *
+     * @var list<array{0:string,1:string,2:?string}>
+     */
+    public const OPERATIONS = [
+        ['get', '/api/health', null],
+        ['get', '/api/me', 'bearerToken'],
+        ['delete', '/api/tokens/current', 'bearerToken'],
+        ['get', '/api/todos', 'bearerToken'],
+        ['post', '/api/todos', 'bearerToken'],
+        ['get', '/api/todos/{id}', 'bearerToken'],
+        ['patch', '/api/todos/{id}', 'bearerToken'],
+        ['delete', '/api/todos/{id}', 'bearerToken'],
+    ];
+
     public function __construct(private readonly Services $services)
     {
     }
@@ -84,6 +104,12 @@ final class Application
         $user = $this->authenticate($r);
         $accountId = $user->id();
 
+        if (!self::servie($m, $p)) {
+            Response::problem(404, 'Ressource introuvable.');
+
+            return;
+        }
+
         if ($p === '/api/me' && $m === 'GET') {
             $account = $this->services->accounts()->findById($accountId);
             if ($account === null) {
@@ -101,7 +127,15 @@ final class Application
         }
         if ($p === '/api/todos' && $m === 'GET') {
             $uc = new ListTodos($this->services->todos(), $user);
-            Response::json($uc->execute($r->queryInt('limit', ListTodos::DEFAULT_LIMIT), $r->queryInt('offset', 0)));
+            $limit = $r->queryInt('limit', ListTodos::DEFAULT_LIMIT);
+            if (!self::limitConforme($r->query('limit'))) {
+                // Même réponse que l'adaptateur de référence : une valeur hors contrat est refusée,
+                // jamais remplacée en silence par le défaut (un sondeur y lirait une expression évaluée).
+                Response::problem(422, null, [['propertyPath' => 'limit', 'message' => 'Entier de 1 à ' . ListTodos::MAX_LIMIT . ' attendu.']]);
+
+                return;
+            }
+            Response::json($uc->execute($limit, $r->queryInt('offset', 0)));
 
             return;
         }
@@ -146,7 +180,45 @@ final class Application
             return new FixedCurrentUser(null);
         }
         $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock(), $this->services->tokenFingerprint());
+        $id = $resolve->execute($token);
+        // Le compte doit encore exister et se lire : restauré d'une sauvegarde après son effacement,
+        // sa clé détruite le rend introuvable (SEC-K49), et son jeton restauré n'ouvre plus rien.
+        // apiplatform fait de même en chargeant l'utilisateur. La clé ouverte ici sert à la requête.
+        if ($id !== null && $this->services->accounts()->findById($id) === null) {
+            $id = null;
+        }
 
-        return new FixedCurrentUser($resolve->execute($token));
+        return new FixedCurrentUser($id);
+    }
+
+    /** `limit` absent, ou entier de 1 à ListTodos::MAX_LIMIT écrit en chiffres (contrat). */
+    private static function limitConforme(?string $valeur): bool
+    {
+        return $valeur === null
+            || (preg_match('/^\d{1,9}$/', $valeur) === 1 && (int) $valeur >= 1 && (int) $valeur <= ListTodos::MAX_LIMIT);
+    }
+
+    /** L'opération (méthode, chemin reçu) est-elle dans OPERATIONS ? Un paramètre de chemin vaut un segment. */
+    public static function servie(string $methode, string $chemin): bool
+    {
+        foreach (self::OPERATIONS as [$verbe, $gabarit]) {
+            $motif = '#^' . preg_replace('#\\\{[^/]+\\\}#', '[^/]+', preg_quote($gabarit, '#')) . '$#';
+            if (strtolower($methode) === $verbe && preg_match($motif, $chemin) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Les opérations servies, en fragment OpenAPI (chemins, verbes, sécurité effective). */
+    public static function openapiServi(): array
+    {
+        $paths = [];
+        foreach (self::OPERATIONS as [$verbe, $gabarit, $schema]) {
+            $paths[$gabarit][$verbe] = ['security' => $schema === null ? [] : [[$schema => []]]];
+        }
+
+        return ['openapi' => '3.1.0', 'paths' => $paths];
     }
 }

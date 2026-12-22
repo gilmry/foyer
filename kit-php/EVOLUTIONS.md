@@ -11,6 +11,366 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-20 (nivellement des kits : sécurité outillée)
+
+- ➕ **Gate `k8s` : l'architecture Sluis par zone (ADR-006 du kit, proposé), comme kit-actix et
+  kit-fastapi** (2026-12-22) : `deploiement/k8s/` (k3d, zones production et confiance en refus
+  réseau par défaut, Pod Security « restricted », plafonds, OpenBao raft par Helm, MySQL en
+  StatefulSet dans chaque zone, image FrankenPHP non-root sans shell ni apk, scannée par Trivy sans
+  exception, `image/Caddyfile` pendant de `public/.htaccess`) et `harness/e2e-k8s.sh` : `e2e-apiplatform` entier contre le cluster en HTTPS, seconde
+  barrière vérifiée sur la base du cluster, réseau fermé, effacement, perte totale reconstruite
+  depuis les sauvegardes et une clé age. Dans `ci.sh`, sauté par `KIT_K8S=0` (écrit « non joué »).
+  `bin/migrate.php up --coffre` migre le coffre de clés ; `harness/connexion.py` accepte une
+  autorité de test (`CONNEXION_CA`) et résout `*.localhost` sur la boucle locale. Écart : une
+  seule réplique (sessions d'API Platform en fichiers du pod). Facultatif : à reprendre si le
+  projet vise Sluis.
+
+- ⚠️ **Identité déléguée OpenID Connect (ADR-005 du kit, proposé ; SEC-K50), comme kit-actix et
+  kit-fastapi** (2026-12-22) : `TODO_IDENTITE=oidc` (apiplatform), `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+  `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` (`OIDC_ISSUER_INTERNE` facultatif). Code
+  d'autorisation, PKCE S256, `state` et `nonce`, demande en base (`oidc_requests`, état en
+  empreinte, usage unique), jeton d'identité vérifié par `firebase/php-jwt` v7 (BSD-3-Clause),
+  algorithmes asymétriques seulement, compte désigné par (émetteur, sujet) et jamais rattaché par
+  le courriel. Routes par mot de passe et du second facteur en 403, santé `secondFactor: delegue`,
+  fournisseur injoignable : `/#connexion-indisponible`, 503 au départ. Contrat : `authConfig`,
+  `oidcStart`, `oidcCallback` (navigations, 303), `LogoutView` ; le générateur du client range les
+  opérations de navigation dans `navigations` ; l'îlot a l'écran de connexion déléguée. vanilla :
+  refus au démarrage (écart motivé, ADR-005). Gate `oidc` (`harness/e2e-oidc.sh`, Keycloak dev)
+  dans `ci.sh`, mutants `M-SEC-K50-1..5`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (`0009_identite_deleguee` :
+    colonnes `external_issuer`, `external_subject`, `password_hash` nullable, contrainte `CHECK`,
+    table `oidc_requests`) ; MariaDB 10.2 au moins pour la contrainte ; la descente est refusée tant
+    qu'un compte délégué existe ; (2) `composer install` (nouvelle dépendance `firebase/php-jwt`) ;
+    (3) régénérer le client (`npm run build` dans `frontend-todos/`) : `gen-api.mjs` produit
+    `navigations` et rend `| null` pour un champ `nullable` ; (4) en identité déléguée, la
+    déconnexion rend 200 et `{endSessionUrl}` (204 en interne, inchangé) : un client qui attendait
+    204 suit le champ ; (5) identité interne : rien d'autre à faire.
+
+- ⚠️ **Courriel chiffré et index aveugle (ADR-002 du kit, point 11 ; SEC-K49), comme kit-fastapi**
+  (2026-12-22) : aux nouveaux standards (`TODO_PROTECTION=par-personne`), le courriel est chiffré
+  sous la clé de la personne (`pp1:`) et retrouvé par un index aveugle (`email_index`, HMAC du
+  service de clés, clé `<OPENBAO_CLE>-index`, port `Chiffreur::indexer`). Un compte dont la clé est
+  détruite (effacé, puis restauré d'une sauvegarde) est introuvable, et son jeton porteur n'ouvre
+  plus rien, sur apiplatform comme sur vanilla (`Application::authenticate` exige un compte
+  lisible). `protect-existing` protège aussi les courriels clairs hérités, `renew-keys` les
+  rechiffre. Preuves : `effacement` (protect-existing et renew-keys contre OpenBao serveur),
+  `chiffrement`, `integration`, mutants `M-SEC-K49-1..3`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (`0008_courriel_protege`) ;
+    aux anciens standards, `email_index` reçoit le courriel normalisé, rien d'autre ne change ;
+    (2) aux nouveaux standards : `harness/secrets/cle-maitresse.sh ajouter-index` (la clé d'index
+    rejoint le fichier SOPS du dépôt ; elle ne tourne jamais, une autre clé perdrait les comptes),
+    `coffre-serveur.sh importer` (importée en type `hmac`, politique de l'AppRole mise à jour), puis
+    `php bin/account.php protect-existing` pour chiffrer les courriels hérités ; (3) toute
+    requête du projet qui cherche un compte par `email` passe par `AccountRepository::findByEmail`.
+
+- 🔒 **`reset-second-factor` révoque les sessions et les jetons (SEC-K48), comme kit-fastapi**
+  (2026-12-22) : un second facteur remis à zéro pour un facteur perdu (ou volé) laissait ouvertes
+  les sessions et valides les jetons porteurs du compte. `bin/account.php reset-second-factor`
+  passe maintenant par `RevoquerAcces` : jetons supprimés, sessions antérieures refusées
+  (`accounts.sessions_revoquees_a`, migration `0007_revocation_sessions`, lue par
+  `AccountUserProvider`). Preuves : `integration`, `e2e-apiplatform`, mutants `M-SEC-K48-1..2`.
+  Conduite : jouer `php bin/migrate.php up`, reprendre `bin/account.php`,
+  `src/Application/Account/RevoquerAcces.php` et le contrôle du fournisseur d'utilisateurs.
+
+- ⚠️ **Mots de passe en Argon2id, migration douce (ADR-001 du kit amendé ; foyer#48), comme
+  kit-actix et kit-fastapi** (2026-12-22) : `NativePasswordHasher` hache en Argon2id (19 456 Kio,
+  2 passes, 1 fil), servi à Symfony par `KitPasswordHasher` ; les empreintes bcrypt existantes se
+  vérifient encore et sont refaites à la connexion suivante (`PasswordUpgraderInterface`,
+  `AccountRepository::changerHachage`, conditionnel). Les codes de récupération du second facteur
+  restent sous HMAC (écart motivé dans l'ADR-003 : dix vérifications lentes par essai seraient un
+  déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
+  `M-SEC-K01-1..3`.
+  - **Changement cassant, conduite** : (1) vérifier que le PHP de l'hébergeur a Argon2id
+    (`php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`) : sans lui, la création de compte est
+    refusée (échec fermé, jamais de repli) ; (2) prévoir 19 Mio de mémoire par connexion
+    simultanée ; (3) rien à migrer : les empreintes se refont seules ; un outil du projet qui
+    hache un mot de passe passe par le port `PasswordHasher`.
+
+- ➕ **Atelier : `--arreter` et `--nettoyer` sans l'environnement du lancement ; gate `atelier` en
+  mode complet** (2026-12-22) : `atelier/lancer.sh` donne à compose des valeurs de remplissage
+  (jamais des secrets) pour arrêter ou nettoyer un atelier lancé depuis un autre shell ; il
+  échouait sur `ATELIER_KIT_SECRET`. `harness/e2e-atelier.sh` démarre la base et le back du profil
+  `complet`, comme `lancer.sh` (sans lui, Vite ne trouvait pas `back`). Facultatif : reprendre les
+  deux fichiers.
+
+- ➕ **Outillage aligné entre kits** : `harness/sast_verdict.py` identique octet pour octet à celui
+  de kit-fastapi (`.rs` parmi les extensions analysées, style f-string ; sans effet sur ce kit) ;
+  `harness/run-contract.sh` identique à celui de kit-actix : les opérations de navigation du client
+  (`navigations`, redirections 303) comptent parmi les opérations générées (aucune ici : sans
+  effet). Facultatif pour un projet dérivé : reprendre les deux fichiers.
+
+- ⚠️ **Seconde barrière du cloisonnement sur MariaDB/MySQL (ADR-004 du kit, proposé ; SEC-K39)** :
+  migration `0006_seconde_barriere`, la table des tâches devient privée (`todos_lignes`) ;
+  l'application lit et écrit la vue `todos` (`SQL SECURITY DEFINER … WITH CASCADED CHECK OPTION`)
+  qui ne rend que le propriétaire posé par SA connexion (`todo_contexte` par `CONNECTION_ID()`,
+  posé et retiré par le décorateur `BarriereDeLigne` autour des deux dépôts). Ni variable de
+  session (1351), ni fonction stockée, ni déclencheur (1419 sous journal binaire). Deux comptes de
+  base facultatifs (`DB_MIGRATIONS_USER`, `DB_MIGRATIONS_PASSWORD`) : `bin/migrate.php` migre par
+  le compte des migrations puis n'accorde au login de l'application que les vues et les tables sans
+  propriétaire de ligne. Harnais local à deux comptes (`kit_php_mig`, `kit_php_app`) ; répétition :
+  `integration` sur MariaDB avec journal binaire, à deux comptes ; site déployé à un compte
+  (l'API de l'hébergeur n'en crée qu'un). Preuves : `integration` (catalogue, requêtes sans
+  filtre, droits), `verify` règle R1 (`harness/barriere_de_ligne.php`), mutants `M-SEC-K39-1..5`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (0006) ; (2) toute
+    requête écrite hors des dépôts du kit sur `todos` ne voit plus rien sans contexte : la faire
+    passer par le port, ou, pour un outil d'exploitation, lire `todos_lignes` par le compte des
+    migrations ; (3) une table à `owner_id` ajoutée par le projet suit le même modèle (vue DEFINER,
+    CHECK OPTION, `CONNECTION_ID()`), sinon `verify` R1 rougit ; (4) facultatif : créer un second
+    utilisateur de base propriétaire du schéma, avec `GRANT OPTION` sur sa base, et poser
+    `DB_MIGRATIONS_USER` et `DB_MIGRATIONS_PASSWORD` pour les migrations seulement (jamais dans la
+    configuration du serveur web) ; retour arrière : `php bin/migrate.php down` (0006).
+
+- ➕ **Protection par personne, suite (foyer#59, ADR-002 du kit)** : effacement par l'API
+  (`DELETE /api/me`, `eraseAccount`, schémas `EffacementInput` et `Erased` de kit-actix ; depuis
+  la session seulement, sous contrôle d'origine, phrase « effacer mon compte » ; 403 par jeton
+  porteur ; règle C1 qui rougit si l'opération accepte autre chose que la session ; vanilla ne la
+  sert pas, motivé dans l'ADR-002) ; `php bin/account.php renew-keys <courriel>|--all` (nouvelle
+  clé, données réécrites, PUIS anciennes clés détruites, motif `compromission`) ;
+  `php bin/account.php protect-existing` (rétrofit, libellés clairs hérités protégés par lots,
+  rejouable). Port `CoffreDeCles` : `desactiver`, `detruireSauf` ; port `AccountRepository` :
+  `ids` (parcours par lots). Exigences SEC-K46, SEC-K47, deux mutants déclarés.
+  - **Mesuré** : `e2e-apiplatform` 🟢 (jeton → 403, sans origine → 403, phrase fausse ou champ
+    inconnu → 400, effacement → 200, puis session, jeton et mot de passe → 401) ; `unit`,
+    `mutants`, `verify`, `contrat`, tests du harnais 🟢.
+  - **Zone** : code du projet ; aucun fichier du socle. Un projet qui implémente lui-même
+    `CoffreDeCles` ou `AccountRepository` ajoute les nouvelles méthodes.
+  - **Reste** : courriel chiffré et index aveugle (point 11 de kit-actix) ; `renew-keys` et
+    `protect-existing` prouvés par les tests du domaine, pas encore de bout en bout contre OpenBao.
+
+- ⚠️ **Second facteur et jeton depuis la session (foyer#48, foyer#46, ADR-003 du kit)**, repris de
+  kit-fastapi, mêmes opérations et mêmes schémas de contrat : connexion en deux temps (`LoginView.step`
+  = `complete`, `mfa`, `enrolement`), session partielle de dix minutes sur un cookie à part
+  (`kit_preauth`, cantonné à `/api/auth/second-factor`, conservée sous empreinte), TOTP RFC 6238
+  (secret chiffré XChaCha20-Poly1305 sous la clé d'instance `TODO_MFA_KEY`, comme kit-actix, lié au
+  compte, rotation par `TODO_MFA_KEY_ANCIENNES`, supprimé avec le compte ; pas à usage unique), dix codes de récupération sous empreinte HMAC, verrouillage croissant par
+  courriel partagé par mot de passe et code (60 s au cinquième échec, doublé, plafond 1 h,
+  `Retry-After`), exigé par défaut (`KIT_SECOND_FACTEUR` = `exige` | `facultatif` | `suspendu`,
+  crochet `requisPour` par compte). `POST /api/tokens` n'accepte plus d'identifiants : session
+  complète de moins de cinq minutes. Écrans de l'îlot (code, enrôlement, codes de récupération),
+  `php bin/account.php reset-second-factor`, règles C1 (jeton depuis la session, `preauthCookie`
+  cantonné). Exigences SEC-K35 à SEC-K38, SEC-K06 réécrite, 6 mutants déclarés.
+  - **Mesuré** : `e2e-apiplatform` 🟢 (deux temps, cookies, session partielle refusée ailleurs,
+    code faux, code de récupération à usage unique, jeton depuis la session seulement, 429 et
+    `Retry-After: 60`, remise à zéro par l'outil) ; `visuel` 🟢 avec trois goldens nouveaux (clé et
+    codes masqués) ; `unit` (TOTP sur les vecteurs de la RFC, service), `contrat`, `verify`,
+    `mutants`, `sast`, `trace-sec` 🟢.
+  - **Zone** : code du projet (domaine, application, adaptateurs, HTTP, contrat, îlot, harnais,
+    migration 0005) ; aucun fichier du socle.
+  - **Cassant** : contrat (`login` rend `LoginView` ; `issueToken` sans corps, `sessionCookie`) ;
+    un compte ne se connecte plus sur son seul mot de passe. **Conduite** : appliquer la migration
+    0005 ; régénérer le client et reprendre les écrans de l'îlot (ou ceux du projet) ; prévenir les
+    utilisateurs, qui enrôlent leur facteur à la connexion suivante (ou régler `facultatif` le
+    temps de prévenir) ; tout client qui demandait un jeton avec un mot de passe ouvre une session
+    d'abord, ou passe par `php bin/account.php token` ; le harnais du projet se connecte par
+    `harness/connexion.py` ou `e2e_session`. **Poser la clé `TODO_MFA_KEY`** (`mfa_key`, 64
+    hexadécimaux, `openssl rand -hex 32`, hors dépôt) : sans elle, hors `suspendu`, l'API ne sert
+    rien ; `deployer.sh` la tire sur le serveur (`.mfakey`) et l'ajoute à une configuration plus
+    ancienne ; un harnais ou un atelier du projet qui pose son propre environnement la tire aussi.
+    La sauvegarder avec la configuration : la perdre ferme tous les seconds facteurs. Changer
+    `secret` invalide les codes de récupération restants (empreinte sous la clé des jetons).
+  - **Reste** : Argon2id pour les mots de passe (foyer#48) ; révocation des sessions et jetons par
+    `reset-second-factor` (kit-php n'a pas encore de révocation par compte).
+
+- ⚠️ **Protection par personne (foyer#59, ADR-002 du kit)**, reprise de kit-actix : port
+  `Chiffreur` et `CoffreDeCles` (`src/Domain/Protection/`), décorateur `ProtectedTodoRepository`
+  et cas d'usage `EffacerPersonne`, `ReenvelopperCles` (`src/Application/Protection/`), adaptateurs
+  `local` (développement) et `openbao` (transit, AppRole), coffre de clés MySQL en base séparée
+  (`CLES_DB_*`, `database/cles/`). `TODO_PROTECTION=clair` (défaut) ne change rien aux données ;
+  `par-personne` chiffre le libellé sous la clé de son propriétaire. Effacement cryptographique
+  (`php bin/account.php erase`), rotation (`rewrap`), rejeu du journal (`replay-journal`). Outils de
+  la clé maîtresse `harness/secrets/` copiés de kit-actix (nom de clé par défaut `kit-php`).
+  Exigences SEC-K40 à SEC-K45, 8 mutants déclarés.
+  - **Mesuré** : `e2e-chiffrement` (4 combinaisons HTTP × persistance, variantes
+    clair/local/openbao, une clé ouverte une fois par requête, OpenBao arrêté → 503),
+    `e2e-effacement`, `e2e-restauration-cle`, `e2e-coffre-serveur` 🟢, ajoutés à `ci.sh` ; témoins
+    rouges sur copie jetable (Protecteur qui écrit en clair → `chiffrement` 🔴, effacement sans
+    destruction de clé → `effacement` 🔴) ; `integration` (migration 0004, `deleteAllOf` sur CQRS
+    et Doctrine), `e2e-smoke`, `e2e-apiplatform` (CQRS et Doctrine) et `deploiement` restent 🟢.
+  - **Zone** : code du projet (domaine, application, adaptateurs, `bin/account.php`,
+    `harness/ensure-images.sh`, migration 0004, `database/cles/`) ; aucun fichier du socle.
+  - **Cassant** : les ports `TodoRepository` (`deleteAllOf($ownerId)`) et `AccountRepository`
+    (`delete($id)`) gagnent une méthode, et `Services::todos()` rend le port décoré.
+    **Conduite** : tout adaptateur ou faux du projet qui implémente ces ports ajoute la méthode
+    (supprimer ce qui appartient au propriétaire, rendre le nombre ou l'existence) ; appliquer la
+    migration 0004 (`todos.title` en TEXT ; un agrégat du projet qui protège un champ fait de même
+    pour ce champ) ; rester en `clair` tant qu'aucun OpenBao ni coffre n'est prévu (hébergement
+    infogéré). Pour passer aux nouveaux standards : ADR-002 du kit, points 2 à 7.
+  - **Reste** : courriel chiffré et index aveugle (point 11 de kit-actix), `renew-keys`,
+    effacement par l'API (changement de contrat).
+
+- ➕ **ESLint des îlots, au jalon (foyer#85)**, repris de kit-actix. `harness/run-lint.sh` joue
+  aussi ESLint 10 sur `frontend-todos/` (eslint-plugin-svelte, typescript-eslint sans typage,
+  règles recommandées ; le client généré n'est pas relu), par `harness/lint-front.sh` : image node
+  épinglée, sources copiées dans le conteneur, `npm ci` du verrou, JSON converti en SARIF sans
+  dépendance (`frontend-todos/scripts/eslint-sarif.mjs`). Rapport
+  `harness/rapports/lint/eslint.sarif`, jamais bloquant (réseau requis pour `npm ci`).
+  - **Mesuré** : 0 constat sur l'îlot du kit ; témoin (variable inutilisée, `any`, `debugger`) :
+    3 constats au rapport, sortie 0. Le gate `plancher` reste vert (SBOM du front : 195
+    composants, aucune vulnérabilité).
+  - **Zone** : code du projet (`frontend-todos/package.json` et son verrou : six dépendances de
+    développement ; `frontend-todos/eslint.config.mjs`, `frontend-todos/scripts/eslint-sarif.mjs`
+    et `harness/lint-front.sh`, identiques dans les trois kits ; une ligne de `harness/run-lint.sh`).
+  - **Conduite** : reprendre les fichiers et les dépendances (`npm install`) ; trier les constats
+    en gate review ; les règles propres au projet s'ajoutent dans sa configuration.
+- ⚠️ **`doc-vivante` devient bloquant** (`harness/run-demo.sh`, dans `ci.sh`), comme dans les deux
+  autres kits : le parcours de référence filmé et la vitrine doivent passer. Mesuré vert le
+  2026-12-20 (10 étapes narrées).
+  - **Conduite** : un projet dont l'îlot a changé met à jour `harness/demo/record-todo.mjs` avant
+    de reprendre `ci.sh`.
+- ➕ **Maquette cliquable** (foyer#82, reprise de kit-actix) : `bash atelier/lancer.sh --maquette`
+  monte l'atelier sans base ni back ; `/api` est l'API simulée depuis le contrat (Prism 5.15.10,
+  image épinglée), le relais de Vite tient une session fictive. Profils compose `complet` et
+  `maquette`, mode affiché par le voyant et la page de pilotage. Le contrat porte un exemple fictif
+  par schéma de réponse (client généré inchangé). Gate `maquette` (`harness/e2e-maquette.sh`), dans
+  `ci.sh` : vert ; témoin : le contrat sans l'exemple de la liste rougit (« /api/todos ne rend pas
+  l'exemple après connexion »). Zone : code du projet ; un projet dérivé ajoute les exemples de
+  ses propres schémas.
+- ⚠️ **Règle P1 « résidus du kit » dans `verify`** (aligné sur kit-fastapi :
+  `harness/residus_kit.py` et son test, identiques à `PORTEE` près, qui ajoute `src`, `bin` et
+  `composer.json`). Inopérante dans le kit ; armée dans un projet dérivé dès que son registre
+  (`PROJET.md`, `RETROFIT.md` ou `RELEASE.md`) porte l'origine du kit : rouge sur toute variable
+  `TODO_*` restante (`TODO_HTTP`, `TODO_PERSISTENCE`, `TODO_PHP_IMAGE`…), hors fichiers du socle.
+  Témoin : une copie du kit avec un `PROJET.md` portant `kit-origine:` rougit (19 restes).
+  - **Conduite** : renommer les variables `TODO_*` au préfixe du projet (code, harnais,
+    composition, déploiement), puis rejouer `verify`. Les variables `KIT_*` ne sont pas visées.
+- ⚠️ **C1 par opération servie, contrat servi pour le fuzz et le DAST** (aligné sur kit-fastapi).
+  L'adaptateur vanilla déclare les opérations qu'il sert (`Application::OPERATIONS`, avec leur
+  schéma de sécurité) et son routeur refuse toute autre en 404 avant de chercher le code. Le gate
+  `verify` vérifie, par `harness/verify_c1_p1.py` et `harness/contrat_servi.py` (bibliothèque
+  standard, joués sur le poste), que chacune est au contrat sans y être plus ouverte, et écrit les
+  opérations que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; il vérifie aussi
+  que le contrat déclare les deux schémas de sécurité et que toute opération sur les todos exige une
+  identité et documente le 401. La cible jetable relève le spec servi (vanilla :
+  `Application::openapiServi()` ; apiplatform : `/api/docs.jsonopenapi`), y joue la même règle (un
+  écart empêche la cible de démarrer) et écrit `contrat-servi.json`, que le fuzz et le DAST
+  importent au lieu du contrat entier (fonction `reduire` identique à kit-fastapi). Mesuré :
+  apiplatform sert 12 opérations sur 12, vanilla 8 ; fuzz et DAST verts sur les deux.
+  - **Conduite** : un projet qui ajoute une route à vanilla l'ajoute aussi à `OPERATIONS`, sinon
+    elle répond 404 ; une route servie hors contrat, ou plus ouverte qu'au contrat, rougit `verify`.
+    `python3` est désormais requis sur le poste pour `verify`, `fuzz` et `dast`.
+- ⚠️ **DAST en échec fermé** : le verdict passe par `harness/dast_verdict.py` (identique à
+  kit-fastapi), qui rougit aussi quand aucune réponse n'est lisible dans le journal de la cible ;
+  `harness/cible-router.php` écrit désormais chaque réponse au format d'accès habituel
+  (`[cible] "GET /chemin HTTP/1.1" 200`). Témoin : le même journal à l'ancien format rend
+  « aucune réponse de la cible lue dans son journal ».
+  - **Conduite** : un projet qui a modifié `cible-router.php` reprend ce format de ligne.
+- ➕ **Gate `contrat` durci** (aligné sur kit-fastapi) : arbre monté en lecture seule, client
+  régénéré hors de l'arbre et comparé octet pour octet, nombre d'opérations et schémas de sécurité
+  du contrat vérifiés dans le client. `harness/front-autotest.sh` (identique à kit-fastapi) le
+  prouve : copie intacte verte, `api.ts` altéré d'un octet rouge, opération ajoutée au contrat sans
+  régénérer rouge ; dans `ci.sh`. Zone : code du projet, à reprendre tel quel.
+- ⚠️ **SAST en échec fermé, front analysé** (aligné sur kit-fastapi). Le verdict passe dans
+  `harness/sast_verdict.py` (bibliothèque standard, le même que kit-fastapi à `.php` près) : rouge
+  aussi sur un tri périmé ou sans raison au `TRIAGE.md`, une exception à une règle
+  `sans_exception`, une règle déclarée non chargée, un fichier du produit non analysé, un
+  `.semgrepignore` ; `nosemgrep` est désactivé. Nouveau `harness/sast/front.yml` (cinq règles sur
+  `frontend-todos/src`, identique à kit-fastapi), témoins par règle (`harness/sast/temoins/`) et
+  `harness/sast-autotest.sh` (environ une minute), dans `ci.sh` avec `harness/tests_harnais.py`
+  (tests du harnais sans pytest). `public/` n'est plus analysé (contrôleur frontal de deux lignes
+  et fichiers construits, dont la source est analysée).
+  - **Conduite** : reprendre les fichiers ; un projet qui a des `nosemgrep` ou un `.semgrepignore`
+    les remplace par une ligne d'`acceptes.txt` avec sa raison au `TRIAGE.md` ; une ligne
+    d'`acceptes.txt` sans raison rougit désormais. Mesuré sur le kit : vert, quatre constats acceptés.
+- ⚠️ **DAST actif au plancher : `harness/run-dast.sh`**. OWASP ZAP 2.17.1 (image épinglée par
+  empreinte) importe le contrat et attaque la cible jetable du fuzz, un adaptateur par passage
+  (`DAST_HTTP=apiplatform|vanilla`, les deux dans `ci.sh`, environ 5 min chacun). Rouge sur une
+  règle absente de `harness/dast/acceptes.txt`, sur une réponse 5xx de la cible, ou sans rapport.
+  - **Mesuré** : règles informatives 10104 et 10111, et 40014 (JSON servi avec `nosniff`), acceptées
+    avec leur raison (`harness/dast/TRIAGE.md`). Une règle 40018 (injection SQL) sur vanilla,
+    **corrigée à la cause** : l'adaptateur vanilla remplaçait en silence un `limit` hors contrat
+    (`52-2`, `abc`, `0`, `500`) par le défaut, quand apiplatform le refusait en 422 ; vanilla le
+    refuse désormais en 422 aussi (`src/Application.php`, contrôle ajouté à `harness/lib-e2e.sh`
+    pour les deux adaptateurs). Rejoué vert sur les deux. Témoin : l'identifiant interpolé dans un
+    `SELECT` d'une copie, rouge sur les deux adaptateurs (50 et 183 réponses 5xx) ; la règle 40018
+    n'est pas levée, c'est le compte des 5xx qui l'attrape.
+  - **Correctif** : `harness/cible-jetable.sh` attend la base par TCP et non plus par le socket
+    (le serveur temporaire d'initialisation de l'image répondait au socket avant de s'arrêter : la
+    migration échouait parfois, cible non démarrée).
+  - **Zone** : code du projet (`run-dast.sh`, `harness/dast/`, deux lignes de `ci.sh`) ; pour
+    vanilla, `src/Application.php` et `src/Http/Request.php`.
+  - **Conduite** : reprendre le script et le tri ; jouer le gate sur chaque adaptateur gardé ;
+    trier chaque règle nouvelle (corriger, ou accepter avec sa raison). Un projet qui garde vanilla
+    reprend le refus du `limit` hors contrat : un client qui envoyait une valeur hors bornes reçoit
+    422 au lieu d'une liste.
+
+- ⚠️ **Fuzz du contrat au plancher : `harness/run-fuzz.sh`**. Schemathesis v4.34.4 (image épinglée
+  par empreinte) génère les requêtes depuis `public/openapi.json`, contre une **cible jetable** par
+  adaptateur (`apiplatform` et `vanilla`) : `harness/cible-jetable.sh` monte un réseau Docker
+  interne, une MySQL en mémoire, un login sans privilège, les migrations et un compte de sonde dont
+  le jeton porteur sert au fuzz ; `harness/cible-router.php` journalise le code de chaque réponse
+  (le serveur intégré de PHP ne le fait pas pour un routeur). Rouge sur toute réponse 500, sur un
+  adaptateur sans passage, ou sans rapport. Ajouté à `ci.sh` (environ deux minutes).
+  - **Mesuré** : vert, 12 opérations par adaptateur (1096 requêtes pour apiplatform, 813 pour
+    vanilla). QUERY et TRACE sont retirés des méthodes inattendues : le serveur intégré les refuse
+    lui-même en 501, avant l'application ; elles restent à éprouver derrière le frontal de l'hébergement. Témoin : la
+    borne du libellé élargie au-delà de la colonne, une erreur 500 trouvée, rouge.
+  - **Zone** : code du projet (`run-fuzz.sh`, `cible-jetable.sh`, `cible-router.php`,
+    `harness/fuzz/`, une ligne de `ci.sh`).
+  - **Conduite** : reprendre ces fichiers ; jouer le gate ; corriger chaque 500 à sa cause (une
+    borne, une validation), jamais en excluant l'opération.
+
+- ⚠️ **Mutants déclarés : gate `mutants` (`harness/run-mutants.sh`)**, version PHP de celui de
+  kit-fastapi (skills/ADR-mutants-declares.md de Foyer). `tests/mutants/catalogue.toml` déclare
+  onze mutants tirés de `SEC-K01`, `K02`, `K03`, `K07`, `K08`, `K11`, `K32` et d'une règle suivie
+  (longueur minimale du mot de passe), chacun avec sa CWE quand elle est applicable ; chaque
+  sélection est une liste de fichiers de test, jouée par le PHPUnit du kit sans base ni réseau.
+  `harness/mutants.py` et `harness/mutants-autotest.sh` entrent au **socle** (`socle.sha256`
+  régénéré) ; `protege` y admet `SEC-Kxx`. Ajouté à `ci.sh` après `phpunit`.
+  - **Mesuré** : onze joués, onze tués ; autotest vert sur ses huit cas (dont un mutant qui ne se
+    charge plus : invalide, jamais compté comme tué). Témoin : les deux assertions de refus du test
+    de jeton retirées d'une copie, deux survivants non déclarés, rouge. Veille CWE
+    (`python3 -I tools/cwe/veille.py statut <projet> --kit php`) : 8 CWE applicables couvertes sur 38.
+  - **Zone** : socle (deux fichiers) et code du projet (catalogue, `run-mutants.sh`, deux lignes de
+    `ci.sh`).
+  - **Conduite** : reprendre le socle et `run-mutants.sh` ; garder les mutants `SEC-Kxx` du
+    catalogue, retirer `M-SEC-K32-1` et `M-SEC-K08-1` avec la démonstration ; puis déclarer les
+    mutants des exigences du projet (5 au plus par exigence).
+
+- ➕ **Modèle de menaces du kit : `docs/modele-de-menaces.md`**, tests reliés à ses exigences.
+  25 exigences `SEC-Kxx` tirées d'ADR-001 et de l'enveloppe HTTP (mêmes numéros que kit-fastapi
+  quand l'exigence est la même ; `SEC-K23` à `SEC-K29` propres à ce kit) ; `harness/run-trace-sec.sh`
+  lit ce modèle et celui du projet, et cite aussi `harness/integration-todos.php` et les e2e : le
+  gate n'est plus « non joué » sur le kit nu.
+  - **Mesuré** : 24 exigences citées par un test, 1 tenue par l'analyse statique (`SEC-K16`, motif
+    dans `docs/sec-hors-test.md`), 0 sans preuve avec `TRACE_SEC_COMPLET=1`. `SEC-K09` (inscription
+    fermée par défaut, aucune migration ne pose de compte) n'avait aucun test : `tests/Unit/ConfigTest.php`.
+    Témoins : une citation retirée rougit en mode complet, une citation inconnue rougit toujours.
+  - **Zone** : code du projet (le modèle, `docs/sec-hors-test.md`, `harness/run-trace-sec.sh`, un
+    identifiant dans le libellé de tests et de contrôles e2e, `tests/Unit/ConfigTest.php`).
+  - **À faire** : à l'amorçage, retirer la section « Démonstration » avec le domaine Todo et
+    reprendre le cloisonnement dans le modèle du projet, sous ses identifiants.
+
+- ⚠️ **Test de mutation au plancher : `harness/run-mutation.sh`**. Infection 0.35.16 (phar à
+  empreinte vérifiée) mute `src/Domain/` et `src/Application/`, jugés par le PHPUnit du kit, dans
+  l'image du kit augmentée de PCOV (`harness/mutation/Dockerfile`, construite à la volée), sans
+  réseau, sur une copie. Rouge sous `harness/mutation/seuil.txt` (97 %) ou sans rapport. Ajouté à
+  `ci.sh` (environ une minute).
+  - **Mesuré** : 77,2 % au premier passage (28 survivants sur 123), 97,6 % après les tests ajoutés
+    (`tests/Unit/AccountRulesTest.php`, cinq tests dans `AccountTest`, `CreateTodoTest`,
+    `ListTodosTest`, `TodoRulesTest`, `TodoTest`) ; trois survivants acceptés avec leur raison
+    (`harness/mutation/TRIAGE.md`). Cinq survivants tenaient à la sécurité, dont un jeton réduit à
+    son préfixe que rien ne voyait. `AccountRulesTest` retiré d'une copie : 87,8 %, rouge.
+  - **Zone** : code du projet (le script, `harness/mutation/`, les tests, une ligne de `ci.sh`).
+  - **Conduite** : reprendre le script et le Dockerfile ; jouer le gate ; trier chaque survivant
+    (un test, ou une raison dans `TRIAGE.md`) ; écrire le score mesuré du projet comme seuil.
+    Reprendre aussi les tests ajoutés, ils valent pour tout projet qui garde le socle d'identité.
+
+- ⚠️ **SAST au plancher : `harness/run-sast.sh`** (décision du PO du 2026-12-20 : niveler les kits sur
+  la sécurité outillée de kit-fastapi). Opengrep v2.1.0 (binaire à empreinte vérifiée, exécuté sans
+  réseau dans l'image du kit), huit règles PHP locales (`harness/sast/regles.yml`, mêmes
+  identifiants que kit-fastapi, plus une analyse de flux des superglobaux), SARIF. Rouge sur un
+  constat absent de `harness/sast/acceptes.txt`, sur une règle illisible (Opengrep la saute sans
+  changer son code de sortie), ou sans rapport. Ajouté à `ci.sh` (quelques secondes).
+  - **Mesuré** : 4 constats au premier passage, tous acceptés (`self::TABLE` concaténé dans
+    `Migrator.php`) ; une requête construite avec l'identifiant reçu, posée exprès dans
+    `TodoQueries.php`, fait rougir le gate, comme une règle illisible.
+  - **Zone** : code du projet (`harness/run-sast.sh`, `harness/sast/`, une ligne de `ci.sh` et de
+    `.gitignore`).
+  - **Conduite** : reprendre le script, les règles et les deux fichiers de tri ; jouer le gate ;
+    pour chaque constat, corriger ou accepter avec sa raison (ligne dans `acceptes.txt`, raison dans
+    `TRIAGE.md`). Un projet dont la revue humaine est réelle peut garder ce contrôle au jalon :
+    c'est une décision tracée en ADR.
+
 ## 2026-11-30 (dans `main` par #72 et #84)
 
 - ➕ **Lint en rapport de jalon** (#56) : `bash harness/run-lint.sh`, ajouté à `ci.sh`, jamais

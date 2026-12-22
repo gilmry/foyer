@@ -4,6 +4,9 @@
 .dbpass
 # Fichier d'environnement du poste : il porte le jeton d'API de l'hébergeur (deployer.sh le lit).
 .env
+# Accès de l'application à OpenBao (AppRole) et clés age temporaires des gates (ADR-002) : jamais
+# versionnés. `secrets/` (clé maîtresse chiffrée par SOPS), lui, l'est.
+/.secrets/
 
 # Dépendances Composer — réinstallables via `composer install`. composer.lock, lui, EST versionné :
 # mêmes dépendances au gate et au déploiement (issue #34).
@@ -38,3 +41,4 @@
 
 # Rapports du gate plancher (SBOM, SCA, secrets masqués) : archivés par la CI, jamais commités.
 /harness/rapports/
+/harness/.outils/

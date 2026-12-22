@@ -66,7 +66,9 @@ echo "▶ cible jetable (Debian 12, $MONTAGE, PHP $KIT_PHP_VERSION, sshd, compte
 docker build -q -t "$IMAGE_CIBLE" --build-arg PHP_VERSION="$KIT_PHP_VERSION" --build-arg VARIANTE="$VARIANTE" "$ROOT/harness/cible" >/dev/null
 docker network create "$RESEAU" >/dev/null
 ( umask 077; printf 'MARIADB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$TMP/mariadb.env" )
-docker run -d --name "$BASE_DB" --network "$RESEAU" --env-file "$TMP/mariadb.env" mariadb:lts >/dev/null
+# Journal binaire actif, comme une base gérée répliquée : la seconde barrière (ADR-004) n'y doit
+# exiger ni SUPER ni log_bin_trust_function_creators (ni fonction stockée, ni déclencheur).
+docker run -d --name "$BASE_DB" --network "$RESEAU" --env-file "$TMP/mariadb.env" mariadb:lts --log-bin=kit-binlog >/dev/null
 docker run -d --name "$CIBLE" --network "$RESEAU" -p "127.0.0.1:$PORT_SSH:22" -p "127.0.0.1:$PORT_SITE:443" "$IMAGE_CIBLE" >/dev/null
 ssh-keygen -q -t ed25519 -N '' -f "$TMP/cle"
 docker exec -i -u "$COMPTE" "$CIBLE" sh -c 'umask 077; cat > ~/.ssh/authorized_keys' < "$TMP/cle.pub"
@@ -90,7 +92,12 @@ docker exec "$CIBLE" cat /etc/ssl/kit/cert.pem > "$TMP/cert.pem"
 export CURL_CA_BUNDLE="$TMP/cert.pem"
 
 echo "▶ base gérée : MariaDB (le login « $DB » et sa base seront créés par le script, par l'API)"
-for _ in $(seq 1 90); do echo 'SELECT 1;' | admin_sql >/dev/null 2>&1 && break; sleep 1; done
+# Par TCP : le serveur temporaire de l'initialisation n'écoute que sur le socket, puis s'arrête et
+# laisse place au serveur final ; un SELECT par le socket peut réussir juste avant ce creux.
+for _ in $(seq 1 90); do
+  echo 'SELECT 1;' | docker exec -i "$BASE_DB" sh -c 'exec mariadb -h127.0.0.1 -uroot -p"$MARIADB_ROOT_PASSWORD"' >/dev/null 2>&1 && break
+  sleep 1
+done
 VERSION_BASE="$(echo 'SELECT VERSION();' | admin_sql | tail -1)"
 echo "  · $VERSION_BASE (image mariadb:lts)"
 # Ce que fait l'hébergeur quand son API crée un login et une base. Le mot de passe arrive par
@@ -105,14 +112,19 @@ creer_base() {
   printf "CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nGRANT ALL PRIVILEGES ON %s.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" "$1" "$1" "$1" | admin_sql
 }
 export -f creer_utilisateur creer_base admin_sql; export BASE_DB
-( umask 077; printf 'DB_HOST=%s\nDB_PORT=3306\nDB_NAME=%s\nDB_USER=%s\nDB_PASSWORD=%s\n' "$BASE_DB" "$DB_INTEG" "$DB_INTEG" "$(openssl rand -hex 24)" > "$TMP/integ.env" )
+# Le gate integration y joue la seconde barrière à DEUX comptes (ADR-004) : `<base>_mig` détient la
+# base (GRANT OPTION sur elle seule), le login de l'application n'y a aucun droit de base. Le site
+# déployé, lui, reste à un compte : l'API de l'hébergeur ne crée qu'un utilisateur par base.
+( umask 077; printf 'DB_HOST=%s\nDB_PORT=3306\nDB_NAME=%s\nDB_USER=%s\nDB_PASSWORD=%s\nDB_MIGRATIONS_USER=%s_mig\nDB_MIGRATIONS_PASSWORD=%s\n' \
+    "$BASE_DB" "$DB_INTEG" "$DB_INTEG" "$(openssl rand -hex 24)" "$DB_INTEG" "$(openssl rand -hex 24)" > "$TMP/integ.env" )
 {
   printf "CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n" "$DB_INTEG"
   printf "CREATE USER '%s'@'%%' IDENTIFIED BY '%s';\n" "$DB_INTEG" "$(sed -n 's/^DB_PASSWORD=//p' "$TMP/integ.env")"
-  printf "GRANT ALL PRIVILEGES ON %s.* TO '%s'@'%%';\nFLUSH PRIVILEGES;\n" "$DB_INTEG" "$DB_INTEG"
+  printf "CREATE USER '%s_mig'@'%%' IDENTIFIED BY '%s';\n" "$DB_INTEG" "$(sed -n 's/^DB_MIGRATIONS_PASSWORD=//p' "$TMP/integ.env")"
+  printf "GRANT ALL PRIVILEGES ON %s.* TO '%s_mig'@'%%' WITH GRANT OPTION;\nFLUSH PRIVILEGES;\n" "$DB_INTEG" "$DB_INTEG"
 } | admin_sql
 
-echo "▶ gate integration rejoué sur MariaDB, login sans privilège (CQRS et Doctrine)"
+echo "▶ gate integration rejoué sur MariaDB, login sans privilège, deux comptes (CQRS et Doctrine)"
 if docker run --rm --network "$RESEAU" -u "$(id -u):$(id -g)" -e HOME=/tmp -e TZ=UTC --env-file "$TMP/integ.env" \
      -v "$ROOT":/app -w /app todo-kit-php:local php harness/integration-todos.php > "$TMP/integ.log" 2>&1; then
   ok "$(tail -1 "$TMP/integ.log") sur $VERSION_BASE"; INTEG_MARIADB=oui
@@ -169,7 +181,7 @@ verifier "la base, son utilisateur et le site ont été créés par l'API (3 cr�
 verifier "le site créé est un site PHP, racine sur courant/public" grep -q '"type":"php","path":"kit/courant/public"' "$JOURNAL.1"
 refus_retour() { ! revenir > "$TMP/revenir-0.log" 2>&1 && grep -q 'aucune version précédente' "$TMP/revenir-0.log" && [ "$(sur_cible "basename \$(readlink $DOSSIER/courant)")" = "$V1" ]; }
 verifier "retour arrière sans version précédente : refusé, rien n'est changé" refus_retour
-verifier "les trois migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 3 appliquée(s)' "$JOURNAL.1"
+verifier "les neuf migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 9 appliquée(s)' "$JOURNAL.1"
 verifier "configuration de l'instance : droits 600, hors de la racine du site" sur_cible "test \"\$(stat -c %a $DOSSIER/config.php)\" = 600 && test \"\$(stat -c %a $DOSSIER/.dbpass)\" = 600"
 verifier "la configuration ferme l'inscription et vise l'adaptateur de référence" sur_cible "grep -q \"'registration' => 'closed'\" $DOSSIER/config.php && grep -q \"'http' => 'apiplatform'\" $DOSSIER/config.php"
 verifier "vendor/ est arrivé par l'archive (le serveur n'a pas Composer)" sur_cible "test -f $DOSSIER/courant/vendor/autoload.php"
@@ -182,9 +194,11 @@ verifier "aucun fichier caché du kit n'est parti dans la version (hors public/.
 verifier "sonde de santé : version $V1" bash -c "curl -s '$ADRESSE/api/health' | grep -q '\"version\":\"$V1\"'"
 SECRET_NOYAU="$(racine_cible "sed -n \"s/.*'secret' => '\\([0-9a-f]*\\)'.*/\\1/p\" $DOSSIER/config.php")"
 MDP_BASE="$(racine_cible "cat $DOSSIER/.dbpass")"
+CLE_MFA="$(racine_cible "cat $DOSSIER/.mfakey")"
+verifier "la clé du second facteur a été tirée sur le serveur (64 hexadécimaux, droits 600) et la configuration la lit" bash -c "test '${#CLE_MFA}' = 64 && test \"\$(docker exec '$CIBLE' stat -c %a '$DOSSIER/.mfakey')\" = 600 && docker exec '$CIBLE' grep -q \"'mfa_key' => trim\" '$DOSSIER/config.php'"
 verifier "le secret du noyau a été tiré sur le serveur (64 hexadécimaux)" test "${#SECRET_NOYAU}" = 64
 verifier "le mot de passe de la base a été tiré sur le serveur (48 hexadécimaux)" test "${#MDP_BASE}" = 48
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" "$JOURNAL.1"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.1"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 SOMME_CONFIG="$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")"
 
 echo "▶ comptes du smoke et données, par commandes courtes en SSH"
@@ -209,9 +223,11 @@ verifier "rien n'est recréé chez l'hébergeur : toujours 3 créations, aucune 
 verifier "configuration inchangée (même somme de contrôle)" test "$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")" = "$SOMME_CONFIG"
 verifier "version précédente présente, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V1 && test -f $DOSSIER/versions/$V1/public/index.php"
 verifier "données intactes : la donnée témoin est toujours là" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage'"
-verifier "les migrations tracées sont toujours trois" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 3
+# Autant de migrations tracées que de migrations du kit : aucune rejouée, aucune défaite.
+NB_MIG="$(ls "$ROOT"/database/migrations/pending/*.up.sql | wc -l)"
+verifier "les migrations tracées sont toujours $NB_MIG" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = "$NB_MIG"
 verifier "le login de l'application n'a aucun privilège global" bash -c "echo \"SHOW GRANTS FOR '$DB'@'%';\" | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | grep 'ON \*\.\*' | grep -q 'GRANT USAGE'"
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 
 # toutes_versions <version> : 12 requêtes de suite rendent TOUTES cette version (la cible a 4
 # processus PHP : un seul resté sur l'ancien code ferait échouer).
@@ -225,11 +241,11 @@ echo "▶ retour arrière (revenir.sh), puis retour à la version quittée"
 if revenir > "$TMP/revenir-1.log" 2>&1; then ok "revenir.sh sort en 0"; else ko "revenir.sh"; cat "$TMP/revenir-1.log"; fi
 verifier "retour arrière vu AUSSITÔT par tous les processus PHP ($V1, 12 requêtes de suite, sans redémarrer PHP)" toutes_versions "$V1"
 verifier "la version quittée est gardée, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V2"
-verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 3 ]"
+verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = $NB_MIG ]"
 if revenir > "$TMP/revenir-2.log" 2>&1; then ok "revenir.sh rejoué sort en 0"; else ko "revenir.sh rejoué"; cat "$TMP/revenir-2.log"; fi
 verifier "rejoué, le script remet la version quittée ($V2, 12 requêtes de suite)" toutes_versions "$V2"
 verifier "les retours n'ont rien créé chez l'hébergeur" test "$(creations)" = 3
-if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$JETON_API" "$JOURNAL".[012] "$TMP"/revenir-[012].log "$TMP/api.log"; then ko "un secret figure dans une sortie des scripts ou dans le journal de l'API"; else ok "ni mot de passe de la base, ni secret du noyau, ni jeton d'API dans les sorties des scripts et le journal de l'API"; fi
+if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" -e "$JETON_API" "$JOURNAL".[012] "$TMP"/revenir-[012].log "$TMP/api.log"; then ko "un secret figure dans une sortie des scripts ou dans le journal de l'API"; else ok "ni mot de passe de la base, ni secret du noyau, ni jeton d'API dans les sorties des scripts et le journal de l'API"; fi
 memes_gestes() {
   local k f
   for k in kit-actix kit-fastapi; do
@@ -264,8 +280,12 @@ for http in apiplatform vanilla; do
       ko "$http × $persistence : la sonde de santé n'annonce pas cette combinaison"; RESULTAT["$http/$persistence"]="🔴"; continue
     fi
     if [ "$http" = apiplatform ]; then
-      E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
-        E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
+      # Un compte jetable par passage, que le smoke efface par l'API (SEC-K46).
+      C_EMAIL="efface-$persistence@exemple.test"; C_PASS="$(openssl rand -hex 16)"
+      printf '%s\n' "$C_PASS" | par_ssh "cd $DOSSIER/courant && php bin/account.php create $C_EMAIL" >/dev/null || ko "$http × $persistence : création du compte à effacer"
+      E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
+        E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" E2E_C_EMAIL="$C_EMAIL" E2E_C_PASSWORD="$C_PASS" \
+        bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
     else
       E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE="$persistence" E2E_A_TOKEN="$(jeton "$A_EMAIL")" E2E_B_TOKEN="$(jeton "$B_EMAIL")" \
         bash "$ROOT/harness/e2e-smoke.sh" > "$TMP/smoke.log" 2>&1 && r=0 || r=$?
@@ -278,11 +298,11 @@ done
 par_ssh "sed -i \"s/'http' => '[a-z]*'/'http' => 'apiplatform'/; s/'persistence' => '[a-z]*'/'persistence' => 'cqrs'/\" $DOSSIER/config.php"
 attendre_sante '"http":"apiplatform","persistence":"cqrs"' || ko "retour à la combinaison de référence"
 # Le profil public (celui qu'on joue contre un hébergeur réel) est prouvé ici, sans pause.
-E2E_PROFIL=public E2E_PAUSE=0 E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE=cqrs E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
+E2E_PROFIL=public E2E_PAUSE=0 E2E_ETAT_2FA="$TMP" E2E_BASE_URL="$ADRESSE" E2E_EXPECT_PERSISTENCE=cqrs E2E_A_EMAIL="$A_EMAIL" E2E_A_PASSWORD="$A_PASS" \
   E2E_B_EMAIL="$B_EMAIL" E2E_B_PASSWORD="$B_PASS" bash "$ROOT/harness/e2e-apiplatform.sh" > "$TMP/smoke-public.log" 2>&1 && r=0 || r=$?
 if [ "$r" = 0 ]; then ok "profil public du smoke : vert ($(grep -c '✓' "$TMP/smoke-public.log" || true) vérifications)"
 else grep -E '✗' "$TMP/smoke-public.log" | sed 's/^/    /'; ko "profil public du smoke : rouge"; fi
-verifier "le smoke a nettoyé derrière lui : seule la donnée témoin reste" test "$(echo "SELECT COUNT(*) FROM $DB.todos;" | admin_sql | tail -1)" = 1
+verifier "le smoke a nettoyé derrière lui : seule la donnée témoin reste" test "$(echo "SELECT COUNT(*) FROM $DB.todos_lignes;" | admin_sql | tail -1)" = 1
 
 echo "▶ @security — base injoignable : 503 générique, sans trace ni identifiant"
 docker stop "$BASE_DB" >/dev/null
@@ -302,12 +322,12 @@ if attendre_sante '"status":"ok"'; then ok "base revenue : la sonde de santé re
 echo "▶ @security — aucun secret en clair dans les journaux ni dans la base de la cible"
 racine_cible "cat $DOSSIER/var/log/* /var/log/apache2/*.log /var/log/php-fpm.log 2>/dev/null" > "$TMP/journaux" || true
 printf 'SELECT * FROM %s.accounts; SELECT * FROM %s.access_tokens;\n' "$DB" "$DB" | admin_sql > "$TMP/tables"
-if grep -qF -e "$A_PASS" -e "$B_PASS" -e "$SECRET_NOYAU" -e "$MDP_BASE" "$TMP/journaux" "$TMP/tables" || grep -q 'kit_[A-Za-z0-9_-]\{40,\}' "$TMP/journaux" "$TMP/tables"; then
+if grep -qF -e "$A_PASS" -e "$B_PASS" -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$TMP/journaux" "$TMP/tables" || grep -q 'kit_[A-Za-z0-9_-]\{40,\}' "$TMP/journaux" "$TMP/tables"; then
   ko "un mot de passe, un jeton ou un secret figure en clair"
 else
   ok "ni mot de passe, ni jeton, ni secret dans les journaux du noyau, d'Apache, de PHP, ni dans les tables"
 fi
-verifier "les mots de passe en base sont des hachages bcrypt" test "$(printf 'SELECT COUNT(*) FROM %s.accounts WHERE password_hash NOT LIKE "$2y$%%";\n' "$DB" | admin_sql | tail -1)" = 0
+verifier "les mots de passe en base sont des hachages Argon2id" test "$(printf 'SELECT COUNT(*) FROM %s.accounts WHERE password_hash NOT LIKE "$argon2id$%%";\n' "$DB" | admin_sql | tail -1)" = 0
 verifier "le fuseau de la cible (Europe/Paris) ne décale pas les dates : elles sortent en UTC" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q '\"createdAt\":\"[0-9T:-]*+00:00\"'"
 
 echo ""

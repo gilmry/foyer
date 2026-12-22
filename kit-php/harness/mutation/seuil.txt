@@ -1,0 +1,5 @@
+# Seuil du gate `mutation` (harness/run-mutation.sh) : score minimal, en pour cent, des mutants
+# détectés parmi les mutants couverts (détectés + survivants). Mesuré à 97,6 % le 2026-12-20, après
+# les tests ajoutés au premier passage (77,2 % avant).
+# Cliquet : on le relève quand le score monte, on ne le baisse que par une décision tracée.
+97

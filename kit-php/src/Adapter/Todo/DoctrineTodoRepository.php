@@ -66,6 +66,16 @@ final class DoctrineTodoRepository implements TodoRepository
         }
     }
 
+    public function deleteAllOf(string $ownerId): int
+    {
+        return (int) $this->em->createQueryBuilder()
+            ->delete(TodoRecord::class, 't')
+            ->where('t.ownerId = :owner')
+            ->setParameter('owner', $ownerId)
+            ->getQuery()
+            ->execute();
+    }
+
     private static function toDomain(TodoRecord $r): Todo
     {
         return new Todo($r->id, $r->ownerId, $r->title, $r->done, $r->createdAt, $r->updatedAt);

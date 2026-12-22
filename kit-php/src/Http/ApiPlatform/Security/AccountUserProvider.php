@@ -6,6 +6,8 @@ namespace TodoApp\Http\ApiPlatform\Security;
 
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Component\Security\Core\User\PasswordUpgraderInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 use TodoApp\Domain\Account\AccountRepository;
@@ -16,17 +18,17 @@ use TodoApp\Domain\Account\AccountRules;
  *
  * @implements UserProviderInterface<SecurityUser>
  */
-final class AccountUserProvider implements UserProviderInterface
+final class AccountUserProvider implements UserProviderInterface, PasswordUpgraderInterface
 {
     public function __construct(private readonly AccountRepository $accounts)
     {
     }
 
     /**
-     * Hachage bcrypt (coût 13) d'une valeur aléatoire jetée aussitôt : aucun mot de passe n'y
+     * Hachage Argon2id (réglages du kit) d'une valeur aléatoire jetée aussitôt : aucun mot de passe n'y
      * correspond. Il sert de LEURRE pour un courriel inconnu.
      */
-    private const DECOY_HASH = '$2y$13$S3SJCK19dv1mEAXRYn.37O4EVQMTg/h4I6gbehYUHZM6euQleeEY6';
+    private const DECOY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$QUY4MTZoZUFDdU1jMEprdA$L6HHdv6U1H3e4lPe7BeyL/VO8LZLrCPubnuywitH0gs';
 
     public function loadUserByIdentifier(string $identifier): UserInterface
     {
@@ -59,6 +61,17 @@ final class AccountUserProvider implements UserProviderInterface
         }
 
         return $this->loadById($user->id);
+    }
+
+    /** Rehachage à la connexion (Argon2id à la place d'un ancien bcrypt, foyer#48). */
+    public function upgradePassword(PasswordAuthenticatedUserInterface $user, #[\SensitiveParameter] string $newHashedPassword): void
+    {
+        if (!$user instanceof SecurityUser || $user->id === '') {
+            return;
+        }
+        if ($this->accounts->changerHachage($user->id, $user->getPassword(), $newHashedPassword)) {
+            $user->rehache($newHashedPassword);
+        }
     }
 
     public function supportsClass(string $class): bool

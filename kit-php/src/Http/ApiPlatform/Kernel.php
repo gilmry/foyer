@@ -19,6 +19,7 @@ use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Account\SecondFactorService;
 use TodoApp\Application\Todo\CreateTodo;
 use TodoApp\Application\Todo\DeleteTodo;
 use TodoApp\Application\Todo\GetTodo;
@@ -26,6 +27,9 @@ use TodoApp\Application\Todo\ListTodos;
 use TodoApp\Application\Todo\ToggleTodo;
 use TodoApp\Domain\Account\AccessTokenRepository;
 use TodoApp\Domain\Account\AccountRepository;
+use TodoApp\Domain\Identity\IdentiteDeleguee;
+use TodoApp\Application\Identity\ConnecterIdentiteDeleguee;
+use TodoApp\Http\ApiPlatform\Security\IdentiteGuard;
 use TodoApp\Domain\Account\CurrentUser;
 use TodoApp\Domain\Account\PasswordHasher;
 use TodoApp\Domain\Account\TokenGenerator;
@@ -41,10 +45,12 @@ use TodoApp\Http\ApiPlatform\Security\OriginGuard;
 use TodoApp\Http\ApiPlatform\Security\SecurityUser;
 use TodoApp\Http\ApiPlatform\Security\SessionLifetimeGuard;
 use TodoApp\Http\ApiPlatform\Security\SymfonyCurrentUser;
+use TodoApp\Http\ApiPlatform\Security\KitPasswordHasher;
 use TodoApp\Http\ApiPlatform\Security\SymfonyPasswordHasher;
-use TodoApp\Http\ApiPlatform\Security\TokenIssueResponder;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_locator;
 
 /**
  * Micro-noyau Symfony de l'adaptateur HTTP de référence : API Platform pour la ressource Todo,
@@ -76,6 +82,7 @@ final class Kernel extends BaseKernel
         $_SERVER['KIT_RT_SECRET'] = (string) $config['secret'];
         $_SERVER['KIT_RT_VAR_DIR'] = (string) $config['var_dir'];
         $_SERVER['KIT_RT_LOG_LEVEL'] = (string) $config['log_level'];
+        $_SERVER['KIT_RT_IDENTITE'] = (string) ($config['identite'] ?? 'interne');
     }
 
     public function registerBundles(): iterable
@@ -122,25 +129,13 @@ final class Kernel extends BaseKernel
         ]);
 
         $c->extension('security', [
-            'password_hashers' => [SecurityUser::class => 'auto'],
+            // Argon2id (foyer#48) par le hacheur du kit, mêmes réglages que bin/account.php ; les
+            // anciens hachages bcrypt se vérifient encore et sont rehachés à la connexion
+            // (needsRehash, AccountUserProvider::upgradePassword).
+            'password_hashers' => [SecurityUser::class => ['id' => KitPasswordHasher::class]],
             'providers' => ['accounts' => ['id' => AccountUserProvider::class]],
             'firewalls' => [
-                // 1. Émission d'un jeton porteur contre courriel + mot de passe. Sans état.
-                'token_issue' => [
-                    'pattern' => '^/api/tokens$',
-                    'methods' => ['POST'],
-                    'stateless' => true,
-                    'provider' => 'accounts',
-                    'json_login' => [
-                        'check_path' => '/api/tokens',
-                        'username_path' => 'email',
-                        'password_path' => 'password',
-                        'success_handler' => TokenIssueResponder::class,
-                        'failure_handler' => AuthenticationResponder::class,
-                    ],
-                    'login_throttling' => ['limiter' => LoginLimiter::class],
-                ],
-                // 2. Toute requête qui porte un en-tête Authorization : jeton porteur, sans état,
+                // 1. Toute requête qui porte un en-tête Authorization : jeton porteur, sans état,
                 //    donc jamais de cookie de session pour un client d'API.
                 'bearer' => [
                     'request_matcher' => BearerRequestMatcher::class,
@@ -153,7 +148,7 @@ final class Kernel extends BaseKernel
                     'entry_point' => AuthenticationResponder::class,
                     'access_denied_handler' => AuthenticationResponder::class,
                 ],
-                // 3. Le reste de /api : session par cookie pour le front îlots.
+                // 2. Le reste de /api : session par cookie pour le front îlots.
                 'main' => [
                     'pattern' => '^/api',
                     'lazy' => true,
@@ -171,10 +166,15 @@ final class Kernel extends BaseKernel
                     'access_denied_handler' => AuthenticationResponder::class,
                 ],
             ],
-            // Tout /api est fermé, sauf la connexion, l'inscription, l'émission de jeton et la sonde.
+            // Tout /api est fermé, sauf la connexion, l'inscription, la sonde et les routes du second
+            // facteur, qui vérifient elles-mêmes la session partielle (ou la session) : ADR-003.
+            // Le jeton porteur ne s'émet plus sur le mot de passe : depuis une session récente.
             'access_control' => [
-                ['path' => '^/api/(login|register|tokens)$', 'methods' => ['POST'], 'roles' => 'PUBLIC_ACCESS'],
+                ['path' => '^/api/(login|register)$', 'methods' => ['POST'], 'roles' => 'PUBLIC_ACCESS'],
+                ['path' => '^/api/auth/second-factor/(verify|enrolment|enrolment/confirm)$', 'methods' => ['POST'], 'roles' => 'PUBLIC_ACCESS'],
                 ['path' => '^/api/health$', 'methods' => ['GET'], 'roles' => 'PUBLIC_ACCESS'],
+                // Identité déléguée (ADR-005) : configuration lue par l'îlot, départ et retour.
+                ['path' => '^/api/auth/(config|oidc/start|oidc/callback)$', 'methods' => ['GET'], 'roles' => 'PUBLIC_ACCESS'],
                 ['path' => '^/api', 'roles' => 'ROLE_USER'],
             ],
         ]);
@@ -208,10 +208,13 @@ final class Kernel extends BaseKernel
             TodoRepository::class => 'todos', AccountRepository::class => 'accounts',
             AccessTokenRepository::class => 'tokens', TokenGenerator::class => 'tokenGenerator',
             Clock::class => 'clock', IdGenerator::class => 'ids', TokenFingerprint::class => 'tokenFingerprint',
+            SecondFactorService::class => 'secondFactor', IdentiteDeleguee::class => 'identiteDeleguee',
         ];
         foreach ($ports as $port => $method) {
             $services->set($port)->factory([service(Services::class), $method])->autowire(false);
         }
+        // Le hacheur du kit (Services::hasher, Argon2id) derrière l'interface de Symfony.
+        $services->set(KitPasswordHasher::class)->args([inline_service(PasswordHasher::class)->factory([service(Services::class), 'hasher'])])->autowire(false);
         $services->set(SymfonyPasswordHasher::class);
         $services->alias(PasswordHasher::class, SymfonyPasswordHasher::class);
         $services->set(SymfonyCurrentUser::class);
@@ -219,17 +222,20 @@ final class Kernel extends BaseKernel
 
         // Cas d'usage : les MÊMES que l'adaptateur vanilla.
         foreach ([CreateTodo::class, ListTodos::class, GetTodo::class, ToggleTodo::class, DeleteTodo::class,
-            RegisterAccount::class, IssueAccessToken::class, ResolveAccessToken::class, RevokeAccessToken::class] as $useCase) {
+            RegisterAccount::class, IssueAccessToken::class, ResolveAccessToken::class, RevokeAccessToken::class,
+            ConnecterIdentiteDeleguee::class] as $useCase) {
             $services->set($useCase);
         }
 
         // Adaptateur HTTP : sécurité, erreurs au format problème, ressources.
-        foreach ([AccountUserProvider::class, AuthenticationResponder::class, TokenIssueResponder::class,
+        foreach ([AccountUserProvider::class, AuthenticationResponder::class,
             BearerRequestMatcher::class, BearerTokenHandler::class, OriginGuard::class, ProblemSubscriber::class,
             LoginLimiter::class, SessionLifetimeGuard::class,
             State\TodoStateProvider::class, State\TodoStateProcessor::class] as $class) {
             $services->set($class);
         }
+        // Mode d'identité (ADR-005) : le port de l'identité déléguée n'est construit qu'à l'usage.
+        $services->set(IdentiteGuard::class)->args(['%env(KIT_RT_IDENTITE)%', service_locator([IdentiteDeleguee::class => service(IdentiteDeleguee::class)])]);
         $services->set(AccountController::class)->public()->tag('controller.service_arguments');
         $services->set(OpenApiFactory::class)
             ->decorate('api_platform.openapi.factory')
@@ -244,12 +250,19 @@ final class Kernel extends BaseKernel
         $c = AccountController::class;
         $routes->add('kit_health', '/api/health')->controller([$c, 'health'])->methods(['GET']);
         $routes->add('kit_me', '/api/me')->controller([$c, 'me'])->methods(['GET']);
+        $routes->add('kit_erase', '/api/me')->controller([$c, 'eraseAccount'])->methods(['DELETE']);
+        $routes->add('kit_auth_config', '/api/auth/config')->controller([$c, 'authConfig'])->methods(['GET']);
+        $routes->add('kit_oidc_start', '/api/auth/oidc/start')->controller([$c, 'oidcStart'])->methods(['GET']);
+        $routes->add('kit_oidc_callback', '/api/auth/oidc/callback')->controller([$c, 'oidcCallback'])->methods(['GET']);
         $routes->add('kit_register', '/api/register')->controller([$c, 'register'])->methods(['POST']);
+        $routes->add('kit_token_issue', '/api/tokens')->controller([$c, 'issueToken'])->methods(['POST']);
+        $routes->add('kit_2fa_verify', '/api/auth/second-factor/verify')->controller([$c, 'verifySecondFactor'])->methods(['POST']);
+        $routes->add('kit_2fa_enrol', '/api/auth/second-factor/enrolment')->controller([$c, 'startSecondFactorEnrolment'])->methods(['POST']);
+        $routes->add('kit_2fa_confirm', '/api/auth/second-factor/enrolment/confirm')->controller([$c, 'confirmSecondFactorEnrolment'])->methods(['POST']);
         $routes->add('kit_token_revoke', '/api/tokens/current')->controller([$c, 'revokeToken'])->methods(['DELETE']);
-        // Ces trois routes sont traitées par les pare-feu (json_login, logout). Le contrôleur ne
+        // Ces deux routes sont traitées par le pare-feu (json_login, logout). Le contrôleur ne
         // répond que si la requête n'a pas la forme attendue.
         $routes->add('kit_login', '/api/login')->controller([$c, 'malformedLogin'])->methods(['POST']);
-        $routes->add('kit_token_issue', '/api/tokens')->controller([$c, 'malformedLogin'])->methods(['POST']);
         $routes->add('kit_logout', '/api/logout')->controller([$c, 'malformedLogin'])->methods(['POST']);
     }
 

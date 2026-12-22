@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# run-demo.sh — documentation vidéo vivante (preuve de valeur, NON bloquant).
+# run-demo.sh — documentation vidéo vivante (preuve de valeur, bloquant : dans ci.sh, comme dans les
+# deux autres kits ; rouge si le parcours filmé ou la vitrine échoue).
 # Rejoue le parcours de référence en cadence (inscription, connexion, tâches, déconnexion) sur
 # l'adaptateur HTTP de référence, filme la vidéo, assemble la vitrine.
 # Réutilise l'image et les node_modules du harnais visuel (Playwright + Chromium).

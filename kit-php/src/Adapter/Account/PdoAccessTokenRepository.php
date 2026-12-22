@@ -35,6 +35,14 @@ final class PdoAccessTokenRepository implements AccessTokenRepository
         $this->db->prepare('DELETE FROM access_tokens WHERE token_hash = ?')->execute([$tokenHash]);
     }
 
+    public function removeAllFor(string $accountId): int
+    {
+        $s = $this->db->prepare('DELETE FROM access_tokens WHERE account_id = ?');
+        $s->execute([$accountId]);
+
+        return $s->rowCount();
+    }
+
     public function removeExpired(DateTimeImmutable $now): void
     {
         $this->db->prepare('DELETE FROM access_tokens WHERE expires_at <= ?')->execute([$now->format('Y-m-d H:i:s')]);

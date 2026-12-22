@@ -16,6 +16,7 @@ identifiant : remplacez `<hôte>`, `<compte>`, `<instance>` et `<adresse>` par l
 /home/<compte>/<instance>/            dossier de l'instance (hors de la racine du site)
 ├── config.php        configuration de l'instance, droits 600 — écrite UNE fois, sur le serveur
 ├── .dbpass           mot de passe de la base, droits 600 — créé une fois, par le script (avec le jeton d'API) ou par vous
+├── .mfakey           clé d'instance du second facteur, droits 600 — tirée une fois sur le serveur ; à sauvegarder (la perdre ferme tous les seconds facteurs)
 ├── var/              état de l'instance : journaux (var/log/kit.log), sessions, compteurs
 ├── versions/<date>/  une version par déploiement : public/ src/ bin/ database/ vendor/ var/cache/
 ├── courant    →      versions/<date>     (la version servie ; bascule par renommage du lien)

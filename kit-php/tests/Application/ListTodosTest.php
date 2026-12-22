@@ -39,11 +39,11 @@ final class ListTodosTest extends TestCase
         self::assertSame('première', $items[0]['title']);
         self::assertSame('seconde', $items[1]['title']);
         self::assertArrayHasKey('done', $items[0]);
-        // Le propriétaire ne sort pas dans la vue.
+        // SEC-K33 : le propriétaire ne sort pas dans la vue.
         self::assertSame(['id', 'title', 'done', 'createdAt', 'updatedAt'], array_keys($items[0]));
     }
 
-    /** @happy — cloisonnement : A ne voit que ses tâches */
+    /** @happy SEC-K30 — cloisonnement : A ne voit que ses tâches */
     public function testListOnlyReturnsCurrentUsersTodos(): void
     {
         $repo = new FakeTodoRepository();
@@ -71,7 +71,23 @@ final class ListTodosTest extends TestCase
         self::assertCount(5, $uc->execute(100, ListTodos::MAX_LIMIT));
     }
 
-    /** @negative — sans identité : refus */
+    /** @edge — un décalage négatif vaut zéro ; par défaut, la liste part du début */
+    public function testNegativeOffsetStartsAtTheBeginning(): void
+    {
+        $repo = new FakeTodoRepository();
+        $user = new FakeCurrentUser();
+        $clock = new FakeClock();
+        $create = new CreateTodo($repo, $clock, new FakeIdGenerator(), $user);
+        foreach (['première', 'seconde', 'troisième'] as $titre) {
+            $create->execute(['title' => $titre]);
+            $clock->advance('+1 second');
+        }
+        $uc = new ListTodos($repo, $user);
+        self::assertSame(['première', 'seconde', 'troisième'], array_column($uc->execute(ListTodos::DEFAULT_LIMIT, -5), 'title'));
+        self::assertSame('première', $uc->execute()[0]['title']);
+    }
+
+    /** @negative SEC-K08 — sans identité : refus */
     public function testListWithoutIdentityThrows(): void
     {
         $this->expectException(AuthenticationRequiredException::class);

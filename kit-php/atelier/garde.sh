@@ -9,15 +9,16 @@
 set -u
 cd /workspace
 SORTIE="${GARDE_SORTIE:-/etat}"
+MODE="${ATELIER_MODE:-complet}"   # complet (base et back réels) ou maquette (API simulée)
 INTERVALLE="${GARDE_INTERVALLE:-2}"
 
 empreinte() { find src tests database openapi harness/architecture-ecarts.txt -type f -printf '%T@ %s %p\n' 2>/dev/null | sort | md5sum; }
 
 ecrire() {  # statut, rapport : écriture atomique, la page ne lit jamais un fichier à moitié écrit
-  php -r 'echo json_encode(["statut" => $argv[1], "mode" => "complet", "gate" => "verify + architecture + perimetre",
+  php -r 'echo json_encode(["statut" => $argv[1], "mode" => $argv[3], "gate" => "verify + architecture + perimetre",
     "commande" => "bash harness/structure.sh && bash harness/perimetre.sh", "quand" => gmdate("c"), "rapport" => $argv[2]],
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);' \
-    "$1" "$2" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
+    "$1" "$2" "$MODE" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
 }
 
 precedente=""

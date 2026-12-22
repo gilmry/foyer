@@ -27,6 +27,7 @@ final class TodoRulesTest extends TestCase
     {
         self::assertSame([], TodoRules::validate(['title' => str_repeat('a', TodoRules::TITLE_MAX)]));
         self::assertNotSame([], TodoRules::validate(['title' => str_repeat('a', TodoRules::TITLE_MAX + 1)]));
+        self::assertSame([], TodoRules::validate(['title' => str_repeat('é', TodoRules::TITLE_MAX)]), 'en caractères, pas en octets');
     }
 
     /** @happy — normalisation (trim) */

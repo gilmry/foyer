@@ -45,6 +45,19 @@ final class FakeTodoRepository implements TodoRepository
         }
     }
 
+    public function deleteAllOf(string $ownerId): int
+    {
+        $n = 0;
+        foreach ($this->store as $id => $todo) {
+            if ($todo->ownerId() === $ownerId) {
+                unset($this->store[$id]);
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
     public function count(): int
     {
         return count($this->store);
