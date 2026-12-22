@@ -71,6 +71,15 @@ final class FakeChiffreur implements Chiffreur
         return self::ouvrir($cle->octets(), $contexte, $chiffre);
     }
 
+    public string $cleIndex = 'cle-d-index-de-test-32-octets!!!';
+
+    public function indexer(string $contexte, string $valeur): string
+    {
+        $this->joignable();
+
+        return 'vault:v1:' . base64_encode(hash_hmac('sha256', $contexte . "\0" . $valeur, $this->cleIndex, true));
+    }
+
     public function reenvelopper(CleEnveloppee $cle): ?CleEnveloppee
     {
         $this->joignable();

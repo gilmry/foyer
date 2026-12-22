@@ -32,6 +32,7 @@ run bash "$ROOT/harness/run-integration.sh"
 # 5. E2E smoke HTTP (serveur PHP réel + MySQL).
 run bash "$ROOT/harness/e2e-smoke.sh"        # adaptateur HTTP vanilla (jeton porteur)
 run bash "$ROOT/harness/e2e-apiplatform.sh"  # adaptateur HTTP de référence : API Platform (session + jeton)
+run bash "$ROOT/harness/e2e-oidc.sh"        # identité déléguée (Keycloak dev), apiplatform ; vanilla refusé (ADR-005)
 
 # 5 ter. Protection par personne (ADR-002, foyer#59) : mêmes gates, mêmes noms que kit-actix.
 run bash "$ROOT/harness/e2e-chiffrement.sh" # port Chiffreur, trois variantes, OpenBao dev (foyer#28)

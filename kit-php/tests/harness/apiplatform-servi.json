@@ -1,5 +1,20 @@
 {
  "paths": {
+  "/api/auth/config": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/auth/oidc/callback": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/auth/oidc/start": {
+   "get": {
+    "security": []
+   }
+  },
   "/api/auth/second-factor/enrolment": {
    "post": {
     "security": [

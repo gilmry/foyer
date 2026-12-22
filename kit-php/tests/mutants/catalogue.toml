@@ -86,10 +86,30 @@ id = "M-SEC-K01-1"
 protege = "SEC-K01"
 cwe = ["CWE-916"]
 fichier = "src/Adapter/Account/NativePasswordHasher.php"
-avant = "return password_hash(self::prepare($plainPassword), PASSWORD_BCRYPT, ['cost' => self::COST]);"
+avant = "return password_hash($plainPassword, PASSWORD_ARGON2ID, self::ARGON2ID);"
 apres = "return hash('sha256', $plainPassword);"
 tests = ["tests/Unit/NativePasswordHasherTest.php"]
-note = "Une empreinte rapide et sans sel à la place de bcrypt."
+note = "Une empreinte rapide et sans sel à la place d'Argon2id."
+
+[[mutant]]
+id = "M-SEC-K01-2"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "return defined('PASSWORD_ARGON2ID') && password_needs_rehash($hash, PASSWORD_ARGON2ID, self::ARGON2ID);"
+apres = "return false;"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Migration douce coupée (foyer#48) : un ancien bcrypt n'est jamais rehaché en Argon2id."
+
+[[mutant]]
+id = "M-SEC-K01-3"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "public const ARGON2ID = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];"
+apres = "public const ARGON2ID = ['memory_cost' => 1024, 'time_cost' => 1, 'threads' => 1];"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Argon2id affaibli (1 Mio, 1 passe) : la force brute hors ligne redevient bon marché."
 
 [[mutant]]
 id = "M-R-mot-de-passe-min-1"
@@ -330,3 +350,103 @@ avant = "($this->executer)(self::POSER, [$ownerId]);"
 apres = "($this->executer)(self::RETIRER, []);"
 tests = ["tests/Unit/BarriereDeLigneTest.php"]
 note = "Contexte jamais posé : la vue ne rend rien, ou rend celui laissé par un autre appel."
+
+[[mutant]]
+id = "M-SEC-K48-1"
+protege = "SEC-K48"
+cwe = ["CWE-613"]
+fichier = "src/Application/Account/RevoquerAcces.php"
+avant = "        return $this->tokens->removeAllFor($accountId);"
+apres = "        return 0;"
+tests = ["tests/Application/AccountTest.php"]
+note = "Remise à zéro du second facteur sans révoquer les jetons : un jeton ouvert par le facteur volé lui survit."
+
+[[mutant]]
+id = "M-SEC-K48-2"
+protege = "SEC-K48"
+cwe = ["CWE-613"]
+fichier = "src/Application/Account/RevoquerAcces.php"
+avant = "        $this->accounts->revoquerSessions($accountId, $this->clock->now()->getTimestamp());"
+apres = ""
+tests = ["tests/Application/AccountTest.php"]
+note = "Remise à zéro sans révoquer les sessions : une session ouverte par le facteur volé lui survit."
+
+[[mutant]]
+id = "M-SEC-K49-1"
+protege = "SEC-K49"
+cwe = ["CWE-312"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return $this->actif ? $this->chiffreur->indexer($contexte, $valeur) : $valeur;"
+apres = "return $valeur;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "L'index du courriel est le courriel en clair aux nouveaux standards : la base le rend après effacement."
+
+[[mutant]]
+id = "M-SEC-K49-2"
+protege = "SEC-K49"
+cwe = ["CWE-212"]
+fichier = "src/Application/Protection/RenouvelerCles.php"
+avant = "        $this->accounts->reecrireCourriel($personne);"
+apres = ""
+tests = ["tests/Application/ProtectionTest.php"]
+note = "renew-keys détruit l'ancienne clé sans réécrire le courriel : le compte devient introuvable."
+
+[[mutant]]
+id = "M-SEC-K49-3"
+protege = "SEC-K49"
+cwe = ["CWE-312"]
+fichier = "src/Application/Protection/ProtegerExistant.php"
+avant = "                $bilan['courriels'] += $this->accounts->reecrireCourriel($personne, true) ? 1 : 0;"
+apres = ""
+tests = ["tests/Application/ProtectionTest.php"]
+note = "protect-existing laisse les courriels hérités en clair."
+
+[[mutant]]
+id = "M-SEC-K50-1"
+protege = "SEC-K50"
+cwe = ["CWE-346"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (($claims['iss'] ?? null) !== $issuer) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton émis par un autre fournisseur est accepté : l'émetteur n'est plus vérifié."
+
+[[mutant]]
+id = "M-SEC-K50-2"
+protege = "SEC-K50"
+cwe = ["CWE-287"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (!in_array($clientId, $audiences, true)) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton destiné à une autre application ouvre une session ici : l'audience n'est plus vérifiée."
+
+[[mutant]]
+id = "M-SEC-K50-3"
+protege = "SEC-K50"
+cwe = ["CWE-294"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (!is_string($claims['nonce'] ?? null) || !hash_equals($nonce, $claims['nonce'])) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton d'identité rejoué d'une autre connexion est accepté : le nonce n'est plus comparé."
+
+[[mutant]]
+id = "M-SEC-K50-4"
+protege = "SEC-K50"
+cwe = ["CWE-345"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        return is_string($alg) && in_array($alg, self::ALGORITHMES, true);"
+apres = "        return is_string($alg);"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "`none` et HMAC redeviennent admis : le secret du client sert de clé de signature, ou plus rien ne signe."
+
+[[mutant]]
+id = "M-SEC-K50-5"
+protege = "SEC-K50"
+cwe = ["CWE-287"]
+fichier = "src/Application/Identity/ConnecterIdentiteDeleguee.php"
+avant = "        $compte = $this->accounts->findByExternal($identite->issuer, $identite->subject);"
+apres = "        $compte = $this->accounts->findByExternal($identite->issuer, $identite->subject) ?? $this->accounts->findByEmail($identite->email);"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Rattachement par le courriel : quiconque contrôle ce courriel chez le fournisseur prend le compte interne."

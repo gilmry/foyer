@@ -27,6 +27,7 @@ declare(strict_types=1);
 use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
+use TodoApp\Application\Account\RevoquerAcces;
 use TodoApp\Application\Protection\EffacerPersonne;
 use TodoApp\Application\Protection\ProtegerExistant;
 use TodoApp\Application\Protection\ReenvelopperCles;
@@ -64,7 +65,7 @@ try {
     }
     if ($command === 'protect-existing') {
         $bilan = (new ProtegerExistant($services->accounts(), $services->todos(), $services->protecteur()))->execute();
-        printf("protect-existing : %d personne(s), %d tâche(s) protégée(s)\n", $bilan['personnes'], $bilan['taches']);
+        printf("protect-existing : %d personne(s), %d tâche(s), %d courriel(s) protégé(s)\n", $bilan['personnes'], $bilan['taches'], $bilan['courriels']);
         exit(0);
     }
     if ($command === 'renew-keys') {
@@ -82,7 +83,7 @@ try {
             }
             $personnes = [$account->id()];
         }
-        $renouveler = new RenouvelerCles($services->todos(), $services->protecteur());
+        $renouveler = new RenouvelerCles($services->todos(), $services->accounts(), $services->protecteur());
         $taches = $detruites = 0;
         foreach ($personnes as $personne) {
             $bilan = $renouveler->execute($personne);
@@ -95,14 +96,16 @@ try {
     if ($command === 'reset-second-factor') {
         // Facteur perdu, codes de récupération épuisés (ADR-003) : après vérification de l'identité
         // HORS de l'application, on efface le facteur et ses codes ; la prochaine connexion
-        // réenrôle. Les sessions et jetons en cours ne sont pas touchés (révoquer à part).
+        // réenrôle. Les sessions et jetons en cours sont révoqués avec lui (comme kit-fastapi et
+        // kit-actix) : un facteur perdu a pu être volé, ce qu'il a ouvert ne lui survit pas.
         $account = $services->accounts()->findByEmail(AccountRules::normalizeEmail($email));
         if ($account === null) {
             fwrite(STDERR, "compte inconnu\n");
             exit(1);
         }
         $services->secondFactor()->remettreAZero($account->id());
-        echo "second facteur remis à zéro : il sera réenrôlé à la prochaine connexion\n";
+        $jetons = (new RevoquerAcces($services->tokens(), $services->accounts(), $services->clock()))->execute($account->id());
+        printf("second facteur remis à zéro : il sera réenrôlé à la prochaine connexion (%d jeton(s) et toutes les sessions révoqués)\n", $jetons);
         exit(0);
     }
     if ($command === 'erase') {

@@ -40,7 +40,7 @@ export interface Health {
   persistence: 'cqrs' | 'doctrine';
   auth: ('session' | 'bearer')[];
   registration: 'open' | 'closed';
-  secondFactor?: 'exige' | 'facultatif' | 'suspendu';
+  secondFactor?: 'exige' | 'facultatif' | 'suspendu' | 'delegue';
 }
 
 export interface Violation {
@@ -87,6 +87,15 @@ export interface Erased {
   erased: boolean;
 }
 
+export interface AuthConfig {
+  mode: 'interne' | 'oidc';
+  registration: boolean;
+}
+
+export interface LogoutView {
+  endSessionUrl: string | null;
+}
+
 // Schémas de sécurité du contrat (components.securitySchemes).
 export const securitySchemes = {
   sessionCookie: { type: 'apiKey', in: 'cookie', name: 'kit_session' },
@@ -103,6 +112,7 @@ export const operationSecurity = {
   verifySecondFactor: ['preauthCookie'],
   startSecondFactorEnrolment: ['preauthCookie', 'sessionCookie'],
   confirmSecondFactorEnrolment: ['preauthCookie', 'sessionCookie'],
+  authConfig: [],
   logout: ['sessionCookie'],
   register: [],
   issueToken: ['sessionCookie'],
@@ -112,6 +122,12 @@ export const operationSecurity = {
   getTodo: ['sessionCookie', 'bearerToken'],
   toggleTodo: ['sessionCookie', 'bearerToken'],
   deleteTodo: ['sessionCookie', 'bearerToken'],
+} as const;
+
+// Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais une requête du transport.
+export const navigations = {
+  "oidcStart": "/api/auth/oidc/start",
+  "oidcCallback": "/api/auth/oidc/callback"
 } as const;
 
 function queryString(params: Record<string, string | number | undefined>): string {
@@ -137,8 +153,10 @@ export function createTodosClient(transport: Transport) {
       transport(`api/auth/second-factor/enrolment`, { method: 'POST' }) as Promise<EnrolmentView>,
     confirmSecondFactorEnrolment: (input: CodeInput): Promise<RecoveryCodesView> =>
       transport(`api/auth/second-factor/enrolment/confirm`, { method: 'POST', body: JSON.stringify(input) }) as Promise<RecoveryCodesView>,
-    logout: (): Promise<void> =>
-      transport(`api/logout`, { method: 'POST' }) as Promise<void>,
+    authConfig: (): Promise<AuthConfig> =>
+      transport(`api/auth/config`, { method: 'GET' }) as Promise<AuthConfig>,
+    logout: (): Promise<LogoutView | void> =>
+      transport(`api/logout`, { method: 'POST' }) as Promise<LogoutView | void>,
     register: (input: Credentials): Promise<Registration> =>
       transport(`api/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<Registration>,
     issueToken: (): Promise<IssuedToken> =>

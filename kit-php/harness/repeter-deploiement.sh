@@ -176,7 +176,7 @@ verifier "la base, son utilisateur et le site ont été créés par l'API (3 cr�
 verifier "le site créé est un site PHP, racine sur courant/public" grep -q '"type":"php","path":"kit/courant/public"' "$JOURNAL.1"
 refus_retour() { ! revenir > "$TMP/revenir-0.log" 2>&1 && grep -q 'aucune version précédente' "$TMP/revenir-0.log" && [ "$(sur_cible "basename \$(readlink $DOSSIER/courant)")" = "$V1" ]; }
 verifier "retour arrière sans version précédente : refusé, rien n'est changé" refus_retour
-verifier "les six migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 6 appliquée(s)' "$JOURNAL.1"
+verifier "les neuf migrations sont jouées, par bin/migrate.php" grep -q 'migrations : 9 appliquée(s)' "$JOURNAL.1"
 verifier "configuration de l'instance : droits 600, hors de la racine du site" sur_cible "test \"\$(stat -c %a $DOSSIER/config.php)\" = 600 && test \"\$(stat -c %a $DOSSIER/.dbpass)\" = 600"
 verifier "la configuration ferme l'inscription et vise l'adaptateur de référence" sur_cible "grep -q \"'registration' => 'closed'\" $DOSSIER/config.php && grep -q \"'http' => 'apiplatform'\" $DOSSIER/config.php"
 verifier "vendor/ est arrivé par l'archive (le serveur n'a pas Composer)" sur_cible "test -f $DOSSIER/courant/vendor/autoload.php"
@@ -218,7 +218,9 @@ verifier "rien n'est recréé chez l'hébergeur : toujours 3 créations, aucune 
 verifier "configuration inchangée (même somme de contrôle)" test "$(racine_cible "sha256sum $DOSSIER/config.php | cut -d' ' -f1")" = "$SOMME_CONFIG"
 verifier "version précédente présente, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V1 && test -f $DOSSIER/versions/$V1/public/index.php"
 verifier "données intactes : la donnée témoin est toujours là" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage'"
-verifier "les migrations tracées sont toujours six" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = 6
+# Autant de migrations tracées que de migrations du kit : aucune rejouée, aucune défaite.
+NB_MIG="$(ls "$ROOT"/database/migrations/pending/*.up.sql | wc -l)"
+verifier "les migrations tracées sont toujours $NB_MIG" test "$(echo "SELECT COUNT(*) FROM $DB.schema_migrations;" | admin_sql | tail -1)" = "$NB_MIG"
 verifier "le login de l'application n'a aucun privilège global" bash -c "echo \"SHOW GRANTS FOR '$DB'@'%';\" | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | grep 'ON \*\.\*' | grep -q 'GRANT USAGE'"
 if grep -qF -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE_MFA" "$JOURNAL.2"; then ko "un secret figure dans la sortie de deployer.sh"; else ok "aucun secret dans la sortie de deployer.sh"; fi
 
@@ -234,7 +236,7 @@ echo "▶ retour arrière (revenir.sh), puis retour à la version quittée"
 if revenir > "$TMP/revenir-1.log" 2>&1; then ok "revenir.sh sort en 0"; else ko "revenir.sh"; cat "$TMP/revenir-1.log"; fi
 verifier "retour arrière vu AUSSITÔT par tous les processus PHP ($V1, 12 requêtes de suite, sans redémarrer PHP)" toutes_versions "$V1"
 verifier "la version quittée est gardée, désignée par le lien « precedent »" sur_cible "test \"\$(readlink $DOSSIER/precedent)\" = versions/$V2"
-verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = 6 ]"
+verifier "données intactes, aucune migration jouée ni défaite" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q 'avant le second passage' && [ \"\$(echo 'SELECT COUNT(*) FROM $DB.schema_migrations;' | docker exec -i $BASE_DB sh -c 'exec mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"' | tail -1)\" = $NB_MIG ]"
 if revenir > "$TMP/revenir-2.log" 2>&1; then ok "revenir.sh rejoué sort en 0"; else ko "revenir.sh rejoué"; cat "$TMP/revenir-2.log"; fi
 verifier "rejoué, le script remet la version quittée ($V2, 12 requêtes de suite)" toutes_versions "$V2"
 verifier "les retours n'ont rien créé chez l'hébergeur" test "$(creations)" = 3
@@ -320,7 +322,7 @@ if grep -qF -e "$A_PASS" -e "$B_PASS" -e "$SECRET_NOYAU" -e "$MDP_BASE" -e "$CLE
 else
   ok "ni mot de passe, ni jeton, ni secret dans les journaux du noyau, d'Apache, de PHP, ni dans les tables"
 fi
-verifier "les mots de passe en base sont des hachages bcrypt" test "$(printf 'SELECT COUNT(*) FROM %s.accounts WHERE password_hash NOT LIKE "$2y$%%";\n' "$DB" | admin_sql | tail -1)" = 0
+verifier "les mots de passe en base sont des hachages Argon2id" test "$(printf 'SELECT COUNT(*) FROM %s.accounts WHERE password_hash NOT LIKE "$argon2id$%%";\n' "$DB" | admin_sql | tail -1)" = 0
 verifier "le fuseau de la cible (Europe/Paris) ne décale pas les dates : elles sortent en UTC" bash -c "curl -s '$ADRESSE/api/todos/$TEMOIN' -H '@$TMP/temoin.hdr' | grep -q '\"createdAt\":\"[0-9T:-]*+00:00\"'"
 
 echo ""

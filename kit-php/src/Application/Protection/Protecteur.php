@@ -65,6 +65,16 @@ final class Protecteur
         return self::ENTETE . $cleId . ':' . base64_encode($this->chiffreur->chiffrerChamp($cle, $contexte, $clair));
     }
 
+    /**
+     * Index de recherche d'une valeur protégée (le courriel d'un compte) : aux nouveaux standards,
+     * son index aveugle, calculé par le service de clés ; jamais de repli sur le clair (une panne
+     * lève ChiffrementIndisponibleException, 503). Aux anciens standards, la valeur elle-même.
+     */
+    public function indexer(string $contexte, string $valeur): string
+    {
+        return $this->actif ? $this->chiffreur->indexer($contexte, $valeur) : $valeur;
+    }
+
     /** La valeur en clair ; `null` si sa clé n'existe plus (personne effacée, clé détruite). */
     public function lire(string $personne, string $contexte, string $valeur): ?string
     {

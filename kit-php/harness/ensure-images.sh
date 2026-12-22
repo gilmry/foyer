@@ -155,6 +155,14 @@ OPENBAO_CONTENEUR=todo-php-openbao
 OPENBAO_JETON_DEV="jeton-racine-du-mode-dev"
 KIT_CLES_DB_USER=kit_php_cles
 
+# --- Identité déléguée (ADR-005 du kit) ----------------------------------------------------
+# Keycloak en mode dev : l'image publique épinglée de kit-actix et kit-fastapi. Conteneur et port
+# PROPRES à kit-php (todo-keycloak-php, 18182), pour qu'un gate d'un autre kit joué en même temps ne
+# le partage ni ne le détruise.
+KEYCLOAK_IMAGE="quay.io/keycloak/keycloak:26.4.2@sha256:3617b09bb4b7510a8d8d9b9fc5707399e2d70688dbcc2f8fb013a144829be1b9"
+KEYCLOAK_PORT="${KIT_KEYCLOAK_PORT:-18182}"
+KEYCLOAK_CONTENEUR=todo-keycloak-php
+
 ensure_openbao() {
   local base="http://127.0.0.1:$OPENBAO_PORT" i
   if ! docker ps --filter name="^$OPENBAO_CONTENEUR\$" --format '{{.Names}}' | grep -qx "$OPENBAO_CONTENEUR"; then
@@ -175,6 +183,8 @@ ensure_openbao() {
   # Idempotent : 400 si transit est déjà monté.
   curl -s -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/sys/mounts/transit" -d '{"type":"transit"}'
   curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-php"
+  # Clé d'index aveugle du courriel (type hmac, comme harness/secrets/importer-cle.py la pose).
+  curl -sf -o /dev/null -H "X-Vault-Token: $OPENBAO_JETON_DEV" -X POST "$base/v1/transit/keys/kit-php-index" -d '{"type":"hmac","key_size":32}'
 }
 
 # Outils de la clé maîtresse (age, sops, python3-cryptography, jq) : mêmes outils que kit-actix.

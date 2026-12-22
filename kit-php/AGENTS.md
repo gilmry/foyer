@@ -21,11 +21,15 @@ Domain (pur) → Application (use-cases, ports) → Adapter (PDO, Doctrine, horl
 - `src/Domain/Todo/` — entité `Todo` (invariants dans le constructeur : libellé non vide,
   **propriétaire obligatoire**), `TodoRules`, ports (`TodoRepository`, `Clock`, `IdGenerator`).
 - `src/Domain/Account/` — `Account`, ports `CurrentUser` (l'identité), `AccountRepository`,
-  `AccessTokenRepository`, `PasswordHasher`, `TokenGenerator`. **Aucun `PDO`, SQL, Symfony ni
+  `AccessTokenRepository`, `PasswordHasher` (Argon2id, `needsRehash` : une empreinte d'un autre
+  algorithme est refaite à la connexion suivante), `TokenGenerator`. `src/Domain/Identity/` —
+  identité déléguée : `ExternalIdentity`, `OidcRules` (revendications du jeton d'identité), port
+  `IdentiteDeleguee`. **Aucun `PDO`, SQL, Symfony ni
   API Platform dans `Domain/` et `Application/`** (gate H1).
 - `src/Application/Todo/` — `CreateTodo`, `ListTodos` (liste bornée), `GetTodo`, `ToggleTodo`,
   `DeleteTodo`. `src/Application/Account/` — `RegisterAccount`, `IssueAccessToken`,
-  `ResolveAccessToken`, `RevokeAccessToken`.
+  `ResolveAccessToken`, `RevokeAccessToken`, `RevoquerAcces` (toutes les sessions et tous les jetons
+  d'un compte). `src/Application/Identity/` — `ConnecterIdentiteDeleguee`.
 - `src/Adapter/` — persistance enfichable (ci-dessous), comptes et jetons (PDO), hacheur,
   `Migration/Migrator`, et `Services` : la **racine de composition**, la même pour les deux
   adaptateurs HTTP et pour les outils `bin/`.
@@ -80,7 +84,7 @@ deux. Comptes et jetons sont en PDO seul (ADR-001). Choix = point d'ADR, pas une
 `src/config.php` (droits 600, jamais versionné ; gabarit : `src/config.example.php`) ← **variables
 d'environnement** (`TODO_HTTP`, `TODO_PERSISTENCE`, `DB_*`, `KIT_SECRET`, `KIT_PUBLIC_URL`,
 `KIT_REGISTRATION`, `KIT_SECOND_FACTEUR`, `TODO_MFA_KEY`, `TODO_MFA_KEY_ANCIENNES`, `KIT_VAR_DIR`, `KIT_LOG_LEVEL`, `KIT_LOGIN_IP_LIMIT`, `KIT_SESSION_IDLE`,
-`KIT_SESSION_MAX`), prioritaires. Sur un hébergeur, le fichier
+`KIT_SESSION_MAX`, `TODO_IDENTITE`, `OIDC_*`), prioritaires. Sur un hébergeur, le fichier
 fait foi ; le harnais passe par les variables.
 
 - `secret` : secret de l'instance, 32 caractères au moins : secret du noyau Symfony et, dérivée par HKDF, clé
@@ -96,6 +100,10 @@ fait foi ; le harnais passe par les variables.
   **Aucun défaut, aucun littéral** ; tirée par le harnais et par `deployer.sh` sur le serveur
   (`.mfakey`, droits 600). La perdre ferme tous les seconds facteurs. `mfa_key_anciennes`
   (`TODO_MFA_KEY_ANCIENNES`, virgules) : anciennes clés encore lues après rotation.
+- `identite` (`TODO_IDENTITE`) : `interne` (défaut) | `oidc`, identité déléguée à un fournisseur
+  OpenID Connect (ci-dessous). `oidc` exige `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`
+  (fichier d'environnement, jamais en argument), `OIDC_REDIRECT_URI` (et `OIDC_ISSUER_INTERNE` si
+  le fournisseur est joint par un autre nom) ; incomplète, ou avec vanilla : refus de démarrer.
 - `var_dir` : journaux (`log/kit.log`), sessions. Jamais le répertoire temporaire du système.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).
@@ -114,6 +122,20 @@ suit ce modèle (règle **R1** de `verify`). Un outil qui compte ou lit les tâc
 `todos_lignes` et le compte des migrations (`kit_php_mig` dans le harnais), jamais par la vue.
 Le site déployé chez l'hébergeur est à un compte (son API n'en crée qu'un).
 
+## Identité déléguée (ADR-005, SEC-K50)
+
+`TODO_IDENTITE=oidc` (apiplatform seulement) : code d'autorisation, client confidentiel, PKCE S256,
+`state` et `nonce` ; la demande en cours en base (`oidc_requests`, état en empreinte seulement,
+consommée une fois) ; jeton d'identité vérifié par `firebase/php-jwt` (BSD-3-Clause), algorithmes
+asymétriques seulement, revendications par `OidcRules`. Le compte est désigné par (émetteur,
+sujet), créé à la première connexion, **jamais rattaché par le courriel** ; il n'a ni mot de passe
+ni index de courriel. Connexion, inscription et routes du second facteur : 403 (santé
+`secondFactor: delegue`) ; en `interne`, les routes déléguées : 404. Le retour ouvre la même
+session ; la déconnexion rend `{endSessionUrl}`. Fournisseur injoignable : `/#connexion-indisponible`
+au retour, 503 au départ. L'îlot montre l'écran de connexion déléguée et suit les `navigations`
+du client généré. Gate : `bash harness/e2e-oidc.sh` (Keycloak dev, `todo-keycloak-php` sur
+127.0.0.1:18182). vanilla ne sert pas l'identité déléguée : écart motivé dans l'ADR-005.
+
 ## Protection par personne (ADR-002, foyer#59)
 
 Deux standards, choisis par `TODO_PROTECTION` : `clair` (défaut, anciens standards) ou
@@ -131,9 +153,11 @@ persistances sont inchangés.
 - Service de clés injoignable, accès coupé, coffre scellé : **503**, jamais une valeur en clair.
   Une tâche dont la clé est détruite n'existe plus (404, absente des listes).
 - Pas de cache des clés entre requêtes (PHP n'en garde rien) : une coupure d'accès prend effet à
-  la requête suivante. Effacement par l'API : `DELETE /api/me`, depuis la session seulement, phrase
-  « effacer mon compte » (jamais par jeton ; vanilla ne la sert pas). Écarts avec kit-actix et ce
-  qui reste (courriel chiffré et index aveugle) : [`docs/adr/ADR-002-protection-par-personne.md`](docs/adr/ADR-002-protection-par-personne.md).
+  la requête suivante. Aux nouveaux standards, le **courriel** est aussi chiffré sous la clé de la
+  personne et retrouvé par un **index aveugle** (HMAC du service de clés, clé `<OPENBAO_CLE>-index`,
+  SEC-K49) ; un compte dont la clé est détruite est introuvable, et son jeton n'ouvre plus rien,
+  sur les deux adaptateurs. Effacement par l'API : `DELETE /api/me`, depuis la session seulement, phrase
+  « effacer mon compte » (jamais par jeton ; vanilla ne la sert pas). Écarts avec kit-actix : [`docs/adr/ADR-002-protection-par-personne.md`](docs/adr/ADR-002-protection-par-personne.md).
 - Clé maîtresse : outils `harness/secrets/` (`cle-maitresse.sh`, `coffre-serveur.sh`,
   `cles-temporaires.sh`), les mêmes que kit-actix ; clés age **temporaires** pour les gates et le
   développement, jamais vers `secrets/`.
@@ -178,6 +202,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | **oui** |
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
+| `oidc` (identité déléguée, ADR-005 : Keycloak dev, PKCE, demande à usage unique, compte jamais rattaché par le courriel, routes par mot de passe et du second facteur en 403, fournisseur injoignable, écran de connexion déléguée dans l'îlot par Chromium ; vanilla refusé au démarrage ; rien de secret en base ni au journal) | `bash harness/e2e-oidc.sh` | **oui** + Keycloak (auto) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |
 | `chiffrement` (port `Chiffreur`, variantes `clair`, `local`, `openbao` ; les deux adaptateurs HTTP et les deux persistances aux nouveaux standards ; une clé ouverte une fois par requête ; OpenBao arrêté → 503 sans libellé ; ADR-002) | `bash harness/e2e-chiffrement.sh` | **oui** + OpenBao dev (auto) |
@@ -217,7 +242,7 @@ est couverte par le gate `deploiement`, qui y rejoue aussi `integration`.
 php bin/migrate.php up|down|status     # applique les migrations manquantes / annule la dernière / liste
 php bin/account.php create <courriel>  # mot de passe lu sur l'entrée standard, ou tiré et affiché une fois
 php bin/account.php token <courriel>   # émet un jeton porteur, affiché une fois
-php bin/account.php reset-second-factor <courriel>  # facteur perdu : la connexion suivante réenrôle
+php bin/account.php reset-second-factor <courriel>  # facteur perdu : sessions et jetons révoqués, la connexion suivante réenrôle
 php bin/account.php erase <courriel>   # droit à l'effacement : clés de la personne d'abord, puis tâches et compte
 php bin/account.php rewrap             # après une rotation de la clé maîtresse (ADR-002, point 6)
 php bin/account.php replay-journal     # après la restauration d'une sauvegarde du coffre de clés

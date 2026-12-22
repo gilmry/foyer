@@ -186,7 +186,7 @@
             }
           },
           "403": {
-            "description": "Origine refusée",
+            "description": "Origine refusée ; identité déléguée (TODO_IDENTITE=oidc) : route fermée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -243,6 +243,16 @@
           },
           "401": {
             "description": "Code refusé, ou session partielle absente ou échue",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -310,6 +320,16 @@
               }
             }
           },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Un facteur est déjà actif",
             "content": {
@@ -369,6 +389,16 @@
               }
             }
           },
+          "403": {
+            "description": "Identité déléguée (TODO_IDENTITE=oidc) : route fermée, ou origine refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Aucun enrôlement en attente",
             "content": {
@@ -402,6 +432,108 @@
         }
       }
     },
+    "/api/auth/config": {
+      "get": {
+        "operationId": "authConfig",
+        "summary": "Mode d'identité de l'instance (interne ou déléguée) et ouverture de l'inscription : l'îlot choisit son écran de connexion",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "responses": {
+          "200": {
+            "description": "Mode d'identité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": {
+        "operationId": "oidcStart",
+        "summary": "Navigation : commence une connexion déléguée (code d'autorisation, PKCE S256) et envoie le navigateur chez le fournisseur",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "responses": {
+          "303": {
+            "description": "Vers le fournisseur d'identité"
+          },
+          "404": {
+            "description": "Identité interne : pas de connexion déléguée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fournisseur d'identité injoignable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "operationId": "oidcCallback",
+        "summary": "Navigation : retour du fournisseur ; ouvre la session (le même cookie que l'identité interne) et renvoie à l'accueil",
+        "security": [],
+        "x-adaptateurs": [
+          "apiplatform"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Vers l'accueil : `/` (session ouverte), `/#connexion-refusee` ou `/#connexion-indisponible`"
+          },
+          "404": {
+            "description": "Identité interne : pas de connexion déléguée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/logout": {
       "post": {
         "operationId": "logout",
@@ -415,8 +547,18 @@
           "apiplatform"
         ],
         "responses": {
+          "200": {
+            "description": "Session fermée ; identité déléguée : adresse de fin de session chez le fournisseur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutView"
+                }
+              }
+            }
+          },
           "204": {
-            "description": "Session fermée"
+            "description": "Session fermée (identité interne)"
           }
         }
       }
@@ -461,7 +603,7 @@
             }
           },
           "403": {
-            "description": "Inscription fermée ou origine refusée",
+            "description": "Inscription fermée ou origine refusée ; identité déléguée (TODO_IDENTITE=oidc) : route fermée",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -976,9 +1118,10 @@
             "enum": [
               "exige",
               "facultatif",
-              "suspendu"
+              "suspendu",
+              "delegue"
             ],
-            "description": "Réglage du second facteur de l'instance (ADR-003)."
+            "description": "Réglage du second facteur de l'instance (ADR-003) ; `delegue` : identité déléguée à un fournisseur OpenID Connect, son second facteur fait foi (ADR-005)."
           }
         },
         "example": {
@@ -1197,6 +1340,49 @@
         },
         "example": {
           "erased": true
+        }
+      },
+      "AuthConfig": {
+        "type": "object",
+        "required": [
+          "mode",
+          "registration"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interne",
+              "oidc"
+            ],
+            "description": "`interne` : courriel, mot de passe et second facteur du kit ; `oidc` : connexion déléguée (ADR-005)."
+          },
+          "registration": {
+            "type": "boolean",
+            "description": "L'instance ouvre-t-elle l'inscription ? Jamais en identité déléguée."
+          }
+        },
+        "example": {
+          "mode": "interne",
+          "registration": false
+        }
+      },
+      "LogoutView": {
+        "type": "object",
+        "required": [
+          "endSessionUrl"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "endSessionUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Identité déléguée : adresse de fin de session chez le fournisseur, où envoyer le navigateur ; null s'il n'en annonce pas."
+          }
+        },
+        "example": {
+          "endSessionUrl": null
         }
       }
     }

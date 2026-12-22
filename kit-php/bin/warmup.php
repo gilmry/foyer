@@ -22,7 +22,7 @@ require $root . '/vendor/autoload.php';
 
 // Valeurs factices : rien de ce qui suit n'est écrit dans le cache.
 $config = ['secret' => 'warmup', 'var_dir' => sys_get_temp_dir() . '/kit-warmup', 'log_level' => 'error']
-    + ['http' => 'apiplatform', 'persistence' => 'cqrs', 'db' => [], 'public_url' => '', 'registration' => 'closed', 'version' => 'warmup', 'root' => $root];
+    + ['http' => 'apiplatform', 'persistence' => 'cqrs', 'db' => [], 'public_url' => '', 'registration' => 'closed', 'identite' => 'interne', 'version' => 'warmup', 'root' => $root];
 @mkdir($config['var_dir'] . '/log', 0700, true);
 Kernel::exportRuntime($config);
 

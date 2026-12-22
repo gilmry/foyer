@@ -33,3 +33,14 @@ Trois survivants restent, acceptés :
 
 Le fichier `tests/Unit/AccountRulesTest.php` retiré d'une copie jetable : le score retombe sous le
 seuil et le gate rougit.
+
+## Identité déléguée (2026-12-22)
+
+Le code de l'identité déléguée (ADR-005) a d'abord fait tomber le score à **96,2 %** (604 mutants,
+23 survivants) : neuf survivants nouveaux, tous tués par `tests/Unit/IdentiteDelegueeTest.php` —
+une seconde connexion qui recréait le compte (rattrapé par le repli des retours simultanés, sans
+qu'aucun test le voie : la seconde connexion ne tire plus aucun identifiant), les bornes de
+l'émetteur, du sujet et du courriel (octets contre caractères, inclusives ou non, `$` du motif),
+et l'audience en liste d'un seul élément, qui n'exige pas de partie autorisée. **97,7 %** après
+(14 survivants). Les onze autres survivants sont antérieurs à ce changement (second facteur,
+protection par personne) et restent à trier.

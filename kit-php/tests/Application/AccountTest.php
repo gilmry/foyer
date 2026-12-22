@@ -9,6 +9,7 @@ use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Account\RevoquerAcces;
 use TodoApp\Application\Account\TokenFingerprint;
 use TodoApp\Domain\Account\AccountValidationException;
 use TodoApp\Domain\Account\EmailAlreadyUsedException;
@@ -166,5 +167,26 @@ final class AccountTest extends TestCase
             '37f4c3f68c9b4ef006b6df20ea6346f75b12e71807a2ba47ee56473cbed3e879',
             (new TokenFingerprint(self::SECRET))->of('kit_vecteur'),
         );
+    }
+
+    /** @security SEC-K48 — la révocation par l'opérateur supprime TOUS les jetons du compte, et seulement les siens, et date la révocation des sessions */
+    public function testRevoquerAccesSupprimeJetonsEtDateLesSessions(): void
+    {
+        $alice = $this->register->execute('alice@exemple.test', 'un-mot-de-passe-long');
+        $bob = $this->register->execute('bob@exemple.test', 'un-mot-de-passe-long');
+        $tokens = new FakeTokenStore();
+        $emettre = new IssueAccessToken($tokens, $this->store, $this->clock, new TokenFingerprint(self::SECRET));
+        $emettre->execute($alice->id());
+        $emettre->execute($alice->id());
+        $jetonBob = $emettre->execute($bob->id());
+        self::assertNull($this->store->findById($alice->id())?->sessionsRevoqueesA());
+
+        $revoques = (new RevoquerAcces($tokens, $this->store, $this->clock))->execute($alice->id());
+
+        self::assertSame(2, $revoques);
+        self::assertCount(1, $tokens->tokens, 'les jetons de Bob restent');
+        self::assertSame($bob->id(), (new ResolveAccessToken($tokens, $this->clock, new TokenFingerprint(self::SECRET)))->execute($jetonBob['token']));
+        self::assertSame($this->clock->now()->getTimestamp(), $this->store->findById($alice->id())?->sessionsRevoqueesA());
+        self::assertNull($this->store->findById($bob->id())?->sessionsRevoqueesA());
     }
 }

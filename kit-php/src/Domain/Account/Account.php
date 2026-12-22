@@ -14,7 +14,14 @@ final class Account
         private readonly string $email,
         private readonly string $passwordHash,
         private readonly DateTimeImmutable $createdAt,
+        private readonly ?int $sessionsRevoqueesA = null,
     ) {
+    }
+
+    /** Instant (secondes Unix) avant lequel toute session ouverte est révoquée ; null : aucune. */
+    public function sessionsRevoqueesA(): ?int
+    {
+        return $this->sessionsRevoqueesA;
     }
 
     public function id(): string

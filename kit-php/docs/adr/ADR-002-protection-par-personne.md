@@ -90,19 +90,34 @@
 - **`account.php protect-existing`** (point 4) : protège par lots les libellés clairs hérités,
   personne par personne ; rejouable (une valeur déjà protégée n'est pas réécrite).
 
-## Ce qui reste (foyer#59)
+## Courriel chiffré et index aveugle (point 11, fait le 2026-12-22, SEC-K49)
 
-- **Courriel chiffré et index aveugle** (point 11 de kit-actix) : non fait dans cette vague, faute
-  de temps, pas faute de sens (PHP a tout ce qu'il faut : `transit/hmac` d'OpenBao pour l'index,
-  le `Protecteur` pour le chiffré). Le courriel du compte reste en clair (collation binaire,
-  ADR-001). Une sauvegarde de la base métier restaurée après un effacement rend donc le compte
-  (courriel, hachage), mais aucune de ses données. Suite : `accounts.email` chiffré sous la clé
-  de la personne, `email_index` HMAC par `transit/hmac/<clé>-index` (la politique AppRole et la
-  clé d'index sont déjà posées par les outils copiés), recherche de connexion par l'index,
-  `protect-existing` étendu aux courriels, `renew-keys` qui rechiffre le courriel avant de
-  détruire l'ancienne clé, migration qui ne redescend pas tant qu'un courriel est chiffré.
-- **Preuve de bout en bout de `renew-keys` et `protect-existing`** contre OpenBao (gate
-  `effacement`) : prouvés aujourd'hui par les tests du domaine et les mutants seulement.
+Le report de la première vague tenait au temps, pas au sens ; il est levé, aligné sur kit-fastapi
+(2a74277) et kit-actix :
+
+- `accounts.email` porte, aux nouveaux standards, le chiffré `pp1:` sous la clé de la personne
+  (contexte `compte:<id>:email`) ; `accounts.email_index` (unique) l'index aveugle
+  `vault:v1:<base64>`, HMAC-SHA-256 de `courriel ‖ 0x00 ‖ <courriel>` par
+  `transit/hmac/<OPENBAO_CLE>-index/sha2-256` (clé `hmac` importée sans rotation par
+  `harness/secrets`, droit `update` seul dans la politique AppRole) ; en `local`, sous une clé
+  dérivée de la maîtresse. Aux anciens standards, l'index est le courriel lui-même (migration 0008,
+  qui remplit l'index des comptes existants et refuse de redescendre tant qu'un courriel est
+  protégé).
+- La recherche (connexion, outils) passe par l'index ; une panne du service de clés refuse
+  (503, ou outil en erreur), jamais un repli sur le clair. Un compte dont la clé est détruite est
+  **introuvable**, même restauré d'une sauvegarde : son courriel ne s'ouvre plus.
+- `protect-existing` protège aussi les courriels hérités ; `renew-keys` réécrit le courriel sous la
+  nouvelle clé **avant** de détruire l'ancienne.
+- Port `Chiffreur::indexer`, `Protecteur::indexer`, `PdoAccountRepository` (les comptes n'ont
+  qu'une implémentation, ADR-001) avec le `Protecteur` de l'instance.
+
+## Preuves de bout en bout (2026-12-22)
+
+`renew-keys` et `protect-existing` sont joués par le gate `effacement` contre OpenBao en mode
+serveur (sections 7 et 8) : compte et tâche hérités en clair protégés, rejouable ; nouvelle clé,
+tâches et courriel réécrits dessous, ancienne clé détruite et journalisée (`compromission`), la
+personne se retrouve par son courriel et relit tout. Le gate `chiffrement` vérifie le courriel
+chiffré dans les trois variantes et le refus sans service de clés.
 
 ## Conséquences
 

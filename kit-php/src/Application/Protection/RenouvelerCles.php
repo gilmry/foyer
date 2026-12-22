@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TodoApp\Application\Protection;
 
+use TodoApp\Domain\Account\AccountRepository;
 use TodoApp\Domain\Protection\CoffreDeCles;
 
 /**
@@ -16,6 +17,7 @@ final class RenouvelerCles
 {
     public function __construct(
         private readonly ProtectedTodoRepository $todos,
+        private readonly AccountRepository $accounts,
         private readonly Protecteur $protecteur,
         private readonly int $retentionS = EffacerPersonne::RETENTION_JOURNAL_S,
     ) {
@@ -26,6 +28,8 @@ final class RenouvelerCles
     {
         $nouvelle = $this->protecteur->renouveler($personne);
         $taches = $this->todos->reecrire($personne);
+        // Le courriel aussi, AVANT la destruction : sous l'ancienne clé seule, le compte disparaîtrait.
+        $this->accounts->reecrireCourriel($personne);
         $detruites = $this->protecteur->detruireAnciennes($personne, $nouvelle, CoffreDeCles::MOTIF_COMPROMISSION, $this->retentionS);
 
         return ['taches' => $taches, 'detruites' => $detruites];

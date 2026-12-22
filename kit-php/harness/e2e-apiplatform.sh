@@ -88,6 +88,17 @@ case "$BASE" in
   https://*) verifier "cookie de session partielle : Secure" grep -qiE '^set-cookie: kit_preauth=.*; *secure' "$E2E_TMP/login.h" ;;
   *) echo "  · drapeau Secure non vérifié : adresse en http" ;;
 esac
+if [ "$E2E_REMOTE" = 0 ]; then
+  echo "▶ SEC-K01 migration douce (foyer#48) : un ancien bcrypt est rehaché en Argon2id à la connexion"
+  D_EMAIL="d-$RANDOM@exemple.test"; D_PASS="$(openssl rand -hex 16)"
+  printf '%s\n' "$D_PASS" | kit_php php bin/account.php create "$D_EMAIL" >/dev/null 2>&1 || ko "création du compte à rehacher"
+  assert "compte posé avec un ancien bcrypt" "ALGO=bcrypt" "$(printf '%s\n' "$D_PASS" | kit_php php harness/dump-auth.php ancien-bcrypt "$D_EMAIL")"
+  assert "D : mauvais mot de passe → 401" 401 "$(connexion "$D_EMAIL" "pas-le-bon-$RANDOM" "$g" login)"
+  assert "@negative un mot de passe faux ne rehache rien" "ALGO=bcrypt" "$(kit_php php harness/dump-auth.php algo "$D_EMAIL")"
+  assert "D : bon mot de passe sur l'ancien bcrypt → 200" 200 "$(connexion "$D_EMAIL" "$D_PASS" "$g" login)"
+  assert "le hachage est devenu Argon2id" "ALGO=argon2id" "$(kit_php php harness/dump-auth.php algo "$D_EMAIL")"
+  assert "D : le même mot de passe ouvre encore la connexion → 200" 200 "$(connexion "$D_EMAIL" "$D_PASS" "$g" login)"
+fi
 assert "@negative la session partielle n'ouvre pas /api/me → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
 assert "@negative la session partielle ne délivre pas de jeton → 401" 401 "$(code -X POST "$BASE/api/tokens" -b "$JA" "${ORIGINE[@]}")"
 assert "@negative code d'enrôlement sans session partielle → 401" 401 \
@@ -241,8 +252,18 @@ if [ "$E2E_REMOTE" = 0 ]; then
   assert "A : session inactive depuis plus longtemps que la limite → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
   assert "A : la session expirée ne revit pas → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
 
-  echo "▶ SEC-K36 facteur perdu : php bin/account.php reset-second-factor, puis réenrôlement"
+  echo "▶ SEC-K36 SEC-K48 facteur perdu : php bin/account.php reset-second-factor révoque sessions et jetons, puis réenrôlement"
+  kit_serve apiplatform "$PERSISTENCE"
+  rm -f "$JA"; e2e_session a "$A_EMAIL" "$A_PASS" "$JA"
+  assert "A : POST /api/tokens depuis une session fraîche → 201" 201 "$(corps "$f" -X POST "$BASE/api/tokens" -b "$JA" "${ORIGINE[@]}")"
+  printf 'Authorization: Bearer %s' "$(champ token < "$f")" > "$E2E_TMP/a.hdr"
+  rm -f "$JB"; e2e_session b "$B_EMAIL" "$B_PASS" "$JB"
+  assert "avant la remise à zéro : session de A → 200" 200 "$(code "$BASE/api/me" -b "$JA")"
+  assert "avant la remise à zéro : jeton de A → 200" 200 "$(code "$BASE/api/todos" -H "@$E2E_TMP/a.hdr")"
   if kit_php php bin/account.php reset-second-factor "$A_EMAIL" 2>/dev/null | grep -q 'remis à zéro'; then ok "outil : second facteur de A remis à zéro"; else ko "outil : reset-second-factor"; fi
+  assert "SEC-K48 la session de A ouverte avant la remise à zéro est révoquée → 401" 401 "$(code "$BASE/api/me" -b "$JA")"
+  assert "SEC-K48 le jeton de A émis avant la remise à zéro est révoqué → 401" 401 "$(code "$BASE/api/todos" -H "@$E2E_TMP/a.hdr")"
+  assert "@negative la session de B n'est pas touchée → 200" 200 "$(code "$BASE/api/me" -b "$JB")"
   assert "A : POST /api/login → 200" 200 "$(connexion "$A_EMAIL" "$A_PASS" "$f" login)"
   verifier "A, facteur remis à zéro : étape rendue « enrolement »" grep -qF '"step":"enrolement"' "$f"
   echo "▶ @security SEC-K01 SEC-K02 — mots de passe et jetons jamais en clair (base, journaux)"

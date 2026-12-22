@@ -42,4 +42,13 @@ interface Chiffreur
      * @throws ChiffrementIndisponibleException
      */
     public function reenvelopper(CleEnveloppee $cle): ?CleEnveloppee;
+
+    /**
+     * Index aveugle (HMAC-SHA-256) de `contexte ‖ 0x00 ‖ valeur`, sous une clé d'index distincte de
+     * la clé maîtresse et qui ne tourne pas : rendu `vault:v1:<base64>`, stable, comme kit-fastapi
+     * et kit-actix. Sert à retrouver un courriel chiffré sans le déchiffrer.
+     *
+     * @throws ChiffrementIndisponibleException|ChiffrementIntegriteException
+     */
+    public function indexer(string $contexte, string $valeur): string;
 }

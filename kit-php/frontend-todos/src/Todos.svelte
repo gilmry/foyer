@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { ApiError, createBrowserTransport } from './transport';
-  import { createTodosClient } from './generated/api';
+  import { createTodosClient, navigations } from './generated/api';
 
   // Jeton porteur éventuel : en mémoire seulement, jamais dans le stockage du navigateur.
   let token = null;
@@ -17,6 +17,14 @@
   let parSession = $state(true);
   let inscriptionOuverte = $state(false);
   let inscription = $state(false);
+  // Identité déléguée (ADR-005) : la connexion passe par le fournisseur d'identité, pas de formulaire.
+  let delegue = $state(false);
+
+  // Retour du fournisseur d'identité en échec : marqueur dans le fragment, jamais de détail.
+  const RETOURS = {
+    '#connexion-refusee': 'La connexion a été refusée. Réessayez.',
+    '#connexion-indisponible': 'Le service de connexion est indisponible. Réessayez plus tard.',
+  };
 
   let compte = $state(null);
   let todos = $state([]);
@@ -45,14 +53,22 @@
   }
 
   async function demarrer() {
+    const retour = RETOURS[location.hash] ?? '';
+    if (retour) history.replaceState(null, '', location.pathname + location.search);
     try {
       const sante = await client.health();
       parSession = sante.auth.includes('session');
       inscriptionOuverte = sante.registration === 'open';
+      delegue = sante.secondFactor === 'delegue';
     } catch (e) {
       error = e?.message ?? 'Service indisponible';
     }
     await ouvrir();
+    if (retour && vue !== 'pret') error = retour;
+  }
+
+  function onDelegue() {
+    location.assign(navigations.oidcStart);
   }
 
   async function ouvrir() {
@@ -143,8 +159,9 @@
   }
 
   async function onDeconnexion() {
+    let finChezLeFournisseur = null;
     try {
-      if (parSession) await client.logout();
+      if (parSession) finChezLeFournisseur = (await client.logout())?.endSessionUrl ?? null;
     } catch {
       // Session déjà fermée : rien à faire de plus.
     }
@@ -153,6 +170,8 @@
     todos = [];
     error = '';
     vue = 'connexion';
+    // Identité déléguée : fermer aussi la session chez le fournisseur, sinon il reconnecte d'office.
+    if (finChezLeFournisseur) location.assign(finChezLeFournisseur);
   }
 
   async function onCreate(ev) {
@@ -191,7 +210,12 @@
 <section class="todos">
   <h1>Mes tâches</h1>
 
-  {#if vue === 'connexion'}
+  {#if vue === 'connexion' && delegue}
+    <div class="auth">
+      <p class="hint">Connectez-vous par votre fournisseur d'identité pour voir vos tâches.</p>
+      <button type="button" onclick={onDelegue}>Se connecter</button>
+    </div>
+  {:else if vue === 'connexion'}
     <form class="auth" onsubmit={onConnexion}>
       {#if parSession}
         <p class="hint">{inscription ? 'Créer un compte' : 'Connectez-vous pour voir vos tâches.'}</p>

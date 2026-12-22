@@ -53,10 +53,15 @@ Contraintes reçues :
 
 - Table `accounts` (identifiant, courriel unique, hachage). Jamais de mot de passe en clair, ni en
   base ni dans un journal.
-- Hachage par le hacheur **`auto`** de Symfony (`NativePasswordHasher`, bcrypt à ce jour). Les
-  outils en ligne de commande et l'adaptateur vanilla n'ont pas Composer : `NativePasswordHasher`
-  (adaptateur du kit) produit et vérifie **le même format** (`password_hash`, coût 13, même
-  pré-hachage au-delà de 72 octets). Le gate `integration` prouve l'aller-retour dans les deux sens.
+- Hachage **Argon2id** (19 456 Kio, 2 passes, 1 fil, mêmes réglages que kit-fastapi ; foyer#48,
+  amendé le 2026-12-22 : bcrypt jusque-là). Une seule implémentation, `NativePasswordHasher`
+  (`password_hash`, sans Composer, pour les outils et l'adaptateur vanilla), servie à Symfony par
+  `KitPasswordHasher` (`password_hashers: id`) : le hacheur `argon2id` de Symfony refuse moins de
+  trois passes, et deux réglages divergeraient sur `needsRehash`. Les anciens hachages bcrypt
+  (coût 13, pré-hachage SHA-512 au-delà de 72 octets) se vérifient encore et sont **rehachés à la
+  connexion** (`AccountUserProvider::upgradePassword`, conditionnel : un mot de passe changé
+  entre-temps n'est jamais écrasé). PHP sans Argon2id : création de compte refusée (échec fermé).
+  Le gate `integration` prouve l'aller-retour, `e2e-apiplatform` le rehachage à la connexion.
 - Mot de passe : 12 caractères au moins, 4096 octets au plus (borne de Symfony).
 - « Compte inconnu » et « mauvais mot de passe » donnent **la même réponse** (401, même corps) et
   coûtent **le même calcul** : pour un courriel inconnu, le mot de passe est vérifié contre un

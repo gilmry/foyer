@@ -16,5 +16,8 @@ interface AccessTokenRepository
 
     public function remove(string $tokenHash): void;
 
+    /** Supprime tous les jetons du compte ; rend leur nombre. */
+    public function removeAllFor(string $accountId): int;
+
     public function removeExpired(DateTimeImmutable $now): void;
 }

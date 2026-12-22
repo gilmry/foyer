@@ -17,6 +17,7 @@ use TodoApp\Adapter\Services;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
 use TodoApp\Application\Account\RevokeAccessToken;
+use TodoApp\Application\Identity\ConnecterIdentiteDeleguee;
 use TodoApp\Application\Protection\EffacerPersonne;
 use TodoApp\Domain\Account\AuthenticationRequiredException;
 use TodoApp\Domain\Account\EmailAlreadyUsedException;
@@ -24,6 +25,10 @@ use TodoApp\Domain\Account\SecondFactorConflictException;
 use TodoApp\Domain\Account\SecondFactorException;
 use TodoApp\Domain\Account\SecondFactorRules;
 use TodoApp\Domain\Account\TooManyAttemptsException;
+use TodoApp\Domain\Identity\FournisseurIndisponibleException;
+use TodoApp\Domain\Identity\IdentiteDeleguee;
+use TodoApp\Domain\Identity\IdentiteDelegueeRefuseeException;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use TodoApp\Http\ApiPlatform\Security\AccountUserProvider;
 use TodoApp\Http\ApiPlatform\Security\AuthenticationResponder;
 use TodoApp\Http\ApiPlatform\Security\SecurityUser;
@@ -48,8 +53,48 @@ final class AccountController
             'persistence' => $config['persistence'],
             'auth' => ['session', 'bearer'],
             'registration' => $config['registration'],
-            'secondFactor' => $config['second_factor'],
+            'secondFactor' => $config['identite'] === 'oidc' ? 'delegue' : $config['second_factor'],
         ]);
+    }
+
+    /** Mode d'identité (ADR-005) : l'îlot y choisit son écran de connexion. */
+    public function authConfig(): JsonResponse
+    {
+        $config = $this->services->config();
+
+        return new JsonResponse(['mode' => $config['identite'], 'registration' => $config['registration'] === 'open']);
+    }
+
+    /** Navigation : vers le fournisseur (303), ou 503 s'il est injoignable. Fermée en identité interne (IdentiteGuard). */
+    public function oidcStart(IdentiteDeleguee $oidc): Response
+    {
+        try {
+            return new RedirectResponse($oidc->commencer(), 303);
+        } catch (FournisseurIndisponibleException | IdentiteDelegueeRefuseeException) {
+            return ProblemSubscriber::response(503, 'Le service de connexion est indisponible.');
+        }
+    }
+
+    /**
+     * Retour du fournisseur : session ouverte (le même cookie que l'identité interne) et accueil, ou
+     * accueil marqué `#connexion-refusee` / `#connexion-indisponible`, sans détail ni cookie.
+     */
+    public function oidcCallback(Request $request, Security $security, AccountUserProvider $users, IdentiteDeleguee $oidc, ConnecterIdentiteDeleguee $connecter): Response
+    {
+        $code = $request->query->get('code');
+        $etat = $request->query->get('state');
+        try {
+            $identite = $oidc->terminer(is_string($code) ? $code : '', is_string($etat) ? $etat : '');
+            $compte = $connecter->execute($identite);
+        } catch (IdentiteDelegueeRefuseeException) {
+            return new RedirectResponse('/#connexion-refusee', 303);
+        } catch (FournisseurIndisponibleException) {
+            return new RedirectResponse('/#connexion-indisponible', 303);
+        }
+        $request->attributes->set(AuthenticationResponder::LOGIN_COMPLET, true);
+        $security->login($users->loadById($compte->id()), 'json_login', 'main');
+
+        return new RedirectResponse('/', 303);
     }
 
     public function me(Security $security): JsonResponse

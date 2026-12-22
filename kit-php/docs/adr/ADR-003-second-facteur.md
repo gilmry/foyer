@@ -143,9 +143,13 @@ les codes et les sessions partielles du compte : la prochaine connexion repart d
 
 ## Hors de cette pile
 
-- **Argon2id pour les mots de passe** (foyer#48) : remplacer bcrypt dans les deux hacheurs (Symfony
-  `auto` et `NativePasswordHasher`, au même format), rehacher à la connexion (`PasswordUpgrader`),
-  garder le leurre de SEC-K05 au même coût. Non fait dans cette pile.
+- **Argon2id pour les mots de passe** (foyer#48) : fait le 2026-12-22 (ADR-001 §2), rehachage à la
+  connexion, leurre de SEC-K05 en Argon2id aux mêmes réglages. Les codes de récupération restent
+  sous HMAC à clé d'instance (alternative écartée ci-dessous), comme kit-fastapi et kit-actix.
+- **Remise à zéro par l'opérateur** (2026-12-22, SEC-K48) : `reset-second-factor` révoque aussi
+  tous les jetons porteurs du compte et ses sessions ouvertes avant elle (colonne
+  `accounts.sessions_revoquees_a`, migration 0007, comparée à chaque requête par
+  `SecurityUser::isEqualTo`), comme kit-fastapi et kit-actix.
 - Liens à usage unique (invitation, réinitialisation), envoi de courriel : suite de foyer#47.
 
 ## Alternatives écartées

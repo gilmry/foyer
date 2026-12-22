@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace TodoApp\Adapter;
 
 use PDO;
+use TodoApp\Adapter\Identity\OidcClient;
+use TodoApp\Domain\Identity\IdentiteDeleguee;
 use TodoApp\Adapter\Account\NativePasswordHasher;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
@@ -96,7 +98,9 @@ final class Services
 
     public function accounts(): AccountRepository
     {
-        return new PdoAccountRepository($this->pdo());
+        // Toujours par le Protecteur (ADR-002, point 11) : aux anciens standards, le courriel est
+        // son propre index, et un courriel protégé lu rend 503 au lieu d'être servi chiffré.
+        return new PdoAccountRepository($this->pdo(), $this->protecteur());
     }
 
     public function tokens(): AccessTokenRepository
@@ -150,6 +154,18 @@ final class Services
     public static function exigerCleSecondFacteur(array $config): void
     {
         SodiumSecretBox::depuisConfig($config);
+    }
+
+    /** Authentification déléguée (TODO_IDENTITE=oidc, ADR-005) ; jamais construite en identité interne. */
+    public function identiteDeleguee(): IdentiteDeleguee
+    {
+        $o = $this->config['oidc'];
+        if (($this->config['identite'] ?? 'interne') !== 'oidc') {
+            throw new \RuntimeException('Identité déléguée non configurée (TODO_IDENTITE=oidc).');
+        }
+
+        return new OidcClient($this->pdo(), (string) $o['issuer'], (string) $o['client_id'], (string) $o['client_secret'],
+            (string) $o['redirect_uri'], (string) $o['issuer_interne']);
     }
 
     public function secondFactor(): SecondFactorService

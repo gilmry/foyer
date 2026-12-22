@@ -13,6 +13,67 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ⚠️ **Identité déléguée OpenID Connect (ADR-005 du kit, proposé ; SEC-K50), comme kit-actix et
+  kit-fastapi** (2026-12-22) : `TODO_IDENTITE=oidc` (apiplatform), `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+  `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` (`OIDC_ISSUER_INTERNE` facultatif). Code
+  d'autorisation, PKCE S256, `state` et `nonce`, demande en base (`oidc_requests`, état en
+  empreinte, usage unique), jeton d'identité vérifié par `firebase/php-jwt` v7 (BSD-3-Clause),
+  algorithmes asymétriques seulement, compte désigné par (émetteur, sujet) et jamais rattaché par
+  le courriel. Routes par mot de passe et du second facteur en 403, santé `secondFactor: delegue`,
+  fournisseur injoignable : `/#connexion-indisponible`, 503 au départ. Contrat : `authConfig`,
+  `oidcStart`, `oidcCallback` (navigations, 303), `LogoutView` ; le générateur du client range les
+  opérations de navigation dans `navigations` ; l'îlot a l'écran de connexion déléguée. vanilla :
+  refus au démarrage (écart motivé, ADR-005). Gate `oidc` (`harness/e2e-oidc.sh`, Keycloak dev)
+  dans `ci.sh`, mutants `M-SEC-K50-1..5`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (`0009_identite_deleguee` :
+    colonnes `external_issuer`, `external_subject`, `password_hash` nullable, contrainte `CHECK`,
+    table `oidc_requests`) ; MariaDB 10.2 au moins pour la contrainte ; la descente est refusée tant
+    qu'un compte délégué existe ; (2) `composer install` (nouvelle dépendance `firebase/php-jwt`) ;
+    (3) régénérer le client (`npm run build` dans `frontend-todos/`) : `gen-api.mjs` produit
+    `navigations` et rend `| null` pour un champ `nullable` ; (4) en identité déléguée, la
+    déconnexion rend 200 et `{endSessionUrl}` (204 en interne, inchangé) : un client qui attendait
+    204 suit le champ ; (5) identité interne : rien d'autre à faire.
+
+- ⚠️ **Courriel chiffré et index aveugle (ADR-002 du kit, point 11 ; SEC-K49), comme kit-fastapi**
+  (2026-12-22) : aux nouveaux standards (`TODO_PROTECTION=par-personne`), le courriel est chiffré
+  sous la clé de la personne (`pp1:`) et retrouvé par un index aveugle (`email_index`, HMAC du
+  service de clés, clé `<OPENBAO_CLE>-index`, port `Chiffreur::indexer`). Un compte dont la clé est
+  détruite (effacé, puis restauré d'une sauvegarde) est introuvable, et son jeton porteur n'ouvre
+  plus rien, sur apiplatform comme sur vanilla (`Application::authenticate` exige un compte
+  lisible). `protect-existing` protège aussi les courriels clairs hérités, `renew-keys` les
+  rechiffre. Preuves : `effacement` (protect-existing et renew-keys contre OpenBao serveur),
+  `chiffrement`, `integration`, mutants `M-SEC-K49-1..3`.
+  - **Changement cassant, conduite** : (1) jouer `php bin/migrate.php up` (`0008_courriel_protege`) ;
+    aux anciens standards, `email_index` reçoit le courriel normalisé, rien d'autre ne change ;
+    (2) aux nouveaux standards : `harness/secrets/cle-maitresse.sh ajouter-index` (la clé d'index
+    rejoint le fichier SOPS du dépôt ; elle ne tourne jamais, une autre clé perdrait les comptes),
+    `coffre-serveur.sh importer` (importée en type `hmac`, politique de l'AppRole mise à jour), puis
+    `php bin/account.php protect-existing` pour chiffrer les courriels hérités ; (3) toute
+    requête du projet qui cherche un compte par `email` passe par `AccountRepository::findByEmail`.
+
+- 🔒 **`reset-second-factor` révoque les sessions et les jetons (SEC-K48), comme kit-fastapi**
+  (2026-12-22) : un second facteur remis à zéro pour un facteur perdu (ou volé) laissait ouvertes
+  les sessions et valides les jetons porteurs du compte. `bin/account.php reset-second-factor`
+  passe maintenant par `RevoquerAcces` : jetons supprimés, sessions antérieures refusées
+  (`accounts.sessions_revoquees_a`, migration `0007_revocation_sessions`, lue par
+  `AccountUserProvider`). Preuves : `integration`, `e2e-apiplatform`, mutants `M-SEC-K48-1..2`.
+  Conduite : jouer `php bin/migrate.php up`, reprendre `bin/account.php`,
+  `src/Application/Account/RevoquerAcces.php` et le contrôle du fournisseur d'utilisateurs.
+
+- ⚠️ **Mots de passe en Argon2id, migration douce (ADR-001 du kit amendé ; foyer#48), comme
+  kit-actix et kit-fastapi** (2026-12-22) : `NativePasswordHasher` hache en Argon2id (19 456 Kio,
+  2 passes, 1 fil), servi à Symfony par `KitPasswordHasher` ; les empreintes bcrypt existantes se
+  vérifient encore et sont refaites à la connexion suivante (`PasswordUpgraderInterface`,
+  `AccountRepository::changerHachage`, conditionnel). Les codes de récupération du second facteur
+  restent sous HMAC (écart motivé dans l'ADR-003 : dix vérifications lentes par essai seraient un
+  déni de service). Preuves : `integration`, `e2e-apiplatform` (rehachage à la connexion), mutants
+  `M-SEC-K01-1..3`.
+  - **Changement cassant, conduite** : (1) vérifier que le PHP de l'hébergeur a Argon2id
+    (`php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`) : sans lui, la création de compte est
+    refusée (échec fermé, jamais de repli) ; (2) prévoir 19 Mio de mémoire par connexion
+    simultanée ; (3) rien à migrer : les empreintes se refont seules ; un outil du projet qui
+    hache un mot de passe passe par le port `PasswordHasher`.
+
 - ➕ **Atelier : `--arreter` et `--nettoyer` sans l'environnement du lancement ; gate `atelier` en
   mode complet** (2026-12-22) : `atelier/lancer.sh` donne à compose des valeurs de remplissage
   (jamais des secrets) pour arrêter ou nettoyer un atelier lancé depuis un autre shell ; il

@@ -55,7 +55,9 @@ final class SodiumSecretBox implements SecretBox
     public static function depuisConfig(array $config): self
     {
         $box = new self((string) ($config['mfa_key'] ?? ''), (string) ($config['mfa_key_anciennes'] ?? ''));
-        if (!$box->disponible() && ($config['second_factor'] ?? SecondFactorRules::EXIGE) !== SecondFactorRules::SUSPENDU) {
+        // Identité déléguée (ADR-005) : le second facteur est celui du fournisseur, la clé n'est pas exigée.
+        if (!$box->disponible() && ($config['second_factor'] ?? SecondFactorRules::EXIGE) !== SecondFactorRules::SUSPENDU
+            && ($config['identite'] ?? 'interne') !== 'oidc') {
             throw new RuntimeException('Configuration : la clé du second facteur (TODO_MFA_KEY, clé « mfa_key ») est absente.');
         }
 

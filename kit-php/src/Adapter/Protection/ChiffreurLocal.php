@@ -56,6 +56,14 @@ final class ChiffreurLocal implements Chiffreur
         return Aead::dechiffrer($cle->octets(), $contexte, $chiffre);
     }
 
+    public function indexer(string $contexte, string $valeur): string
+    {
+        // Clé d'index dérivée de la maîtresse, distincte d'elle (aucun HMAC sous la clé d'enveloppe).
+        $cleIndex = hash_hmac('sha256', 'kit-php:cle-d-index', (string) $this->maitresse, true);
+
+        return 'vault:v1:' . base64_encode(hash_hmac('sha256', $contexte . "\0" . $valeur, $cleIndex, true));
+    }
+
     public function reenvelopper(CleEnveloppee $cle): ?CleEnveloppee
     {
         return null;

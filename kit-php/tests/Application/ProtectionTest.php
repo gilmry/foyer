@@ -285,9 +285,11 @@ final class ProtectionTest extends TestCase
         $this->stockage->save('compte-a', new Todo('illisible', 'compte-a', 'pp1:cle-disparue:' . base64_encode('x'), false, new \DateTimeImmutable(), new \DateTimeImmutable()));
 
         $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
-        $bilan = (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute('compte-a');
+        $comptes = new FakeAccountStore();
+        $bilan = (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), $comptes, $protecteur))->execute('compte-a');
 
         self::assertSame(['taches' => 2, 'detruites' => 1], $bilan);
+        self::assertSame([['compte-a', false]], $comptes->reecritures, 'le courriel est réécrit sous la nouvelle clé, celui-là seulement');
         $nouvelle = $this->coffre->active('compte-a')?->id;
         self::assertNotNull($nouvelle);
         self::assertNotSame($ancienne, $nouvelle);
@@ -308,7 +310,7 @@ final class ProtectionTest extends TestCase
     {
         $protecteur = Protecteur::clair($this->ids, new FakeClock());
         $this->expectException(\LogicException::class);
-        (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur))->execute('compte-a');
+        (new RenouvelerCles(new ProtectedTodoRepository($this->stockage, $protecteur), new FakeAccountStore(), $protecteur))->execute('compte-a');
     }
 
     /** @edge — protect-existing : seules les valeurs claires héritées sont protégées, par lots, et le rejeu ne réécrit rien */
@@ -329,14 +331,15 @@ final class ProtectionTest extends TestCase
         $protecteur = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
         $proteger = new ProtegerExistant($accounts, new ProtectedTodoRepository($this->stockage, $protecteur), $protecteur);
 
-        self::assertSame(['personnes' => 3, 'taches' => 4], $proteger->execute());
+        self::assertSame(['personnes' => 3, 'taches' => 4, 'courriels' => 3], $proteger->execute());
+        self::assertSame([['compte-a', true], ['compte-b', true], ['compte-c', true]], $accounts->reecritures, 'seulement les courriels encore clairs');
         foreach (['ancien-0', 'ancien-1', 'ancien-2'] as $id) {
             self::assertStringStartsWith('pp1:', $this->brut('compte-a', $id));
         }
         self::assertStringStartsWith('pp1:', $this->brut('compte-c', 'ancien-c'));
         self::assertSame($brutDeja, $this->brut('compte-a', $deja), 'une valeur déjà protégée n\'est pas réécrite');
         self::assertSame('hérité 1', $this->proteger()->find('compte-a', 'ancien-1')?->title());
-        self::assertSame(['personnes' => 3, 'taches' => 0], $proteger->execute(), 'rejouable');
+        self::assertSame(['personnes' => 3, 'taches' => 0, 'courriels' => 0], $proteger->execute(), 'rejouable');
     }
 
     /** @negative — protect-existing aux anciens standards : refusé */
@@ -397,5 +400,29 @@ final class ProtectionTest extends TestCase
         self::assertNull($p->lire('compte-a', 'todo:x:title', $ancien));
         self::assertSame('après', $p->lire('compte-a', 'todo:y:title', $recent));
         self::assertSame(0, $this->chiffreur->desenveloppements, 'la nouvelle clé reste ouverte');
+    }
+
+    /** @security SEC-K49 — le courriel se retrouve par son index aveugle : stable, propre à son contexte, jamais le clair aux nouveaux standards */
+    public function testIndexAveugleDuCourriel(): void
+    {
+        $actif = new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock());
+        $index = $actif->indexer('courriel', 'alice@exemple.test');
+
+        self::assertStringStartsWith('vault:v1:', $index);
+        self::assertStringNotContainsString('alice', $index);
+        self::assertSame($index, (new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock()))->indexer('courriel', 'alice@exemple.test'), 'stable d\'une requête à l\'autre');
+        self::assertNotSame($index, $actif->indexer('courriel', 'bob@exemple.test'));
+        self::assertNotSame($index, $actif->indexer('autre', 'alice@exemple.test'), 'le contexte sépare les usages');
+        self::assertSame([], $this->coffre->journal, 'indexer ne crée ni ne détruit aucune clé de personne');
+        // Aux anciens standards, l'index EST le courriel (aucun service de clés requis).
+        self::assertSame('alice@exemple.test', Protecteur::clair($this->ids, new FakeClock())->indexer('courriel', 'alice@exemple.test'));
+    }
+
+    /** @negative SEC-K41 SEC-K49 — service de clés injoignable : l'index ne se replie jamais sur le clair */
+    public function testIndexIndisponibleSansRepli(): void
+    {
+        $this->chiffreur->coupe = true;
+        $this->expectException(ChiffrementIndisponibleException::class);
+        (new Protecteur(true, $this->chiffreur, $this->coffre, $this->ids, new FakeClock()))->indexer('courriel', 'alice@exemple.test');
     }
 }

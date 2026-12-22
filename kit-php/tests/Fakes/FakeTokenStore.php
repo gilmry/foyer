@@ -30,6 +30,14 @@ final class FakeTokenStore implements AccessTokenRepository
         unset($this->tokens[$tokenHash]);
     }
 
+    public function removeAllFor(string $accountId): int
+    {
+        $avant = count($this->tokens);
+        $this->tokens = array_filter($this->tokens, static fn (array $t): bool => $t['accountId'] !== $accountId);
+
+        return $avant - count($this->tokens);
+    }
+
     public function removeExpired(DateTimeImmutable $now): void
     {
         $this->tokens = array_filter($this->tokens, static fn (array $row): bool => $row['expiresAt'] > $now);

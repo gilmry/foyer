@@ -87,6 +87,21 @@ final class ChiffreurOpenBao implements Chiffreur
         return $nouvelle->versionMaitresse() === $cle->versionMaitresse() ? null : $nouvelle;
     }
 
+    /**
+     * `transit/hmac/<clé>-index/sha2-256` : la clé d'index ne quitte jamais OpenBao (importée sans
+     * rotation par harness/secrets, droit `update` seul dans la politique AppRole).
+     */
+    public function indexer(string $contexte, string $valeur): string
+    {
+        $data = $this->appeler('transit/hmac/' . rawurlencode($this->cle . '-index') . '/sha2-256', ['input' => base64_encode($contexte . "\0" . $valeur)]);
+        $index = $data['hmac'] ?? null;
+        if (!is_string($index) || !str_starts_with($index, 'vault:')) {
+            throw new ChiffrementIntegriteException('réponse de hmac illisible');
+        }
+
+        return $index;
+    }
+
     /** @param array<string,mixed> $corps @return array<string,mixed> */
     private function appeler(string $chemin, array $corps): array
     {

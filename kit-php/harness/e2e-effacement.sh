@@ -14,9 +14,14 @@
 #   5. sauvegarde du coffre prise avant, restaurée : la clé revient, `account.php replay-journal` la
 #      détruit de nouveau ;
 #   6. perte totale (OpenBao, base métier, coffre de clés) : depuis les deux sauvegardes, le dépôt
-#      et **une seule** clé age de secours, tout se reconstruit.
-# Écart avec kit-actix (ADR-002 du kit, « Ce qui reste ») : le courriel n'est pas encore chiffré ni
-# indexé à l'aveugle, et l'effacement passe par la ligne de commande, pas par l'API.
+#      et **une seule** clé age de secours, tout se reconstruit ; l'index du courriel aussi (même
+#      clé d'index, importée du dépôt) ;
+#   7. `account.php protect-existing` (rétrofit) : un compte et une tâche hérités en clair sont
+#      protégés, courriel compris ; rejouable ;
+#   8. `account.php renew-keys` (clé exposée) : nouvelle clé, tâches ET courriel réécrits dessous,
+#      ancienne clé détruite et journalisée ; la personne se retrouve et relit tout.
+# Le courriel est chiffré sous la clé de sa personne et retrouvé par son index aveugle (ADR-002,
+# point 11, SEC-K49). Écart avec kit-actix : l'effacement passe par la ligne de commande, pas par l'API.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_php_image; ensure_mysql; ensure_cles_db; ensure_secrets_image
@@ -94,13 +99,17 @@ demarrer_app
 for p in a b; do
   c=$([ "$p" = a ] && echo "$COURRIEL_A" || echo "$COURRIEL_B")
   openssl rand -hex 16 | compte create "$c" >/dev/null
+  # Le courriel est chiffré : l'identifiant de A se lit quand il est le seul compte.
+  [ "$p" = a ] && ID_COMPTE_A=$(sql "SELECT id FROM todo.accounts")
   printf 'Authorization: Bearer %s' "$(compte token "$c" 2>/dev/null)" > "$T/$p.hdr"
 done
+verifier "SEC-K49 aucun courriel en clair : chiffré sous la clé de sa personne, index aveugle" "2 0" \
+  "$(sql "SELECT count(*) FROM todo.accounts WHERE email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(sql "SELECT count(*) FROM todo.accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
+verifier "le compte se retrouve par son courriel (index aveugle), jeton délivré" 1 "$(compte token "$COURRIEL_A" 2>/dev/null | grep -c '^kit_' || true)"
 verifier "A et B écrivent" "201 201 201" "$(creer a "secret-a1") $(creer a "secret-a2") $(creer b "secret-b1")"
 verifier "chacun relit les siens" "secret-a1,secret-a2 secret-b1" "$(titres a) $(titres b)"
 verifier "aucun libellé en clair dans la base métier" "3 0" \
   "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE title LIKE 'pp1:%'") $(sql "SELECT count(*) FROM todo.todos_lignes WHERE title LIKE '%secret%'")"
-ID_COMPTE_A=$(sql "SELECT id FROM todo.accounts WHERE email = '$COURRIEL_A'")
 verifier "le coffre : deux clés enveloppées sous v1" "2 2" \
   "$(sql "SELECT count(*) FROM todo_cles.cles_personnes") $(sql "SELECT count(*) FROM todo_cles.cles_personnes WHERE cle_enveloppee LIKE 'vault:v1:%'")"
 ANCIENNE=$(sql "SELECT cle_enveloppee FROM todo_cles.cles_personnes ORDER BY cle_id LIMIT 1")
@@ -145,10 +154,10 @@ echo "[4. la sauvegarde de la base métier, restaurée, ne rend rien]"
 kit_reset_db >/dev/null
 restaurer todo < "$T/metier.sql"
 verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
-verifier "son jeton restauré répond, mais ne relit rien : sa clé n'existe plus" "200 0" "$(liste a-avant)"
-verifier "lire une de ses tâches : introuvable" 404 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos/$(sql "SELECT id FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A' LIMIT 1")")"
+verifier "SEC-K49 son jeton restauré n'ouvre plus rien : son compte, sous une clé détruite, est introuvable" 401 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos")"
+verifier "lire une de ses tâches : refusé" 401 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos/$(sql "SELECT id FROM todo.todos_lignes WHERE owner_id = '$ID_COMPTE_A' LIMIT 1")")"
 verifier "B relit les siens" "secret-b1" "$(titres b)"
-compte erase "$COURRIEL_A" >/dev/null   # l'effacement se rejoue sur la base restaurée
+verifier "SEC-K49 A est introuvable par son courriel restauré : sa clé n'existe plus" 1 "$(compte token "$COURRIEL_A" >/dev/null 2>&1; echo $?)"
 
 echo "[5. la sauvegarde du coffre, restaurée, est corrigée par le journal]"
 sql "DELETE FROM todo_cles.cles_personnes" >/dev/null
@@ -187,10 +196,40 @@ verifier "B relit tout, avec son jeton restauré" "secret-b1" "$(titres b)"
 verifier "A, effacé, reste effacé" "401" "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/todos")"
 verifier "B écrit de nouveau" 201 "$(creer b "secret-b2")"
 verifier "et relit" "secret-b1,secret-b2" "$(titres b)"
+verifier "SEC-K49 B se retrouve par son courriel : la clé d'index restaurée rend le même index" 1 "$(compte token "$COURRIEL_B" 2>/dev/null | grep -c '^kit_' || true)"
+printf 'Authorization: Bearer %s' "$(compte token "$COURRIEL_B" 2>/dev/null)" > "$T/b.hdr"
+
+echo "[7. protect-existing : les valeurs héritées en clair sont protégées, courriel compris]"
+COURRIEL_C="c-$RANDOM@exemple.test"
+openssl rand -hex 16 | kit_php php bin/account.php create "$COURRIEL_C" >/dev/null   # anciens standards : en clair
+ID_C=$(sql "SELECT id FROM todo.accounts WHERE email = '$COURRIEL_C'")
+sql "INSERT INTO todo.todos_lignes (id, owner_id, title, done, created_at, updated_at) VALUES (UUID(), '$ID_C', 'herite-c', 0, NOW(), NOW())" >/dev/null
+verifier "C est hérité en clair (courriel, index, tâche)" "1 1" \
+  "$(sql "SELECT count(*) FROM todo.accounts WHERE id = '$ID_C' AND email = email_index AND email LIKE '%@%'") $(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_C' AND title = 'herite-c'")"
+# Trois personnes : A (sa ligne revenue avec la sauvegarde, sous une clé détruite, illisible), B, C.
+verifier "account.php protect-existing" "protect-existing : 3 personne(s), 1 tâche(s), 1 courriel(s) protégé(s)" "$(compte protect-existing 2>&1 || true)"
+verifier "le courriel de C est chiffré et indexé à l'aveugle, sa tâche chiffrée" "1 1" \
+  "$(sql "SELECT count(*) FROM todo.accounts WHERE id = '$ID_C' AND email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_C' AND title LIKE 'pp1:%'")"
+printf 'Authorization: Bearer %s' "$(compte token "$COURRIEL_C" 2>/dev/null)" > "$T/c.hdr"
+verifier "C se retrouve par son courriel et relit sa tâche" "herite-c" "$(titres c)"
+verifier "rejouable : rien à refaire" "protect-existing : 3 personne(s), 0 tâche(s), 0 courriel(s) protégé(s)" "$(compte protect-existing 2>&1 || true)"
+
+echo "[8. renew-keys : nouvelle clé, tâches et courriel réécrits, ancienne clé détruite]"
+ID_B=$(sql "SELECT owner_id FROM todo.todos_lignes WHERE owner_id <> '$ID_C' AND owner_id <> '$ID_COMPTE_A' LIMIT 1")
+CLE_B_AVANT=$(sql "SELECT cle_id FROM todo_cles.cles_personnes WHERE personne_id = '$ID_B'")
+verifier "account.php renew-keys" "renew-keys : 1 personne(s), 2 tâche(s) réécrite(s), 1 ancienne(s) clé(s) détruite(s)" "$(compte renew-keys "$COURRIEL_B" 2>&1 || true)"
+CLE_B_APRES=$(sql "SELECT cle_id FROM todo_cles.cles_personnes WHERE personne_id = '$ID_B'")
+if [ -n "$CLE_B_APRES" ] && [ "$CLE_B_APRES" != "$CLE_B_AVANT" ]; then ok "une seule clé pour B, et c'est une nouvelle"; else ko "une seule clé pour B, et c'est une nouvelle"; fi
+verifier "tâches et courriel de B sous la nouvelle clé" "2 1" \
+  "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE owner_id = '$ID_B' AND title LIKE 'pp1:$CLE_B_APRES:%'") $(sql "SELECT count(*) FROM todo.accounts WHERE id = '$ID_B' AND email LIKE 'pp1:$CLE_B_APRES:%'")"
+verifier "ancienne clé journalisée (motif compromission)" 1 "$(sql "SELECT count(*) FROM todo_cles.destructions WHERE motif = 'compromission'")"
+verifier "B se retrouve par son courriel après le renouvellement" 1 "$(compte token "$COURRIEL_B" 2>/dev/null | grep -c '^kit_' || true)"
+verifier "B relit tout" "secret-b1,secret-b2" "$(titres b)"
+verifier "C n'est pas touchée" "herite-c" "$(titres c)"
 
 journaux=$(echo "$journaux_avant"; docker logs todo-web 2>&1; cat "$ROOT/var/log/"*.log 2>/dev/null || true; cat "$T"/*.log)
 if grep -qE 'secret-(a|b)[0-9]|hvs\.|s\.[A-Za-z0-9]{20,}' <<<"$journaux"; then ko "aucun libellé ni jeton dans les journaux"; else ok "aucun libellé ni jeton dans les journaux"; fi
-if grep -qF "$COURRIEL_A" <<<"$journaux"; then ko "aucun courriel dans les journaux"; else ok "aucun courriel dans les journaux"; fi
+if grep -qF "$COURRIEL_A" <<<"$journaux" || grep -qF "$COURRIEL_B" <<<"$journaux" || grep -qF "$COURRIEL_C" <<<"$journaux"; then ko "aucun courriel dans les journaux"; else ok "aucun courriel dans les journaux"; fi
 
 echo
 if [ "$echecs" -eq 0 ]; then echo "[effacement] 🟢"; else echo "[effacement] 🔴 $echecs échec(s)"; exit 1; fi

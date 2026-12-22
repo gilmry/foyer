@@ -27,6 +27,9 @@ if (is_file($vendor)) {
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use TodoApp\Adapter\Account\FixedCurrentUser;
 use TodoApp\Adapter\Account\NativePasswordHasher;
+use TodoApp\Http\ApiPlatform\Security\AccountUserProvider;
+use TodoApp\Http\ApiPlatform\Security\KitPasswordHasher;
+use TodoApp\Http\ApiPlatform\Security\SecurityUser;
 use TodoApp\Adapter\Account\PdoAccessTokenRepository;
 use TodoApp\Adapter\Account\PdoAccountRepository;
 use TodoApp\Adapter\Account\RandomTokenGenerator;
@@ -40,9 +43,15 @@ use TodoApp\Adapter\Todo\RealClock;
 use TodoApp\Adapter\Todo\UuidGenerator;
 use TodoApp\Application\Account\IssueAccessToken;
 use TodoApp\Application\Account\RegisterAccount;
+use TodoApp\Application\Account\RevoquerAcces;
 use TodoApp\Application\Account\ResolveAccessToken;
 use TodoApp\Application\Account\RevokeAccessToken;
 use TodoApp\Application\Account\TokenFingerprint;
+use TodoApp\Application\Identity\ConnecterIdentiteDeleguee;
+use TodoApp\Adapter\Identity\OidcClient;
+use TodoApp\Domain\Identity\ExternalIdentity;
+use TodoApp\Domain\Identity\IdentiteDelegueeRefuseeException;
+use Firebase\JWT\JWT;
 use TodoApp\Application\Todo\CreateTodo;
 use TodoApp\Application\Todo\DeleteTodo;
 use TodoApp\Application\Todo\GetTodo;
@@ -128,22 +137,32 @@ fwrite(STDOUT, "\n[outil de migration]\n");
 drop_all($mig);
 $migrator = new Migrator($mig, $migrations);
 $first = $migrator->up();
-check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere']);
+check('up sur base vide : toutes les migrations passent, dans l\'ordre', $first === ['0001_create_todos', '0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee']);
 check('up rejoué : aucune migration rejouée', $migrator->up() === []);
-check('les migrations passées sont tracées avec leur somme de contrôle', (int) $mig->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 6);
+check('les migrations passées sont tracées avec leur somme de contrôle', (int) $mig->query("SELECT COUNT(*) FROM schema_migrations WHERE checksum REGEXP '^[0-9a-f]{64}$'")->fetchColumn() === 9);
 $type = (string) $mig->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'todos' AND COLUMN_NAME = 'title'")->fetchColumn();
 check('0004 : le libellé tient un chiffré pp1: (TEXT, ADR-002)', strtolower($type) === 'text');
-check('down : annule la dernière (0006), puis 0005, 0004, 0003, 0002', $migrator->down() === '0006_seconde_barriere' && $migrator->down() === '0005_second_factor' && $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
+check('SEC-K50 0009 : un compte est interne (mot de passe ET index) ou délégué (émetteur ET sujet), jamais les deux', throws(PDOException::class, static fn () => $mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('mixte', 'm@exemple.test', 'm@exemple.test', 'h', '2026-01-01 00:00:00', 'https://idp', 's')"))
+    && throws(PDOException::class, static fn () => $mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('sans', 'n@exemple.test', NULL, NULL, '2026-01-01 00:00:00', NULL, NULL)")));
+$mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at, external_issuer, external_subject) VALUES ('delegue', 'd@exemple.test', NULL, NULL, '2026-01-01 00:00:00', 'https://idp', 's')");
+check('SEC-K50 0009 : la descente est refusée tant qu\'un compte délégué existe', throws(Throwable::class, static fn () => $migrator->down()) && in_array('0009_identite_deleguee', array_column(array_filter($migrator->status(), static fn (array $m): bool => $m['state'] === 'applied'), 'version'), true));
+$mig->exec("DELETE FROM accounts WHERE id = 'delegue'");
+check('down : 0009 annulée sans compte délégué (oidc_requests disparue)', $migrator->down() === '0009_identite_deleguee' && !in_array('oidc_requests', $mig->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN), true));
+$mig->exec("INSERT INTO accounts (id, email, email_index, password_hash, created_at) VALUES ('protege', 'pp1:k:AAAA', 'vault:v1:AAAA', 'h', '2026-01-01 00:00:00')");
+check('SEC-K49 0008 : la descente est refusée tant qu\'un courriel est protégé', throws(Throwable::class, static fn () => $migrator->down()) && in_array('0008_courriel_protege', array_column(array_filter($migrator->status(), static fn (array $m): bool => $m['state'] === 'applied'), 'version'), true));
+$mig->exec("DELETE FROM accounts WHERE id = 'protege'");
+check('down : puis 0008, 0007, 0006, 0005, 0004, 0003, 0002', $migrator->down() === '0008_courriel_protege' && $migrator->down() === '0007_revocation_sessions' && $migrator->down() === '0006_seconde_barriere' && $migrator->down() === '0005_second_factor' && $migrator->down() === '0004_title_protege' && $migrator->down() === '0003_attempt_windows' && $migrator->down() === '0002_accounts_and_owner');
 $columns = $mig->query('SHOW COLUMNS FROM todos')->fetchAll(PDO::FETCH_COLUMN);
 $tables = $mig->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 check('down : la colonne propriétaire et les tables de comptes ont disparu', !in_array('owner_id', $columns, true) && !in_array('accounts', $tables, true) && !in_array('access_tokens', $tables, true) && !in_array('attempt_windows', $tables, true)
     && !in_array('second_factors', $tables, true) && !in_array('recovery_codes', $tables, true) && !in_array('preauth_sessions', $tables, true)
     && !in_array('todos_lignes', $tables, true) && !in_array('todo_contexte', $tables, true));
-check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere']);
+check('up après down : les seules migrations annulées repassent (réversibles)', $migrator->up() === ['0002_accounts_and_owner', '0003_attempt_windows', '0004_title_protege', '0005_second_factor', '0006_seconde_barriere', '0007_revocation_sessions', '0008_courriel_protege', '0009_identite_deleguee']);
 if ($deux) {
     $accordes = Cloisonnement::accorder($mig, (string) $config['db']['username'], (string) $config['db_migrations']['app_host']);
     check('deux comptes : le compte des migrations accorde à l\'application les vues et les tables sans propriétaire, rien d\'autre',
         in_array('todos', $accordes, true) && in_array('mon_contexte', $accordes, true) && in_array('accounts', $accordes, true)
+        && in_array('oidc_requests', $accordes, true)
         && !in_array('todos_lignes', $accordes, true) && !in_array('todo_contexte', $accordes, true) && !in_array('schema_migrations', $accordes, true));
 }
 
@@ -179,7 +198,7 @@ $passwordA = 'mot-de-passe-' . bin2hex(random_bytes(8));
 $a = $register->execute('Alice@Exemple.test', $passwordA);
 $b = $register->execute('bob@exemple.test', 'mot-de-passe-' . bin2hex(random_bytes(8)));
 $row = $db->query("SELECT * FROM accounts WHERE email = 'alice@exemple.test'")->fetch();
-check('SEC-K01 le compte est stocké avec un hachage bcrypt, jamais le mot de passe', is_array($row) && str_starts_with((string) $row['password_hash'], '$2y$13$') && !str_contains(json_encode($row), $passwordA));
+check('SEC-K01 le compte est stocké avec un hachage Argon2id (réglages du kit), jamais le mot de passe', is_array($row) && str_starts_with((string) $row['password_hash'], '$argon2id$v=19$m=19456,t=2,p=1$') && !str_contains(json_encode($row), $passwordA));
 check('SEC-K25 le courriel se compare octet pour octet : une variante accentuée ne désigne PAS le compte', $accounts->findByEmail('álice@exemple.test') === null && $accounts->findByEmail('alicé@exemple.test') === null && $accounts->findByEmail('alice@exemple.test') !== null);
 check('… ni en SQL (collation binaire de la colonne)', (int) $db->query("SELECT COUNT(*) FROM accounts WHERE email = 'álice@exemple.test' OR email = 'ALICE@exemple.test'")->fetchColumn() === 0);
 $limiter = new TodoApp\Adapter\Account\PdoAttemptLimiter($db);
@@ -193,17 +212,43 @@ check('… la clé n\'y figure qu\'en empreinte', (int) $db->query("SELECT COUNT
 check('un courriel, un compte : le doublon est refusé', throws(EmailAlreadyUsedException::class, static fn () => $register->execute('ALICE@exemple.test', 'un-autre-mot-de-passe')));
 
 if (class_exists(PasswordHasherFactory::class)) {
-    $symfony = (new PasswordHasherFactory(['kit' => ['algorithm' => 'auto']]))->getPasswordHasher('kit');
-    check('le hacheur `auto` de Symfony vérifie un hachage du kit (compte créé par bin/account.php)', $symfony->verify((string) $row['password_hash'], $passwordA));
+    // Le hacheur que Kernel déclare (password_hashers, `id`).
+    $symfony = (new PasswordHasherFactory([SecurityUser::class => new KitPasswordHasher($native)]))->getPasswordHasher(SecurityUser::class);
+    // Un compte haché par l'ancien hacheur `auto` (bcrypt, coût 13) : il se vérifie encore et doit être rehaché.
+    $ancien = (new PasswordHasherFactory(['old' => ['algorithm' => 'bcrypt', 'cost' => 13]]))->getPasswordHasher('old')->hash($passwordA);
+    check('foyer#48 le hacheur Symfony du kit vérifie un ancien bcrypt `auto` et demande son rehachage', $symfony->verify($ancien, $passwordA) && $symfony->needsRehash($ancien) && !$symfony->needsRehash((string) $row['password_hash']));
+    check('le hacheur Symfony du kit vérifie un hachage du kit (compte créé par bin/account.php)', $symfony->verify((string) $row['password_hash'], $passwordA));
     check('… et refuse un autre mot de passe', !$symfony->verify((string) $row['password_hash'], $passwordA . 'x'));
     check('le hacheur du kit vérifie un hachage de Symfony (compte créé par l\'API)', $native->verify($symfony->hash($passwordA), $passwordA));
     $long = str_repeat('é', 60);
-    check('même pré-hachage au-delà de 72 octets, dans les deux sens', $symfony->verify($native->hash($long), $long) && $native->verify($symfony->hash($long), $long));
+    $ancienLong = (new PasswordHasherFactory(['old' => ['algorithm' => 'bcrypt', 'cost' => 13]]))->getPasswordHasher('old')->hash($long);
+    check('un ancien bcrypt de Symfony au-delà de 72 octets (pré-hachage SHA-512) se vérifie encore', $native->verify($ancienLong, $long) && !$native->verify($ancienLong, str_repeat('é', 59) . 'e'));
+    // Migration douce : le fournisseur réécrit le hachage SEULEMENT s'il n'a pas changé entre-temps.
+    $c = $register->execute('carole@exemple.test', $passwordA);
+    $db->prepare('UPDATE accounts SET password_hash = ? WHERE id = ?')->execute([$ancien, $c->id()]);
+    $provider = new AccountUserProvider($accounts);
+    $user = $provider->loadById($c->id());
+    $neuf = $symfony->hash($passwordA);
+    $db->prepare('UPDATE accounts SET password_hash = ? WHERE id = ?')->execute([$ancienLong, $c->id()]);  // changé entre-temps
+    $provider->upgradePassword($user, $neuf);
+    check('foyer#48 le rehachage n\'écrase pas un mot de passe changé entre-temps', $accounts->findById($c->id())?->passwordHash() === $ancienLong);
+    $db->prepare('UPDATE accounts SET password_hash = ? WHERE id = ?')->execute([$ancien, $c->id()]);
+    $provider->upgradePassword($provider->loadById($c->id()), $neuf);
+    check('foyer#48 le rehachage remplace l\'ancien bcrypt par l\'Argon2id', $accounts->findById($c->id())?->passwordHash() === $neuf);
+    $accounts->delete($c->id());
 } else {
     check('vendor/ présent pour vérifier la compatibilité avec le hacheur de Symfony', false);
 }
 
 $empreinte = new TokenFingerprint(bin2hex(random_bytes(32)));  // secret d'instance jetable
+$issued = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id());
+$autre = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($b->id());
+$avantA = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id());
+check('SEC-K48 révocation par l\'opérateur : les jetons du compte, et seulement les siens', (new RevoquerAcces($tokens, $accounts, $clock))->execute($a->id()) === 2
+    && (new ResolveAccessToken($tokens, $clock, $empreinte))->execute($avantA['token']) === null
+    && (new ResolveAccessToken($tokens, $clock, $empreinte))->execute($autre['token']) === $b->id());
+check('… et les sessions du compte, datées en base (colonne sessions_revoquees_a)', $accounts->findById($a->id())?->sessionsRevoqueesA() !== null && $accounts->findById($b->id())?->sessionsRevoqueesA() === null);
+(new RevokeAccessToken($tokens, $empreinte))->execute($autre['token']);
 $issued = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $empreinte))->execute($a->id());
 $resolve = new ResolveAccessToken($tokens, $clock, $empreinte);
 $stored = $db->query('SELECT * FROM access_tokens')->fetchAll();
@@ -216,6 +261,41 @@ $fresh = (new IssueAccessToken($tokens, new RandomTokenGenerator(), $clock, $emp
 check('émettre un jeton purge les jetons échus', (int) $db->query('SELECT COUNT(*) FROM access_tokens')->fetchColumn() === 1);
 (new RevokeAccessToken($tokens, $empreinte))->execute($fresh);
 check('SEC-K03 un jeton révoqué ne se résout plus', $resolve->execute($fresh) === null);
+
+// ---------------------------------------------------------------------------------------------
+fwrite(STDOUT, "\n[identité déléguée : compte et signature du jeton d'identité (ADR-005)]\n");
+$connecter = new ConnecterIdentiteDeleguee($accounts, $clock, $ids);
+$courrielA = $a->email();
+$sujet = 'sujet-' . bin2hex(random_bytes(4));
+$delegue = $connecter->execute(ExternalIdentity::of('https://idp.exemple.test/realms/kit', $sujet, $courrielA));
+$ligne = $db->query("SELECT password_hash, email_index, external_issuer FROM accounts WHERE id = " . $db->quote($delegue->id()))->fetch();
+check('SEC-K50 compte délégué créé sans mot de passe ni index, distinct du compte interne au même courriel', $delegue->id() !== $a->id() && $ligne['password_hash'] === null && $ligne['email_index'] === null && $ligne['external_issuer'] === 'https://idp.exemple.test/realms/kit');
+check('SEC-K50 findByEmail rend le compte interne, jamais le délégué', $accounts->findByEmail($courrielA)?->id() === $a->id());
+check('SEC-K50 seconde connexion du même sujet : même compte', $connecter->execute(ExternalIdentity::of('https://idp.exemple.test/realms/kit', $sujet, $courrielA))->id() === $delegue->id());
+check('SEC-K50 le compte délégué se relit (courriel, aucun hachage)', $accounts->findById($delegue->id())?->passwordHash() === '' && $accounts->findById($delegue->id())?->email() === $courrielA);
+$accounts->delete($delegue->id());
+
+$jwk = static function ($cle, string $kid): array {
+    $d = openssl_pkey_get_details($cle)['rsa'];
+    $b = static fn (string $x): string => rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+
+    return ['kty' => 'RSA', 'kid' => $kid, 'use' => 'sig', 'alg' => 'RS256', 'n' => $b($d['n']), 'e' => $b($d['e'])];
+};
+$k1 = openssl_pkey_new(['private_key_bits' => 2048]);
+$k2 = openssl_pkey_new(['private_key_bits' => 2048]);
+openssl_pkey_export($k1, $prive1);
+openssl_pkey_export($k2, $prive2);
+$symetrique = str_repeat('s', 32);
+$jeu = ['keys' => [$jwk($k1, 'k1'), ['kty' => 'oct', 'kid' => 'sym', 'alg' => 'HS256', 'k' => rtrim(strtr(base64_encode($symetrique), '+/', '-_'), '=')]]];
+$rev = ['sub' => 's', 'exp' => time() + 60];
+$b64 = static fn (string $x): string => rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+$refuse = static fn (string $jeton): bool => throws(IdentiteDelegueeRefuseeException::class, static fn () => OidcClient::verifierSignature($jeu, $jeton));
+check('SEC-K50 jeton signé par la clé publiée du fournisseur : signature acceptée', (OidcClient::verifierSignature($jeu, JWT::encode($rev, $prive1, 'RS256', 'k1'))['sub'] ?? null) === 's');
+check('SEC-K50 jeton signé par une AUTRE clé sous le même identifiant : refusé', $refuse(JWT::encode($rev, $prive2, 'RS256', 'k1')));
+check('SEC-K50 identifiant de clé inconnu : refusé', $refuse(JWT::encode($rev, $prive1, 'RS256', 'k9')));
+check('SEC-K50 alg none : refusé', $refuse($b64('{"alg":"none","kid":"k1"}') . '.' . $b64((string) json_encode($rev)) . '.'));
+check('SEC-K50 HMAC sur une clé symétrique publiée : refusé (asymétrique seulement)', $refuse(JWT::encode($rev, $symetrique, 'HS256', 'sym')));
+check('SEC-K50 jeton échu au-delà de la tolérance : refusé', $refuse(JWT::encode(['sub' => 's', 'exp' => time() - 120], $prive1, 'RS256', 'k1')));
 
 // ---------------------------------------------------------------------------------------------
 /** @param callable():TodoRepository $repoFactory */

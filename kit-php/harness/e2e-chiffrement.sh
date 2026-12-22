@@ -35,11 +35,13 @@ demarrer() { # $1 = variante, $2 = adaptateur HTTP, $3 = persistance ; écrit $T
     openbao) env+=(-e TODO_PROTECTION=par-personne -e CHIFFREMENT=openbao "${OB[@]}") ;;
   esac
   kit_reset_db >/dev/null; kit_reset_cles_db >/dev/null
+  ENV_COURANT="${env[*]}"
   kit_serve "$http" "$pers" "${env[@]}"
   local p; p="$(openssl rand -hex 16)"
+  # L'outil des comptes tourne dans la même variante que l'instance : le courriel y est protégé.
   for qui in a b; do
-    printf '%s\n' "$p" | kit_php php bin/account.php create "$qui@exemple.test" >/dev/null
-    printf 'Authorization: Bearer %s' "$(kit_php php bin/account.php token "$qui@exemple.test" 2>/dev/null)" > "$T/$qui.hdr"
+    printf '%s\n' "$p" | KIT_RUN_ENV="${env[*]}" kit_php php bin/account.php create "$qui@exemple.test" >/dev/null
+    printf 'Authorization: Bearer %s' "$(KIT_RUN_ENV="${env[*]}" kit_php php bin/account.php token "$qui@exemple.test" 2>/dev/null)" > "$T/$qui.hdr"
   done
 }
 creer() { # $1 = qui, $2 = libellé ; rend l'identifiant
@@ -71,7 +73,8 @@ for variante in clair local openbao; do
   case "$variante" in
     clair)
       assert "@security témoin : la variante clair stocke bien du clair" "$TITRE" "$brut"
-      assert "@security témoin : aucun coffre touché" 0 "$cles" ;;
+      assert "@security témoin : aucun coffre touché" 0 "$cles"
+      assert "@security témoin SEC-K49 : en clair, le courriel est son propre index" 2 "$(sql "SELECT count(*) FROM todo.accounts WHERE email = email_index AND email LIKE '%@exemple.test'")" ;;
     *)
       if grep -qF "$TITRE" <<<"$brut"; then ko "@security SEC-K40 aucun libellé en clair en base"; else ok "@security SEC-K40 aucun libellé en clair en base"; fi
       assert "@security SEC-K40 valeur protégée pp1:" pp1 "${brut%%:*}"
@@ -79,6 +82,8 @@ for variante in clair local openbao; do
       prefixe=$([ "$variante" = local ] && echo 'local:' || echo 'vault:v1:')
       assert "@security SEC-K43 le coffre ne tient que des clés enveloppées ($prefixe)" 2 \
         "$(sql "SELECT count(*) FROM todo_cles.cles_personnes WHERE cle_enveloppee LIKE '$prefixe%'")"
+      assert "@security SEC-K49 courriels chiffrés (pp1:) et indexés à l'aveugle (vault:v1:), aucun en clair" "2 0" \
+        "$(sql "SELECT count(*) FROM todo.accounts WHERE email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(sql "SELECT count(*) FROM todo.accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
       if sql "SHOW TABLES FROM todo" | grep -q cles_personnes; then ko "@security le coffre est hors de la base métier"; else ok "@security le coffre est hors de la base métier"; fi ;;
   esac
 done
@@ -106,6 +111,12 @@ done
 c="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/todos" -H "@$T/a.hdr" -H 'Content-Type: application/json' --data-binary '{"title":"x"}')"
 assert "@negative SEC-K41 écriture sans service de clés → 503 (jamais écrite en clair)" 503 "$c"
 assert "@negative SEC-K41 rien d'écrit en clair" 0 "$(sql "SELECT count(*) FROM todo.todos_lignes WHERE title = 'x'")"
+jeton="$(KIT_RUN_ENV="$ENV_COURANT" kit_php php bin/account.php token a@exemple.test 2>/dev/null; echo " $?")"
+case "$jeton" in
+  kit_*) ko "@negative SEC-K49 sans service de clés, l'index du courriel ne se replie pas sur le clair" ;;
+  *" 0") ko "@negative SEC-K49 sans service de clés, l'index du courriel ne se replie pas sur le clair (code 0)" ;;
+  *) ok "@negative SEC-K49 sans service de clés, le compte n'est pas retrouvé par son courriel en clair (refus)" ;;
+esac
 
 # @negative — l'instance repasse en `clair` sur des données protégées : 503, jamais le chiffré.
 echo "[@negative données protégées, instance en clair]"

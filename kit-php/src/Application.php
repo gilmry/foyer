@@ -180,8 +180,15 @@ final class Application
             return new FixedCurrentUser(null);
         }
         $resolve = new ResolveAccessToken($this->services->tokens(), $this->services->clock(), $this->services->tokenFingerprint());
+        $id = $resolve->execute($token);
+        // Le compte doit encore exister et se lire : restauré d'une sauvegarde après son effacement,
+        // sa clé détruite le rend introuvable (SEC-K49), et son jeton restauré n'ouvre plus rien.
+        // apiplatform fait de même en chargeant l'utilisateur. La clé ouverte ici sert à la requête.
+        if ($id !== null && $this->services->accounts()->findById($id) === null) {
+            $id = null;
+        }
 
-        return new FixedCurrentUser($resolve->execute($token));
+        return new FixedCurrentUser($id);
     }
 
     /** `limit` absent, ou entier de 1 à ListTodos::MAX_LIMIT écrit en chiffres (contrat). */
