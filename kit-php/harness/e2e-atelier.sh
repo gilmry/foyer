@@ -33,12 +33,15 @@ NODE_IMAGE="node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP" AGENT_HARNAIS=shell
 export ATELIER_KIT_SECRET="$(openssl rand -hex 32)"
 export ATELIER_TODO_MFA_KEY="$(openssl rand -hex 32)"
+# Mode complet, comme atelier/lancer.sh : la base et le back sont au profil `complet` ; sans lui,
+# compose ne les démarre pas et Vite ne trouve pas `back` (défaut corrigé le 2026-12-22).
+export COMPOSE_PROFILES=complet ATELIER_MODE=complet ATELIER_API=http://back:8080
 dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
 
 fin() {
   local code=$?
   if [ "$code" != 0 ]; then echo "--- derniers journaux ---"; dc logs --tail 30 2>/dev/null || true; fi
-  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  COMPOSE_PROFILES=complet,maquette dc down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$COPIE"
   exit "$code"
 }

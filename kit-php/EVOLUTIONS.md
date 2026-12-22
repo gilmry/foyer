@@ -13,6 +13,13 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-20 (nivellement des kits : sécurité outillée)
 
+- ➕ **Atelier : `--arreter` et `--nettoyer` sans l'environnement du lancement ; gate `atelier` en
+  mode complet** (2026-12-22) : `atelier/lancer.sh` donne à compose des valeurs de remplissage
+  (jamais des secrets) pour arrêter ou nettoyer un atelier lancé depuis un autre shell ; il
+  échouait sur `ATELIER_KIT_SECRET`. `harness/e2e-atelier.sh` démarre la base et le back du profil
+  `complet`, comme `lancer.sh` (sans lui, Vite ne trouvait pas `back`). Facultatif : reprendre les
+  deux fichiers.
+
 - ➕ **Outillage aligné entre kits** : `harness/sast_verdict.py` identique octet pour octet à celui
   de kit-fastapi (`.rs` parmi les extensions analysées, style f-string ; sans effet sur ce kit) ;
   `harness/run-contract.sh` identique à celui de kit-actix : les opérations de navigation du client

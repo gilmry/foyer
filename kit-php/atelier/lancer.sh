@@ -25,15 +25,22 @@ arret() { echo "atelier : $*" >&2; exit 1; }
 command -v docker >/dev/null || arret "docker introuvable"
 docker compose version >/dev/null 2>&1 || arret "docker compose introuvable"
 
+# Arrêter n'a besoin d'aucun secret, mais compose interpole TOUTE la composition avant `down` et
+# refuse une variable obligatoire absente : on lui donne des valeurs de remplissage (jamais des
+# secrets, elles ne démarrent rien). Défaut corrigé le 2026-12-22 : `--arreter` et `--nettoyer`
+# échouaient sur ATELIER_KIT_SECRET quand l'atelier n'était pas lancé depuis ce shell.
+ARRET=(env ATELIER_KIT_SECRET="${ATELIER_KIT_SECRET:-arret}" ATELIER_TODO_MFA_KEY="${ATELIER_TODO_MFA_KEY:-arret}"
+  TTYD_USER="${TTYD_USER:-arret}" TTYD_PASS="${TTYD_PASS:-arret}" "${TOUS[@]}")
+
 case "${1:-}" in
-  --arreter)  "${TOUS[@]}" down; exit 0 ;;
-  --nettoyer) "${TOUS[@]}" down -v --rmi local; exit 0 ;;
+  --arreter)  "${ARRET[@]}" down; exit 0 ;;
+  --nettoyer) "${ARRET[@]}" down -v --rmi local; exit 0 ;;
   --maquette)
     # Changer de mode : on arrête l'autre profil, pour ne pas laisser un back tourner pour rien.
-    "${TOUS[@]}" stop base back >/dev/null 2>&1 || true
+    "${ARRET[@]}" stop base back >/dev/null 2>&1 || true
     export COMPOSE_PROFILES=maquette ATELIER_MODE=maquette ATELIER_API=http://simulation:4010 ;;
   "")
-    "${TOUS[@]}" stop simulation >/dev/null 2>&1 || true
+    "${ARRET[@]}" stop simulation >/dev/null 2>&1 || true
     export COMPOSE_PROFILES=complet ATELIER_MODE=complet ATELIER_API=http://back:8080 ;;
   *) arret "option inconnue : $1 (--maquette, --arreter ou --nettoyer)" ;;
 esac
