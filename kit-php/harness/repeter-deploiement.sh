@@ -92,7 +92,12 @@ docker exec "$CIBLE" cat /etc/ssl/kit/cert.pem > "$TMP/cert.pem"
 export CURL_CA_BUNDLE="$TMP/cert.pem"
 
 echo "▶ base gérée : MariaDB (le login « $DB » et sa base seront créés par le script, par l'API)"
-for _ in $(seq 1 90); do echo 'SELECT 1;' | admin_sql >/dev/null 2>&1 && break; sleep 1; done
+# Par TCP : le serveur temporaire de l'initialisation n'écoute que sur le socket, puis s'arrête et
+# laisse place au serveur final ; un SELECT par le socket peut réussir juste avant ce creux.
+for _ in $(seq 1 90); do
+  echo 'SELECT 1;' | docker exec -i "$BASE_DB" sh -c 'exec mariadb -h127.0.0.1 -uroot -p"$MARIADB_ROOT_PASSWORD"' >/dev/null 2>&1 && break
+  sleep 1
+done
 VERSION_BASE="$(echo 'SELECT VERSION();' | admin_sql | tail -1)"
 echo "  · $VERSION_BASE (image mariadb:lts)"
 # Ce que fait l'hébergeur quand son API crée un login et une base. Le mot de passe arrive par
