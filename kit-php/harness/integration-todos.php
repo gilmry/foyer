@@ -291,7 +291,9 @@ fwrite(STDOUT, "\n[seconde barrière (ADR-004)]\n");
 $proprietaires = $mig->query("SELECT c.TABLE_NAME FROM information_schema.COLUMNS c JOIN information_schema.TABLES t
     ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
     WHERE c.TABLE_SCHEMA = DATABASE() AND c.COLUMN_NAME = 'owner_id' AND t.TABLE_TYPE = 'BASE TABLE' ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
-check('catalogue : les tables à propriétaire sont todos_lignes et todo_contexte, rien d\'autre', $proprietaires === ['todo_contexte', 'todos_lignes']);
+$proprietaires = array_values(array_unique(array_map('strval', $proprietaires)));
+sort($proprietaires, SORT_STRING);  // l'ordre du catalogue dépend de la collation du moteur
+check('catalogue : les tables à propriétaire sont todos_lignes et todo_contexte, rien d\'autre (vu : ' . implode(', ', $proprietaires) . ')', $proprietaires === ['todo_contexte', 'todos_lignes']);
 $vues = [];
 foreach ($mig->query('SELECT TABLE_NAME, SECURITY_TYPE, CHECK_OPTION, LOWER(VIEW_DEFINITION) AS d FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE()')->fetchAll() as $v) {
     $vues[(string) $v['TABLE_NAME']] = $v;
