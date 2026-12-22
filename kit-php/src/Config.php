@@ -67,8 +67,8 @@ final class Config
             'mfa_key_anciennes' => '',
             // Identité (ADR-005) : `interne` (défaut) ou `oidc`, déléguée à un fournisseur OpenID
             // Connect (code d'autorisation + PKCE). En `oidc` : ni connexion par mot de passe, ni
-            // inscription, ni second facteur du kit (celui du fournisseur fait foi) ; adaptateur
-            // apiplatform seulement (vanilla ne sert que le jeton porteur).
+            // inscription, ni second facteur du kit (celui du fournisseur fait foi). Servie par les
+            // deux adaptateurs : vanilla y garde sa session en base (web_sessions).
             'identite' => 'interne',
             'oidc' => [
                 'issuer' => '',
@@ -190,9 +190,6 @@ final class Config
      */
     private static function validerOidc(array $config): void
     {
-        if ($config['http'] !== 'apiplatform') {
-            throw new RuntimeException('Configuration : l\'identité déléguée (TODO_IDENTITE=oidc) n\'est servie que par l\'adaptateur apiplatform ; vanilla ne sert que le jeton porteur (ADR-005).');
-        }
         foreach (['issuer' => 'OIDC_ISSUER', 'client_id' => 'OIDC_CLIENT_ID', 'client_secret' => 'OIDC_CLIENT_SECRET', 'redirect_uri' => 'OIDC_REDIRECT_URI'] as $key => $name) {
             if ((string) $config['oidc'][$key] === '') {
                 throw new RuntimeException(sprintf('Configuration : identité déléguée sans %s.', $name));

@@ -64,12 +64,13 @@ JSON borné, `DELETE` → 204, erreurs au format problème, champ inconnu → 40
   de 60 s à 1 h), inscription sans oracle (202), sessions expirées par l'application, contrôle de
   l'en-tête `Origin` (CSRF).
   Documentation OpenAPI : `GET /api/docs.jsonopenapi`. Gate : `bash harness/e2e-apiplatform.sh`.
-- `vanilla` : routeur maison (`src/Application.php`), sans Composer. **Jeton porteur seulement**,
-  vérifié contre la même table ; ni session, ni connexion par mot de passe, ni inscription, ni
-  émission de jeton (ADR-001 dit pourquoi). Les opérations qu'il sert sont listées dans
-  `Application::OPERATIONS` (avec le schéma de sécurité de chacune) ; le routeur refuse toute autre
-  en 404, et le gate `verify` (C1) vérifie qu'elles sont au contrat sans y être plus ouvertes.
-  Gate : `bash harness/e2e-smoke.sh`.
+- `vanilla` : routeur maison (`src/Application.php`), sans Composer. En identité interne, **jeton
+  porteur seulement**, vérifié contre la même table ; ni session, ni connexion par mot de passe, ni
+  inscription, ni émission de jeton (ADR-001 dit pourquoi). Les opérations qu'il sert sont listées
+  dans `Application::OPERATIONS` (avec le schéma de sécurité de chacune) ; le routeur refuse toute
+  autre en 404, et le gate `verify` (C1) vérifie qu'elles sont au contrat sans y être plus
+  ouvertes. En identité déléguée, `Application::OPERATIONS_DELEGUEES`, jugée de même : le contrat
+  d'apiplatform, session gardée en base (ci-dessous). Gate : `bash harness/e2e-smoke.sh`.
 
 ### Persistance — choix enfichable (clé `persistence`, variable `TODO_PERSISTENCE`)
 
@@ -103,7 +104,8 @@ fait foi ; le harnais passe par les variables.
 - `identite` (`TODO_IDENTITE`) : `interne` (défaut) | `oidc`, identité déléguée à un fournisseur
   OpenID Connect (ci-dessous). `oidc` exige `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`
   (fichier d'environnement, jamais en argument), `OIDC_REDIRECT_URI` (et `OIDC_ISSUER_INTERNE` si
-  le fournisseur est joint par un autre nom) ; incomplète, ou avec vanilla : refus de démarrer.
+  le fournisseur est joint par un autre nom) ; incomplète : refus de démarrer. Servie par les deux
+  adaptateurs.
 - `var_dir` : journaux (`log/kit.log`), sessions. Jamais le répertoire temporaire du système.
   Les compteurs d'essais sont en base (table `attempt_windows`).
 - `login_ip_limit` (50 par minute, 0 = aucun), `session_idle` (7200 s), `session_max` (43200 s).
@@ -124,7 +126,7 @@ Le site déployé chez l'hébergeur est à un compte (son API n'en crée qu'un).
 
 ## Identité déléguée (ADR-005, SEC-K50)
 
-`TODO_IDENTITE=oidc` (apiplatform seulement) : code d'autorisation, client confidentiel, PKCE S256,
+`TODO_IDENTITE=oidc` (les deux adaptateurs) : code d'autorisation, client confidentiel, PKCE S256,
 `state` et `nonce` ; la demande en cours en base (`oidc_requests`, état en empreinte seulement,
 consommée une fois) ; jeton d'identité vérifié par `firebase/php-jwt` (BSD-3-Clause), algorithmes
 asymétriques seulement, revendications par `OidcRules`. Le compte est désigné par (émetteur,
@@ -134,7 +136,12 @@ ni index de courriel. Connexion, inscription et routes du second facteur : 403 (
 session ; la déconnexion rend `{endSessionUrl}`. Fournisseur injoignable : `/#connexion-indisponible`
 au retour, 503 au départ. L'îlot montre l'écran de connexion déléguée et suit les `navigations`
 du client généré. Gate : `bash harness/e2e-oidc.sh` (Keycloak dev, `todo-keycloak-php` sur
-127.0.0.1:18182). vanilla ne sert pas l'identité déléguée : écart motivé dans l'ADR-005.
+127.0.0.1:18182), la même liste d'assertions sur apiplatform puis sur vanilla. Sur vanilla
+(SEC-K51), le retour ouvre une session gardée en base (`web_sessions`, migration 0010 : empreinte
+HMAC de l'aléa du cookie `kit_session`, `session_idle` et `session_max`, révocation SEC-K48, compte
+effacé), origine contrôlée sur les requêtes non sûres, jeton porteur émis depuis une session de
+moins de cinq minutes ; les dépendances Composer y sont chargées en mode `oidc` seulement (503
+sans elles).
 
 ## Protection par personne (ADR-002, foyer#59)
 
@@ -186,7 +193,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 
 | Gate | Commande | DB requise |
 |---|---|---|
-| `verify` (G1/G2/H1/C1/P1/D1/R1/K1 ; R1 : toute table à `owner_id` des migrations est derrière une vue DEFINER, CASCADED CHECK OPTION, liée à `CONNECTION_ID()`, `harness/barriere_de_ligne.php` ; C1 par opération servie : chaque opération de `Application::OPERATIONS` (vanilla) est au contrat sans y être plus ouverte, `harness/contrat_servi.py`, les opérations du contrat que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; apiplatform est jugé par la même règle au démarrage de chaque cible jetable, sur la documentation qu'il produit ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py`) | `bash harness/run-verify.sh` | non |
+| `verify` (G1/G2/H1/C1/P1/D1/R1/K1 ; R1 : toute table à `owner_id` des migrations est derrière une vue DEFINER, CASCADED CHECK OPTION, liée à `CONNECTION_ID()`, `harness/barriere_de_ligne.php` ; C1 par opération servie : chaque opération de `Application::OPERATIONS` et `OPERATIONS_DELEGUEES` (vanilla) est au contrat sans y être plus ouverte, `harness/contrat_servi.py`, les opérations du contrat que vanilla ne sert pas dans `harness/rapports/contrat/a-servir.txt` ; apiplatform est jugé par la même règle au démarrage de chaque cible jetable, sur la documentation qu'il produit ; P1 : dans un projet dérivé (registre Foyer dont l'origine est écrite), plus aucune variable `TODO_*`, inopérante dans le kit, `harness/residus_kit.py`) | `bash harness/run-verify.sh` | non |
 | `plancher` (secrets par Gitleaks, SBOM CycloneDX back et front par Trivy, rattachés au commit ; SCA en rapport de jalon, non bloquant ; rapports dans `harness/rapports/plancher/`) | `bash harness/run-plancher.sh` | non (Docker ; réseau pour la base de Trivy) |
 | `lint` (PHPStan niveau 5 (JSON) et, pour les îlots, ESLint avec eslint-plugin-svelte et typescript-eslint (SARIF, `harness/lint-front.sh`, configuration `frontend-todos/eslint.config.mjs`, foyer#85), **rapport d'exigence de jalon, non bloquant** ; `harness/rapports/lint/`) | `bash harness/run-lint.sh` | — |
 | `sast` (Opengrep sans réseau, règles locales `harness/sast/*.yml` (SARIF) sur `src/`, `bin/` et `frontend-todos/src` (`front.yml`, le même que kit-fastapi) ; **plancher, échec fermé** (`harness/sast_verdict.py`) : rouge sur tout constat absent de `harness/sast/acceptes.txt`, un tri périmé ou sans raison, une ligne au tri pour une règle `sans_exception`, une règle déclarée non chargée, une erreur ou une notification d'Opengrep (règle illisible), un fichier du produit non analysé, un `.semgrepignore`, ou sans rapport ; `nosemgrep` désactivé ; `harness/rapports/sast/` ; raisons : `harness/sast/TRIAGE.md`) | `bash harness/run-sast.sh` (le gate lui-même : `bash harness/sast-autotest.sh`, témoins `harness/sast/temoins/` ; tests du harnais : `python3 -I harness/tests_harnais.py`) | non |
@@ -202,7 +209,7 @@ Aucun PHP local requis : tout passe par Docker, images **publiques** construites
 | `visuel` (goldens Chromium) | `bash harness/run-visual.sh` (`VISUAL_MODE=capture` pour régénérer) | **oui** |
 | `deploiement` (répétition locale, 4 combinaisons) | `bash harness/repeter-deploiement.sh` | MariaDB jetable |
 | `doc-vivante` (preuve de valeur ; bloquant, dans `ci.sh`) | `bash harness/run-demo.sh` → `harness/demo/vitrine/` | **oui** |
-| `oidc` (identité déléguée, ADR-005 : Keycloak dev, PKCE, demande à usage unique, compte jamais rattaché par le courriel, routes par mot de passe et du second facteur en 403, fournisseur injoignable, écran de connexion déléguée dans l'îlot par Chromium ; vanilla refusé au démarrage ; rien de secret en base ni au journal) | `bash harness/e2e-oidc.sh` | **oui** + Keycloak (auto) |
+| `oidc` (identité déléguée, ADR-005 : Keycloak dev, PKCE, demande à usage unique, compte jamais rattaché par le courriel, routes par mot de passe et du second facteur en 403, fournisseur injoignable, écran de connexion déléguée dans l'îlot par Chromium ; la même liste sur apiplatform puis vanilla (session en base, SEC-K51) ; rien de secret en base ni au journal) | `bash harness/e2e-oidc.sh` | **oui** + Keycloak (auto) |
 | `k8s` (architecture Sluis, ADR-006 : k3d jetable, zones production et confiance, OpenBao raft, MySQL par zone, image FrankenPHP non-root sans shell scannée par Trivy sans exception, e2e-apiplatform contre le cluster en HTTPS, seconde barrière sur la base du cluster, réseau fermé, Pod Security, effacement, perte totale reconstruite depuis une clé age ; `KIT_K8S=0 bash harness/ci.sh` le saute et le dit ; `K8S_GARDER=1` laisse le cluster d'un passage rouge pour le diagnostic : le kubeconfig est dans le dossier affiché, à effacer ensuite avec `k3d cluster delete kit-php-gate` ; `deploiement/k8s/README.md`) | `bash harness/e2e-k8s.sh` | k3d (auto) |
 | `atelier` (l'atelier de retouche UX démarre, recharge, garde l'architecture et le périmètre ; hors `ci.sh`) | `bash harness/e2e-atelier.sh` | MySQL de l'atelier |
 | `maquette` (la maquette cliquable démarre sans base ni back : l'îlot par Vite sur l'API simulée depuis le contrat et ses exemples, 404 hors contrat, 422 déclaré sur un corps invalide, session de maquette, voyant en arbitrage si le contrat change ; sur une copie jetable du kit) | `bash harness/e2e-maquette.sh` | non (image Prism épinglée, projet compose à lui, détruit en fin) |

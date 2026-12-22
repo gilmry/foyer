@@ -13,9 +13,11 @@ harness/run-verify.sh après harness/verify.php. Bibliothèque standard seule.
   opérations du contrat que vanilla ne sert pas sont écrites dans
   `harness/rapports/contrat/a-servir.txt` (connexion, inscription, émission de jeton : par décision,
   ADR-001 §6 ; il n'y a donc pas de `CONTRAT_COMPLET` ici, apiplatform sert tout le contrat).
+  En identité déléguée (ADR-005), `Application::OPERATIONS_DELEGUEES` (`servi-vanilla-oidc.json`)
+  est jugée de même.
 - P1 : un projet dérivé ne garde aucune variable du kit d'exemple (harness/residus_kit.py).
 
-    python3 -I harness/verify_c1_p1.py <servi-vanilla.json>
+    python3 -I harness/verify_c1_p1.py <servi-vanilla.json> <servi-vanilla-oidc.json>
 """
 from __future__ import annotations
 
@@ -73,7 +75,7 @@ SECOND_FACTEUR = {
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1:
+    if len(argv) != 2:
         sys.exit(__doc__.rsplit("\n", 2)[-2])
     contrat = json.loads((ROOT / "openapi" / "todos.openapi.json").read_text(encoding="utf-8"))
     try:
@@ -93,6 +95,16 @@ def main(argv: list[str]) -> int:
         sortie.mkdir(parents=True, exist_ok=True)
         (sortie / "a-servir.txt").write_text("".join(o + "\n" for o in a_servir), encoding="utf-8")
         print(f"  vanilla sert {gardees} opération(s) sur {total} ; les autres : harness/rapports/contrat/a-servir.txt")
+    try:
+        servi_oidc = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        servi_oidc = None
+    if not servi_oidc or not servi_oidc.get("paths"):
+        echecs.append("C1: opérations servies par vanilla en identité déléguée illisibles (Application::OPERATIONS_DELEGUEES)")
+    else:
+        echecs += ["C1: vanilla en identité déléguée, " + e for e in ecarts(contrat, servi_oidc)]
+        _, gardees, total = reduire(contrat, servi_oidc)
+        print(f"  vanilla en identité déléguée sert {gardees} opération(s) sur {total}")
     echecs += regle_p1(ROOT)
     for e in echecs:
         print("  ✗ " + e)

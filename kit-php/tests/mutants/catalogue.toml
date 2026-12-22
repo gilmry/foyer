@@ -450,3 +450,53 @@ avant = "        $compte = $this->accounts->findByExternal($identite->issuer, $i
 apres = "        $compte = $this->accounts->findByExternal($identite->issuer, $identite->subject) ?? $this->accounts->findByEmail($identite->email);"
 tests = ["tests/Unit/IdentiteDelegueeTest.php"]
 note = "Rattachement par le courriel : quiconque contrôle ce courriel chez le fournisseur prend le compte interne."
+
+[[mutant]]
+id = "M-SEC-K51-1"
+protege = "SEC-K51"
+cwe = ["CWE-1463"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || $now - $session['lastSeenAt'] > $this->inactivite"
+apres = "            || false"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session vanilla oubliée sur un poste partagé reste ouverte : l'inactivité n'est plus bornée."
+
+[[mutant]]
+id = "M-SEC-K51-2"
+protege = "SEC-K51"
+cwe = ["CWE-1463"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || $now - $session['createdAt'] > $this->duree"
+apres = "            || false"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session vanilla volée et rejouée sans cesse vit indéfiniment : la durée maximale n'est plus bornée."
+
+[[mutant]]
+id = "M-SEC-K51-3"
+protege = "SEC-K51"
+cwe = ["CWE-1464"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || ($revoquees !== null && $session['createdAt'] <= $revoquees)) {"
+apres = "            || false) {"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "La révocation des accès par l'opérateur (SEC-K48) laisse vivre les sessions vanilla ouvertes avant elle."
+
+[[mutant]]
+id = "M-SEC-K51-4"
+protege = "SEC-K51"
+cwe = ["CWE-287"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "        if ($recente && $now - $session['createdAt'] > SecondFactorRules::SESSION_RECENTE) {"
+apres = "        if (false) {"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session ancienne (volée) émet un jeton porteur de trente jours : la session récente n'est plus exigée."
+
+[[mutant]]
+id = "M-SEC-K51-5"
+protege = "SEC-K51"
+cwe = ["CWE-1464"]
+fichier = "src/Application/Account/FermerSession.php"
+avant = "            $this->sessions->remove($this->fingerprint->of($valeur));"
+apres = "            $this->fingerprint->of($valeur);"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "La déconnexion efface le cookie mais laisse la session valide en base : une copie du cookie la rouvre."
