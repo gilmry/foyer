@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace TodoApp\Adapter\Account;
 
+use TodoApp\Domain\Account\AttemptCounter;
+use TodoApp\Domain\Account\SecondFactorRules;
+
 use PDO;
 use RuntimeException;
 
@@ -16,7 +19,7 @@ use RuntimeException;
  * partage réseau (NFS), où un verrou de fichier n'est pas garanti. Le verrou de la base, lui, se
  * comporte de la même façon sur le poste et chez l'hébergeur : la preuve locale vaut pour les deux.
  */
-final class PdoAttemptLimiter
+final class PdoAttemptLimiter implements AttemptCounter
 {
     public function __construct(private readonly PDO $db)
     {
@@ -41,6 +44,25 @@ final class PdoAttemptLimiter
             $retryAfter = $stamps === [] ? $now : min($stamps) + $windowSeconds;
 
             return [$stamps, ['accepted' => $accepted, 'used' => $used, 'retryAfter' => $retryAfter]];
+        });
+    }
+
+    /**
+     * Verrouillage croissant (ADR-003, point 5) : les échecs des 24 dernières heures ; à partir du
+     * cinquième, l'essai est refusé tant que court l'attente comptée depuis le dernier (60 s
+     * doublées, plafond 1 h). Un essai refusé n'est pas inscrit : il ne prolonge pas le verrou.
+     */
+    public function reserveFailure(string $key, int $maintenant): array
+    {
+        return $this->locked($key, static function (array $stamps) use ($maintenant): array {
+            $stamps = array_values(array_filter($stamps, static fn (int $t): bool => $t > $maintenant - SecondFactorRules::MEMOIRE_ECHECS));
+            $attente = $stamps === [] ? 0 : max($stamps) + SecondFactorRules::dureeVerrou(count($stamps)) - $maintenant;
+            if ($attente > 0 && count($stamps) >= SecondFactorRules::SEUIL_VERROU) {
+                return [$stamps, ['accepted' => false, 'retryAfter' => $attente]];
+            }
+            $stamps[] = $maintenant;
+
+            return [$stamps, ['accepted' => true, 'retryAfter' => 0]];
         });
     }
 
@@ -90,8 +112,8 @@ final class PdoAttemptLimiter
         } finally {
             $this->db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);
             if (random_int(1, 200) === 1) {
-                // Ménage : les compteurs que plus personne n'a touchés depuis une heure.
-                $this->db->prepare('DELETE FROM attempt_windows WHERE updated_at < ?')->execute([time() - 3600]);
+                // Ménage : les compteurs que plus personne n'a touchés depuis un jour (mémoire des échecs).
+                $this->db->prepare('DELETE FROM attempt_windows WHERE updated_at < ?')->execute([time() - SecondFactorRules::MEMOIRE_ECHECS]);
             }
         }
     }

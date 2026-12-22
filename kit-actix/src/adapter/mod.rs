@@ -75,8 +75,47 @@ fn parse_ts(s: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(s).map(|d| d.with_timezone(&Utc)).unwrap_or_else(|_| Utc::now())
 }
 
+/// Unité de travail des todos (ADR-008, seconde barrière) : une transaction qui déclare d'abord
+/// son propriétaire, lu par la politique de ligne de la base. `true` : la variable est bornée à la
+/// transaction, elle disparaît au COMMIT et ne fuit pas vers la requête suivante du pool.
+pub(crate) async fn unite_de_travail<'p>(pool: &'p PgPool, owner_id: &str) -> Result<sqlx::Transaction<'p, sqlx::Postgres>, RepoError> {
+    let mut tx = pool.begin().await.map_err(|e| RepoError::Panne(e.to_string()))?;
+    sqlx::query("SELECT set_config('todo.owner_id', $1, true)")
+        .bind(owner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
+    Ok(tx)
+}
+
+/// Les propriétaires qui ont au moins un todo. Sous la politique de ligne, une requête sur les todos
+/// sans propriétaire déclaré ne voit rien (ADR-008) : on part des comptes, et chacun regarde ses
+/// propres todos dans son unité de travail. Rend la même liste qu'avant la seconde barrière.
+pub(crate) async fn proprietaires_des_todos(pool: &PgPool) -> Result<Vec<String>, RepoError> {
+    let comptes: Vec<String> = sqlx::query_scalar("SELECT id FROM accounts ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .map_err(|e| RepoError::Panne(e.to_string()))?;
+    let mut owners = Vec::new();
+    for id in comptes {
+        let mut tx = unite_de_travail(pool, &id).await?;
+        let a: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM todos WHERE owner_id = $1)")
+            .bind(&id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| RepoError::Panne(e.to_string()))?;
+        tx.commit().await.map_err(|e| RepoError::Panne(e.to_string()))?;
+        if a {
+            owners.push(id);
+        }
+    }
+    Ok(owners)
+}
+
 /// Adaptateur CQRS (SQL pur). Côté lecture et écriture séparés (méthodes `query_*` / `cmd_*`).
-/// Chaque requête porte `owner_id = $1` : le cloisonnement est dans le SQL, pas après coup.
+/// Première barrière : chaque requête porte `owner_id = $1`, le cloisonnement est dans le SQL.
+/// Seconde barrière (ADR-008) : chaque requête passe par une unité de travail qui déclare son
+/// propriétaire ; la politique de ligne ne rend et n'accepte que ses lignes, même sans le filtre.
 pub struct CqrsTodoRepository {
     pool: PgPool,
 }
@@ -88,66 +127,83 @@ impl CqrsTodoRepository {
 
     // --- Côté LECTURE (queries) ---
     async fn query_find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
+        let mut tx = unite_de_travail(&self.pool, owner_id).await?;
         let row = sqlx::query_as::<_, TodoRow>(
             "SELECT id, owner_id, title, done, created_at, updated_at FROM todos WHERE owner_id = $1 AND id = $2",
         )
         .bind(owner_id)
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| RepoError::Panne(e.to_string()))?;
+        tx.commit().await.map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(row.map(TodoRow::into_domain))
     }
 
     async fn query_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError> {
+        let mut tx = unite_de_travail(&self.pool, owner_id).await?;
         let rows = sqlx::query_as::<_, TodoRow>(
             "SELECT id, owner_id, title, done, created_at, updated_at FROM todos WHERE owner_id = $1 ORDER BY created_at, id",
         )
         .bind(owner_id)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| RepoError::Panne(e.to_string()))?;
+        tx.commit().await.map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(rows.into_iter().map(TodoRow::into_domain).collect())
     }
 
     // --- Côté ÉCRITURE (commands) ---
-    // La mise à jour n'a lieu que si la ligne existante appartient au même propriétaire : un
-    // identifiant déjà pris par un autre compte n'est jamais réattribué ni modifié.
+    // La mise à jour ne vise que la ligne de ce propriétaire ; à défaut, l'insertion ne fait rien si
+    // l'identifiant existe déjà : un identifiant pris par un autre compte n'est ni modifié ni
+    // réattribué. (Pas de `ON CONFLICT DO UPDATE` : sous la politique de ligne, la ligne d'autrui en
+    // conflit lèverait une erreur au lieu d'être laissée.)
     async fn cmd_save(&self, todo: &TodoStocke) -> Result<(), RepoError> {
-        sqlx::query(
-            "INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, done = EXCLUDED.done, updated_at = EXCLUDED.updated_at
-             WHERE todos.owner_id = EXCLUDED.owner_id",
-        )
-        .bind(&todo.id)
-        .bind(&todo.owner_id)
-        .bind(&todo.title)
-        .bind(todo.done)
-        .bind(parse_ts(&todo.created_at))
-        .bind(parse_ts(&todo.updated_at))
-        .execute(&self.pool)
-        .await
-        .map_err(|e| RepoError::Panne(e.to_string()))?;
+        let mut tx = unite_de_travail(&self.pool, &todo.owner_id).await?;
+        let maj = sqlx::query("UPDATE todos SET title = $1, done = $2, updated_at = $3 WHERE owner_id = $4 AND id = $5")
+            .bind(&todo.title)
+            .bind(todo.done)
+            .bind(parse_ts(&todo.updated_at))
+            .bind(&todo.owner_id)
+            .bind(&todo.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| RepoError::Panne(e.to_string()))?;
+        if maj.rows_affected() == 0 {
+            sqlx::query(
+                "INSERT INTO todos (id, owner_id, title, done, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (id) DO NOTHING",
+            )
+            .bind(&todo.id)
+            .bind(&todo.owner_id)
+            .bind(&todo.title)
+            .bind(todo.done)
+            .bind(parse_ts(&todo.created_at))
+            .bind(parse_ts(&todo.updated_at))
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| RepoError::Panne(e.to_string()))?;
+        }
+        tx.commit().await.map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(())
     }
 
     async fn cmd_delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError> {
+        let mut tx = unite_de_travail(&self.pool, owner_id).await?;
         sqlx::query("DELETE FROM todos WHERE owner_id = $1 AND id = $2")
             .bind(owner_id)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(|e| RepoError::Panne(e.to_string()))?;
+        tx.commit().await.map_err(|e| RepoError::Panne(e.to_string()))?;
         Ok(())
     }
 }
 
 impl TodoStore for CqrsTodoRepository {
     async fn owners(&self) -> Result<Vec<String>, RepoError> {
-        sqlx::query_scalar("SELECT DISTINCT owner_id FROM todos WHERE owner_id IS NOT NULL")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| RepoError::Panne(e.to_string()))
+        proprietaires_des_todos(&self.pool).await
     }
     async fn find(&self, owner_id: &str, id: &str) -> Result<Option<TodoStocke>, RepoError> {
         self.query_find(owner_id, id).await

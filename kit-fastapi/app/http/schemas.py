@@ -47,6 +47,31 @@ class AccountView(BaseModel):
     email: str
 
 
+class LoginView(BaseModel):
+    """`step` : `complete` (session ouverte), `mfa` (code du second facteur attendu) ou
+    `enrolement` (second facteur à enrôler) — ADR-003."""
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    email: str
+    step: str
+
+
+class CodeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str
+
+
+class EnrolmentView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    secret: str
+    otpauthUri: str
+
+
+class RecoveryCodesView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recoveryCodes: list[str]
+
+
 class TokenView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str
@@ -55,8 +80,27 @@ class TokenView(BaseModel):
 
 
 class LogoutResult(BaseModel):
+    """`endSessionUrl` : identité déléguée (ADR-006), adresse de fin de session chez le
+    fournisseur, où le front envoie le navigateur ; None en mode interne."""
     loggedOut: bool
+    endSessionUrl: str | None = None
+
+
+class AuthConfig(BaseModel):
+    """Mode d'identité de l'instance (ADR-006) : `interne` ou `oidc` ; inscription ouverte ?"""
+    mode: str
+    registration: bool
+
+
+class EraseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: str
+
+
+class EraseResult(BaseModel):
+    erased: bool
 
 
 class Health(BaseModel):
     status: str
+    secondFactor: str

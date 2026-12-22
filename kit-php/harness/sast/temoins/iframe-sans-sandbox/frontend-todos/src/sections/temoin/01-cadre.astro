@@ -1,0 +1,5 @@
+---
+const html = Astro.props.html;
+---
+<iframe sandbox="" srcdoc={html} title="Message"></iframe>
+<iframe srcdoc={html} title="Message"></iframe> <!-- SAST-ROUGE -->

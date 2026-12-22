@@ -49,7 +49,17 @@ final class Front
             // Le secret de l'instance est exigé par les deux adaptateurs : il porte la clé des
             // empreintes de jetons (TokenFingerprint). Sans lui, l'API ne sert rien.
             new \TodoApp\Application\Account\TokenFingerprint((string) $config['secret']);
+            // Hors `suspendu`, la clé du second facteur aussi (ADR-003, point 3).
+            Services::exigerCleSecondFacteur($config);
             if ($config['http'] === 'vanilla') {
+                if ($config['identite'] === 'oidc') {
+                    // L'identité déléguée vérifie la signature du jeton d'identité par firebase/php-jwt
+                    // (Composer) : sans les dépendances, l'API ne sert rien (échec fermé, 503).
+                    if (!is_file($root . '/vendor/autoload.php')) {
+                        throw new \RuntimeException('Configuration : identité déléguée sans les dépendances Composer (vendor/).');
+                    }
+                    require_once $root . '/vendor/autoload.php';
+                }
                 (new Application(new Services($config)))->handle();
 
                 return;

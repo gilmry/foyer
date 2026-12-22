@@ -34,10 +34,12 @@ export interface HTTPValidationError {
 
 export interface Health {
   status: string;
+  secondFactor: string;
 }
 
 export interface LogoutResult {
   loggedOut: boolean;
+  endSessionUrl?: string | null;
 }
 
 export interface TodoCreateInput {
@@ -56,6 +58,25 @@ export interface TodoView {
   updatedAt: string;
 }
 
+export interface LoginView {
+  id: string;
+  email: string;
+  step: string;
+}
+
+export interface CodeInput {
+  code: string;
+}
+
+export interface EnrolmentView {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodesView {
+  recoveryCodes: string[];
+}
+
 export interface TokenView {
   token: string;
   tokenType: string;
@@ -70,11 +91,24 @@ export interface ValidationError {
   ctx?: unknown;
 }
 
+export interface EraseInput {
+  confirmation: string;
+}
+
+export interface EraseResult {
+  erased: boolean;
+}
+
+export interface AuthConfig {
+  mode: string;
+  registration: boolean;
+}
+
 /** Schémas de sécurité du contrat (components.securitySchemes). */
 export const securitySchemes = {
   "bearerAuth": {
     "type": "http",
-    "description": "Jeton opaque délivré par POST /api/auth/token.",
+    "description": "Jeton opaque délivré par POST /api/auth/token, depuis une session récente.",
     "scheme": "bearer"
   },
   "sessionCookie": {
@@ -82,6 +116,12 @@ export const securitySchemes = {
     "description": "Session du front, posée par POST /api/auth/login (HttpOnly, SameSite=Strict, Secure).",
     "in": "cookie",
     "name": "__Host-todo_session"
+  },
+  "preauthCookie": {
+    "type": "apiKey",
+    "description": "Session partielle du second facteur, posée par POST /api/auth/login quand un code ou un enrôlement est attendu (dix minutes) ; n'ouvre que les routes du second facteur.",
+    "in": "cookie",
+    "name": "__Host-todo_preauth"
   }
 } as const;
 
@@ -90,13 +130,30 @@ export const operationSecurity = {
   "health": [],
   "register": [],
   "login": [],
-  "issueToken": [],
+  "authConfig": [],
+  "verifySecondFactor": [
+    "preauthCookie"
+  ],
+  "startSecondFactorEnrolment": [
+    "preauthCookie",
+    "sessionCookie"
+  ],
+  "confirmSecondFactorEnrolment": [
+    "preauthCookie",
+    "sessionCookie"
+  ],
+  "issueToken": [
+    "sessionCookie"
+  ],
   "logout": [
     "bearerAuth",
     "sessionCookie"
   ],
   "me": [
     "bearerAuth",
+    "sessionCookie"
+  ],
+  "eraseAccount": [
     "sessionCookie"
   ],
   "listTodos": [
@@ -121,6 +178,12 @@ export const operationSecurity = {
   ]
 } as const;
 
+/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais une requête du transport. */
+export const navigations = {
+  "oidcStart": "/api/auth/oidc/start",
+  "oidcCallback": "/api/auth/oidc/callback"
+} as const;
+
 export interface ClientOptions {
   /** Jeton porteur d'un client d'API. Sans lui, l'identité est le cookie de session du navigateur. */
   bearerToken?: string;
@@ -134,14 +197,24 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/health`, { method: 'GET' }) as Promise<Health>,
     register: (input: CredentialsInput): Promise<AccountView> =>
       transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
-    login: (input: CredentialsInput): Promise<AccountView> =>
-      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
-    issueToken: (input: CredentialsInput): Promise<TokenView> =>
-      transport(`api/auth/token`, { method: 'POST', body: JSON.stringify(input) }) as Promise<TokenView>,
+    login: (input: CredentialsInput): Promise<LoginView> =>
+      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<LoginView>,
+    authConfig: (): Promise<AuthConfig> =>
+      transport(`api/auth/config`, { method: 'GET' }) as Promise<AuthConfig>,
+    verifySecondFactor: (input: CodeInput): Promise<AccountView> =>
+      transport(`api/auth/second-factor/verify`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    startSecondFactorEnrolment: (): Promise<EnrolmentView> =>
+      transport(`api/auth/second-factor/enrolment`, { method: 'POST' }) as Promise<EnrolmentView>,
+    confirmSecondFactorEnrolment: (input: CodeInput): Promise<RecoveryCodesView> =>
+      transport(`api/auth/second-factor/enrolment/confirm`, { method: 'POST', body: JSON.stringify(input) }) as Promise<RecoveryCodesView>,
+    issueToken: (): Promise<TokenView> =>
+      transport(`api/auth/token`, { method: 'POST' }) as Promise<TokenView>,
     logout: (): Promise<LogoutResult> =>
       transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
     me: (): Promise<AccountView> =>
       transport(`api/auth/me`, { method: 'GET', headers: bearer() }) as Promise<AccountView>,
+    eraseAccount: (input: EraseInput): Promise<EraseResult> =>
+      transport(`api/auth/me`, { method: 'DELETE', body: JSON.stringify(input) }) as Promise<EraseResult>,
     listTodos: (): Promise<TodoList> =>
       transport(`api/todos`, { method: 'GET', headers: bearer() }) as Promise<TodoList>,
     createTodo: (input: TodoCreateInput): Promise<TodoView> =>

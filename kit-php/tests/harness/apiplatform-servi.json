@@ -1,0 +1,167 @@
+{
+ "paths": {
+  "/api/auth/config": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/auth/oidc/callback": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/auth/oidc/start": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/auth/second-factor/enrolment": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     },
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/auth/second-factor/enrolment/confirm": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     },
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/auth/second-factor/verify": {
+   "post": {
+    "security": [
+     {
+      "preauthCookie": []
+     }
+    ]
+   }
+  },
+  "/api/health": {
+   "get": {
+    "security": []
+   }
+  },
+  "/api/login": {
+   "post": {
+    "security": []
+   }
+  },
+  "/api/logout": {
+   "post": {
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/me": {
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "delete": {
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/register": {
+   "post": {
+    "security": []
+   }
+  },
+  "/api/todos": {
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "post": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  },
+  "/api/todos/{id}": {
+   "get": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "delete": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   },
+   "patch": {
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  },
+  "/api/tokens": {
+   "post": {
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ]
+   }
+  },
+  "/api/tokens/current": {
+   "delete": {
+    "security": [
+     {
+      "bearerToken": []
+     }
+    ]
+   }
+  }
+ }
+}

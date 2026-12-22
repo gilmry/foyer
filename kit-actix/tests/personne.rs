@@ -79,7 +79,7 @@ async fn local_ne_persiste_aucun_clair() {
     }
 }
 
-#[tokio::test] // @negative — service de clés arrêté : Indisponible, aucun champ renvoyé
+#[tokio::test] // SEC-K15 @negative — service de clés arrêté : Indisponible, aucun champ renvoyé
 async fn service_de_cles_arrete() {
     let c = EnPanne(Local::new());
     let repo = FakeRepo::default();

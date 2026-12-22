@@ -5,6 +5,7 @@
 //! - `DATABASE_URL` (ou `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) — obligatoire ;
 //! - `HTTP_HOST`, `HTTP_PORT` — adresse d'écoute (IPv4 ou IPv6), `127.0.0.1:8080` par défaut ;
 //! - `TODO_PERSISTENCE` — `cqrs` (défaut) ou `orm` ;
+//! - `TODO_HTTP` — adaptateur HTTP : `actix` (défaut) ou `axum` ; mêmes routes, même contrat ;
 //! - `PUBLIC_DIR` — dossier du front statique, `./public` par défaut ;
 //! - `TODO_MIGRER=1` — applique les migrations manquantes avant d'écouter (posé par le lanceur au
 //!   seul démarrage qui suit un déploiement) ;
@@ -19,13 +20,14 @@ use std::sync::Arc;
 use actix_web::{web, App, HttpServer};
 use todo::adapter::chiffrement::{ChiffreurChoisi, Compteurs};
 use todo::adapter::coffre::{self, ProtectionMontee};
+use todo::adapter::identity::second_facteur::BoiteAes;
 use todo::adapter::identity::Argon2Hasher;
 use todo::adapter::oidc::{OidcClient, OidcConfig};
 use todo::adapter::{connect_pool, connect_pool_lazy, migrations, Persistance};
 use todo::domain::identity::IdentityMode;
 use todo::http::auth::IdentityConfig;
 use todo::http::mesure::{self, Mesure};
-use todo::http::{configure, en_tetes_securite, AppState};
+use todo::http::{configure, en_tetes_securite, journal_reponses, AppState};
 
 /// Refus de démarrer : un message d'une ligne qui nomme la cause, jamais la valeur d'un secret,
 /// et le code de sortie « erreur de configuration » (78).
@@ -34,8 +36,35 @@ fn refus(message: impl std::fmt::Display) -> ! {
     std::process::exit(78);
 }
 
-#[actix_web::main]
-async fn main() -> std::io::Result<()> {
+/// Adaptateur HTTP retenu (`TODO_HTTP`).
+#[derive(Clone, Copy, PartialEq)]
+enum Http {
+    Actix,
+    Axum,
+}
+
+fn main() -> std::io::Result<()> {
+    let http = match std::env::var("TODO_HTTP").unwrap_or_default().trim().to_lowercase().as_str() {
+        "" | "actix" => Http::Actix,
+        "axum" => Http::Axum,
+        autre => refus(format!("TODO_HTTP invalide : « {autre} » (attendu : actix ou axum)")),
+    };
+    match http {
+        // actix : un système actix, un fil par travailleur (comme `#[actix_web::main]`).
+        Http::Actix => actix_web::rt::System::new().block_on(async {
+            let (state, host, port, public) = composer(http).await;
+            servir_actix(state, host, port, public).await
+        }),
+        // Axum : un environnement tokio à plusieurs fils.
+        Http::Axum => tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(async {
+            let (state, host, port, public) = composer(http).await;
+            todo::http::axum::servir(state, &host, port, &public).await
+        }),
+    }
+}
+
+/// Composition : base, migrations, persistance, identité, protection, mesure, adresse d'écoute.
+async fn composer(http: Http) -> (AppState, String, u16, String) {
     // Migrer exige la base tout de suite ; sinon, connexion à la demande (le serveur démarre et
     // répond 503 tant que la base est injoignable).
     let migrer = std::env::var("TODO_MIGRER").as_deref() == Ok("1");
@@ -54,6 +83,12 @@ async fn main() -> std::io::Result<()> {
             OidcConfig::from_env().and_then(OidcClient::new).unwrap_or_else(|e| refus(format!("identité déléguée : {e}"))),
         ),
     };
+    // Second facteur (ADR-009) : la clé d'instance est exigée en mode interne, sauf sous
+    // `suspendu` ; en mode `oidc`, le second facteur est celui du fournisseur.
+    let boite_mfa = match identity.mode {
+        IdentityMode::Internal => BoiteAes::depuis_env(identity.second_facteur).unwrap_or_else(|e| refus(format!("second facteur : {e}"))),
+        IdentityMode::Delegated => None,
+    };
     let compteurs = Arc::new(Compteurs::default());
     let protection = ProtectionMontee::depuis_env(compteurs.clone()).unwrap_or_else(|e| refus(format!("protection : {e}")));
     if let (true, Some(cles)) = (migrer, protection.pool()) {
@@ -71,19 +106,25 @@ async fn main() -> std::io::Result<()> {
     };
     let public = std::env::var("PUBLIC_DIR").unwrap_or_else(|_| "./public".into());
     eprintln!(
-        "écoute sur {host} port {port}, persistance {}, protection {}, identité {}, inscription {}",
+        "écoute sur {host} port {port}, http {}, persistance {}, protection {}, identité {}, inscription {}, second facteur {}",
+        if http == Http::Axum { "axum" } else { "actix" },
         persistance.nom(),
         protection.niveau.as_str(),
         identity.mode.as_str(),
-        if identity.registration_open { "ouverte" } else { "fermée" }
+        if identity.registration_open { "ouverte" } else { "fermée" },
+        identity.second_facteur_affiche()
     );
     let hasher = Argon2Hasher::new();
-    let state = AppState { pool, persistance, mesure, identity, hasher, oidc, protection: Arc::new(protection) };
+    let state = AppState { pool, persistance, mesure, identity, hasher, oidc, protection: Arc::new(protection), boite_mfa };
+    (state, host, port, public)
+}
 
+async fn servir_actix(state: AppState, host: String, port: u16, public: String) -> std::io::Result<()> {
     HttpServer::new(move || {
         let avec_mesure = state.mesure.is_some();
         App::new()
             .wrap(en_tetes_securite())
+            .wrap(actix_web::middleware::from_fn(journal_reponses))
             .app_data(web::Data::new(state.clone()))
             .configure(configure)
             .configure(|cfg| {

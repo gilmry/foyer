@@ -124,7 +124,8 @@
           rouge: 'Architecture : rouge, à corriger',
           arbitrage: 'Arbitrage : la retouche touche le contrat ou le domaine',
         }[v.statut] ?? `Voyant : ${v.statut}`;
-        document.getElementById('mode').textContent = 'Retouche : base et back réels';
+        document.getElementById('mode').textContent = v.mode === 'maquette'
+          ? 'Maquette : API simulée depuis le contrat, sans état' : 'Retouche : base et back réels';
         document.getElementById('voyant-rapport').textContent =
           `${v.commande}  (${new Date(v.quand).toLocaleTimeString('fr')})\n\n${v.rapport}`;
       } catch {

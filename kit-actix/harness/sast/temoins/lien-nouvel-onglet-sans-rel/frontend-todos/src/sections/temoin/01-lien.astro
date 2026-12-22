@@ -1,0 +1,5 @@
+---
+const u = Astro.props.u;
+---
+<a href={u} target="_blank" rel="noopener noreferrer">Muet</a>
+<a href={u} target="_blank">Sans rel</a> <!-- SAST-ROUGE -->

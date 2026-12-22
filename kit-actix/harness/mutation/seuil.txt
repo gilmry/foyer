@@ -1,0 +1,5 @@
+# Seuil du gate `mutation` (harness/run-mutation.sh) : score minimal, en pour cent, des mutants
+# tués parmi les mutants jugés (tués + survivants), sur le périmètre de run-mutation.sh. Mesuré le
+# 2026-12-20 (voir TRIAGE.md).
+# Cliquet : on le relève quand le score monte, on ne le baisse que par une décision tracée.
+100

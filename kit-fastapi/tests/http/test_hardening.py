@@ -13,13 +13,18 @@ from starlette.testclient import TestClient
 
 os.environ.setdefault("TODO_SECRET_KEY", "k" * 40)
 os.environ["TODO_SERVE_STATIC"] = "1"
+# Ces tests portent sur le premier temps : sans facteur enrôlé, `facultatif` ouvre la session.
+# Le second facteur sur HTTP : tests/http/test_second_factor_http.py.
+os.environ.setdefault("TODO_SECOND_FACTEUR", "facultatif")
+os.environ.setdefault("TODO_MFA_KEY", "ab" * 32)
 
 from app.adapter import factory  # noqa: E402
 from app.adapter.factory import Persistence  # noqa: E402
 from app.http import common  # noqa: E402
 from app.http.hardening import Hardening  # noqa: E402
 from tests.fakes.fake_identity import (  # noqa: E402
-    FakeAccountRepository, FakeLoginAttempts, FakeTokenRepository)
+    FakeAccountRepository, FakeLoginAttempts, FakeRecoveryCodeRepository, FakeSecondFactorRepository,
+    FakeTokenRepository)
 from tests.fakes.fake_repository import FakeTodoRepository  # noqa: E402
 
 REQUIRED = ("strict-transport-security", "x-content-type-options", "x-frame-options",
@@ -41,10 +46,20 @@ class _Calls:
         return call
 
 
+def _protecteur_clair():
+    """Anciens standards (ADR-005) : titres en clair, effacement par suppression des lignes."""
+    from app.adapter.protection.chiffreurs import SansEffet
+    from app.domain.protection.protection import Protecteur, Protection, SansCoffre
+    from tests.fakes.fake_clock import FakeClock
+    from tests.fakes.fake_id_generator import FakeIdGenerator
+    return Protecteur(Protection.CLAIR, SansEffet(), SansCoffre(), FakeIdGenerator(), FakeClock())
+
+
 @pytest.fixture(params=["fastapi", "starlette"])
 def world(request, monkeypatch):
     module = importlib.import_module("app.http.api" if request.param == "fastapi" else "app.http.starlette_app")
-    state = Persistence(_Calls(), FakeAccountRepository(), FakeTokenRepository(), FakeLoginAttempts())
+    state = Persistence(_Calls(), FakeAccountRepository(), FakeTokenRepository(), FakeLoginAttempts(),
+                        FakeSecondFactorRepository(), FakeRecoveryCodeRepository(), _protecteur_clair())
 
     from contextlib import contextmanager
 
@@ -61,10 +76,22 @@ def world(request, monkeypatch):
     return client, state, monkeypatch
 
 
+ORIGINE = {"Origin": "https://kit.exemple.test"}
+
+
+def porteur(client, email: str) -> str:
+    """Connexion par le formulaire (session), puis jeton porteur depuis cette session récente.
+    Le cookie est retiré du client : la suite n'est identifiée que par ce qu'elle présente."""
+    assert client.post("/api/auth/login", json={"email": email, "password": SECRET}).status_code == 200
+    reponse = client.post("/api/auth/token", headers=ORIGINE)
+    client.cookies.clear()
+    assert reponse.status_code == 200, reponse.text
+    return reponse.json()["token"]
+
+
 def _bearer(client) -> dict:
     client.post("/api/auth/register", json={"email": "a@exemple.test", "password": SECRET})
-    token = client.post("/api/auth/token", json={"email": "a@exemple.test", "password": SECRET}).json()["token"]
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {porteur(client, 'a@exemple.test')}"}
 
 
 def test_security_headers_on_page_api_and_errors(world) -> None:  # @security SEC-K12
@@ -134,7 +161,7 @@ def test_database_failure_gives_generic_500(world) -> None:  # @security SEC-K13
             assert fuite not in response.text
         assert "x-content-type-options" in response.headers
     health = client.get("/api/health")
-    assert health.status_code == 503 and health.json() == {"status": "indisponible"}
+    assert health.status_code == 503 and health.json() == {"status": "indisponible", "secondFactor": "facultatif"}
 
 
 def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security SEC-K10
@@ -167,8 +194,24 @@ def test_session_cookie_attributes_and_origin_check(world) -> None:  # @security
     assert client.get("/api/todos", headers={"Authorization": f"Bearer {value}"}).status_code == 401
 
     out = client.post("/api/auth/logout", headers={**session, "Origin": "https://kit.exemple.test"})
-    assert out.status_code == 200 and out.json() == {"loggedOut": True}
+    assert out.status_code == 200 and out.json() == {"loggedOut": True, "endSessionUrl": None}
     assert client.get("/api/todos", headers=session).status_code == 401  # session révoquée côté serveur
+
+
+def test_le_jeton_porteur_s_obtient_par_la_session_seule(world) -> None:  # @security SEC-K35
+    client, state, _ = world
+    identifiants = {"email": "a@exemple.test", "password": SECRET}
+    client.post("/api/auth/register", json=identifiants)
+    sur_mot_de_passe = client.post("/api/auth/token", json=identifiants)
+    assert sur_mot_de_passe.status_code == 401 and "token" not in sur_mot_de_passe.text
+    jeton = porteur(client, "a@exemple.test")
+    par_jeton = client.post("/api/auth/token", headers={"Authorization": f"Bearer {jeton}"})
+    assert par_jeton.status_code == 401 and par_jeton.json() == {"error": "Reconnexion requise."}
+    client.post("/api/auth/login", json=identifiants)
+    for entetes in ({}, {"Origin": "https://pirate.exemple.test"}):
+        assert client.post("/api/auth/token", headers=entetes).status_code == 403  # requête forgée
+    client.cookies.clear()
+    assert sum(1 for t in state.tokens.by_hash.values() if t.kind == "bearer") == 1
 
 
 def test_registration_closed_by_default(world) -> None:  # @security SEC-K09
@@ -208,7 +251,7 @@ def test_json_content_type_is_required(world) -> None:  # @negative
     for content_type in ("text/plain", "application/x-www-form-urlencoded"):
         response = client.post("/api/todos", content=b'{"title":"x"}', headers={**headers, "Content-Type": content_type})
         assert response.status_code == 422, content_type
-    response = client.post("/api/auth/token", content=b'{"email":"a@exemple.test","password":"' + SECRET.encode() + b'"}',
+    response = client.post("/api/auth/login", content=b'{"email":"a@exemple.test","password":"' + SECRET.encode() + b'"}',
                            headers={"Content-Type": "text/plain"})
     assert response.status_code == 422
     assert state.todos.todos.count() == 0
@@ -220,7 +263,7 @@ def test_body_size_is_bounded(world) -> None:  # @security SEC-K14
     big = client.post("/api/todos", json={"title": "x" * 20000}, headers=headers)
     assert big.status_code == 413 and big.json() == {"error": "Corps trop volumineux."}
     assert "x-content-type-options" in big.headers
-    huge_login = client.post("/api/auth/token", json={"email": "a@exemple.test", "password": "x" * 20000})
+    huge_login = client.post("/api/auth/login", json={"email": "a@exemple.test", "password": "x" * 20000})
     assert huge_login.status_code == 413
     chunked = client.post("/api/todos", content=iter([b'{"title":', b'"x"}']),
                           headers={**headers, "Content-Type": "application/json"})
@@ -279,7 +322,6 @@ def test_unstorable_text_is_a_validation_error_not_a_500(world) -> None:  # @neg
     plain = {"Content-Type": "application/json"}
     for body in (b'{"email":"a\\u0000@exemple.test","password":"' + SECRET.encode() + b'"}',
                  b'{"email":"a@exemple.test","password":"\\ud800' + SECRET.encode() + b'"}'):
-        assert client.post("/api/auth/token", content=body, headers=plain).status_code == 401
         assert client.post("/api/auth/login", content=body, headers=plain).status_code == 401
         assert client.post("/api/auth/register", content=body, headers=plain).status_code == 400
     assert state.todos.todos.count() == 0
@@ -297,3 +339,34 @@ def test_public_url_is_required_outside_development(monkeypatch) -> None:  # @se
     monkeypatch.setenv("TODO_ENV", "development")
     monkeypatch.delenv("TODO_PUBLIC_URL", raising=False)
     assert config.public_origin() is None
+
+
+def test_effacer_son_compte_depuis_une_session_seulement(world) -> None:  # @security SEC-K42
+    client, state, _ = world
+    client.post("/api/auth/register", json={"email": "e@exemple.test", "password": SECRET})
+    jeton = porteur(client, "e@exemple.test")
+    corps = {"confirmation": "effacer mon compte"}
+    # Un jeton porteur n'efface pas : la session de navigateur est exigée.
+    refus = client.request("DELETE", "/api/auth/me", json=corps, headers={"Authorization": f"Bearer {jeton}"})
+    assert refus.status_code == 401
+    assert client.post("/api/auth/login", json={"email": "e@exemple.test", "password": SECRET}).status_code == 200
+    mauvaise = client.request("DELETE", "/api/auth/me", json={"confirmation": "oui"}, headers=ORIGINE)
+    assert mauvaise.status_code == 400
+    assert state.accounts.find_by_email("e@exemple.test") is not None
+    reponse = client.request("DELETE", "/api/auth/me", json=corps, headers=ORIGINE)
+    assert reponse.status_code == 200 and reponse.json() == {"erased": True}
+    assert state.accounts.find_by_email("e@exemple.test") is None
+    assert client.post("/api/auth/login", json={"email": "e@exemple.test", "password": SECRET}).status_code == 401
+
+
+def test_service_de_cles_injoignable_donne_503_sans_donnee(world) -> None:  # @security SEC-K41
+    from app.domain.protection.protection import ProtectionIndisponible
+    client, state, _ = world
+    entete = _bearer(client)
+
+    class Coupe:
+        def find_all(self, owner_id):
+            raise ProtectionIndisponible("injoignable")
+    state.todos.todos = Coupe()
+    reponse = client.get("/api/todos", headers=entete)
+    assert reponse.status_code == 503 and reponse.json() == {"error": "Service de clés indisponible."}

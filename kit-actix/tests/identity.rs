@@ -9,7 +9,21 @@ use todo::domain::identity::{
     Account, AccountRecord, AccountRepository, CurrentUser, Email, ExternalIdentity, Lock, Locked, PasswordHasher,
     TokenGenerator, TokenKind, TokenRepository, BEARER_TTL_S, SESSION_TTL_S,
 };
+use todo::domain::second_facteur::{Reglage, SecondFactor, SecondFactorRepository, SESSION_RECENTE_S};
 use todo::domain::{Clock, IdGenerator, RepoError};
+
+/// Aucun facteur enrôlé (second facteur suspendu dans ces tests).
+struct AucunFacteur;
+impl SecondFactorRepository for AucunFacteur {
+    async fn active(&self, _: &str) -> Result<Option<SecondFactor>, RepoError> { Ok(None) }
+    async fn pending(&self, _: &str) -> Result<Option<SecondFactor>, RepoError> { Ok(None) }
+    async fn open_enrolment(&self, _: &SecondFactor) -> Result<(), RepoError> { Ok(()) }
+    async fn activate(&self, _: &str, _: i64, _: i64, _: i64) -> Result<bool, RepoError> { Ok(false) }
+    async fn accept_step(&self, _: &str, _: i64) -> Result<bool, RepoError> { Ok(false) }
+    async fn replace_codes(&self, _: &str, _: &[String], _: i64) -> Result<(), RepoError> { Ok(()) }
+    async fn use_code(&self, _: &str, _: &[String], _: i64) -> Result<bool, RepoError> { Ok(false) }
+    async fn delete(&self, _: &str) -> Result<bool, RepoError> { Ok(false) }
+}
 
 #[derive(Default)]
 struct Comptes {
@@ -63,17 +77,28 @@ impl AccountRepository for Comptes {
 }
 
 #[derive(Default)]
-struct Jetons {
-    lignes: Mutex<HashMap<String, (TokenKind, String, i64)>>,
+pub struct Jetons {
+    pub lignes: Mutex<HashMap<String, (TokenKind, String, i64, i64)>>,
 }
 impl TokenRepository for Jetons {
-    async fn insert(&self, digest: &str, kind: TokenKind, account_id: &str, _now: i64, exp: i64) -> Result<(), RepoError> {
-        self.lignes.lock().unwrap().insert(digest.into(), (kind, account_id.into(), exp));
+    async fn insert(&self, digest: &str, kind: TokenKind, account_id: &str, now: i64, exp: i64) -> Result<(), RepoError> {
+        self.lignes.lock().unwrap().insert(digest.into(), (kind, account_id.into(), exp, now));
         Ok(())
     }
     async fn resolve(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<CurrentUser>, RepoError> {
-        Ok(self.lignes.lock().unwrap().get(digest).filter(|(k, _, exp)| *k == kind && *exp > now)
-            .map(|(_, id, _)| CurrentUser::new(id.clone()).unwrap()))
+        Ok(self.lignes.lock().unwrap().get(digest).filter(|(k, _, exp, _)| *k == kind && *exp > now)
+            .map(|(_, id, _, _)| CurrentUser::new(id.clone()).unwrap()))
+    }
+    async fn consume(&self, digest: &str, kind: TokenKind, now: i64) -> Result<bool, RepoError> {
+        let mut l = self.lignes.lock().unwrap();
+        if l.get(digest).is_some_and(|(k, _, exp, _)| *k == kind && *exp > now) {
+            l.remove(digest);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    async fn issued_at(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<i64>, RepoError> {
+        Ok(self.lignes.lock().unwrap().get(digest).filter(|(k, _, exp, _)| *k == kind && *exp > now).map(|v| v.3))
     }
     async fn revoke(&self, digest: &str) -> Result<(), RepoError> {
         self.lignes.lock().unwrap().remove(digest);
@@ -151,9 +176,21 @@ impl Banc {
         RegisterAccount { accounts: &self.comptes, hasher: &self.hacheur, ids: &self.ids, clock: &Horloge(0) }.execute(email, MDP).await
     }
     async fn connecter(&self, email: &str, mdp: &str, now: i64) -> Result<(Account, todo::domain::identity::IssuedToken), Error> {
-        LogIn { accounts: &self.comptes, hasher: &self.hacheur, tokens: &self.jetons, generator: &self.gen, clock: &Horloge(now) }
-            .execute(email, mdp)
-            .await
+        // Second facteur suspendu ici : ces tests portent sur le mot de passe (tests/second_facteur.rs
+        // porte le reste).
+        LogIn {
+            accounts: &self.comptes,
+            hasher: &self.hacheur,
+            tokens: &self.jetons,
+            generator: &self.gen,
+            clock: &Horloge(now),
+            factors: &AucunFacteur,
+            reglage: Reglage::Suspendu,
+            exige_pour: |_| false,
+        }
+        .execute(email, mdp)
+        .await
+        .map(|(a, t, _)| (a, t))
     }
     async fn resoudre(&self, secret: &str, kind: TokenKind, now: i64) -> Option<CurrentUser> {
         ResolveIdentity { tokens: &self.jetons, generator: &self.gen, clock: &Horloge(now) }.execute(secret, kind).await.unwrap()
@@ -185,7 +222,7 @@ async fn register_rejects_duplicates_and_weak_passwords() {
     assert!(matches!(faible, Err(Error::Validation(_))));
 }
 
-#[tokio::test] // @security — compte inconnu et mauvais mot de passe : même erreur, même travail
+#[tokio::test] // @security SEC-K05 — compte inconnu et mauvais mot de passe : même erreur, même travail
 async fn unknown_account_and_wrong_password_are_indistinguishable() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -195,7 +232,7 @@ async fn unknown_account_and_wrong_password_are_indistinguishable() {
     assert_eq!(b.hacheur.verifications.load(Ordering::SeqCst), 2);
 }
 
-#[tokio::test] // @security — entrée hors bornes : refusée sans hachage
+#[tokio::test] // @security SEC-K07 — entrée hors bornes : refusée sans hachage
 async fn out_of_bounds_input_costs_nothing() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -204,7 +241,7 @@ async fn out_of_bounds_input_costs_nothing() {
     assert_eq!(b.hacheur.verifications.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test] // @security — verrouillage croissant ; le bon mot de passe ne passe pas pendant le verrou
+#[tokio::test] // @security SEC-K06 — verrouillage croissant ; le bon mot de passe ne passe pas pendant le verrou
 async fn lock_after_five_failures_then_doubles() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -222,7 +259,7 @@ async fn lock_after_five_failures_then_doubles() {
     assert!(b.connecter("a@exemple.test", MDP, 1181).await.is_ok());
 }
 
-#[tokio::test] // @security — un courriel inconnu se verrouille comme un compte : le verrou ne dit pas qui a un compte
+#[tokio::test] // @security SEC-K06 — un courriel inconnu se verrouille comme un compte : le verrou ne dit pas qui a un compte
 async fn unknown_email_locks_like_an_existing_account() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -250,13 +287,13 @@ async fn failures_are_forgotten_after_a_quiet_day() {
     assert!(b.connecter("a@exemple.test", MDP, jour).await.is_ok());
 }
 
-#[tokio::test] // @security — sessions et jetons porteurs ne sont pas interchangeables
+#[tokio::test] // @security SEC-K04 — sessions et jetons porteurs ne sont pas interchangeables
 async fn session_and_bearer_are_not_interchangeable() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
     let (compte, session) = b.connecter("a@exemple.test", MDP, 0).await.unwrap();
     let jeton = IssueBearerToken { tokens: &b.jetons, generator: &b.gen, clock: &Horloge(0) }
-        .execute(&compte.as_current_user())
+        .execute(&compte.as_current_user(), &session.secret)
         .await
         .unwrap();
     assert_eq!(jeton.expires_at, BEARER_TTL_S);
@@ -265,7 +302,21 @@ async fn session_and_bearer_are_not_interchangeable() {
     assert!(b.resoudre(&jeton.secret, TokenKind::Bearer, 1).await.is_some());
 }
 
-#[tokio::test] // @happy — la déconnexion révoque tout de suite
+#[tokio::test] // @security SEC-K24 — jeton porteur depuis une session récente seulement
+async fn bearer_only_from_a_recent_session() {
+    let b = Banc::new();
+    b.inscrire("a@exemple.test").await.unwrap();
+    let (compte, session) = b.connecter("a@exemple.test", MDP, 0).await.unwrap();
+    let a = compte.as_current_user();
+    let uc = |now| IssueBearerToken { tokens: &b.jetons, generator: &b.gen, clock: Box::leak(Box::new(Horloge(now))) };
+    assert!(uc(SESSION_RECENTE_S - 1).execute(&a, &session.secret).await.is_ok());
+    assert!(matches!(uc(SESSION_RECENTE_S).execute(&a, &session.secret).await, Err(Error::Refuse(_))), "cinq minutes : trop ancienne");
+    assert!(matches!(uc(0).execute(&a, "inconnue").await, Err(Error::Refuse(_))));
+    let jeton = uc(0).execute(&a, &session.secret).await.unwrap();
+    assert!(matches!(uc(0).execute(&a, &jeton.secret).await, Err(Error::Refuse(_))), "un jeton porteur n'en délivre pas d'autre");
+}
+
+#[tokio::test] // SEC-K03 @happy — la déconnexion révoque tout de suite
 async fn log_out_revokes_immediately() {
     let b = Banc::new();
     b.inscrire("a@exemple.test").await.unwrap();
@@ -274,7 +325,7 @@ async fn log_out_revokes_immediately() {
     assert!(b.resoudre(&session.secret, TokenKind::Session, 1).await.is_none());
 }
 
-#[tokio::test] // @security — un secret démesuré n'est même pas cherché
+#[tokio::test] // @security SEC-K07 — un secret démesuré n'est même pas cherché
 async fn oversized_secret_resolves_to_nobody() {
     let b = Banc::new();
     assert!(b.resoudre(&"x".repeat(200), TokenKind::Bearer, 0).await.is_none());
@@ -292,7 +343,7 @@ async fn external_identity_reuses_its_account() {
     assert!(b.resoudre(&session.secret, TokenKind::Session, 1).await.is_some());
 }
 
-#[tokio::test] // @security (identité déléguée) — jamais rattachée à un compte interne par le courriel
+#[tokio::test] // @security SEC-K09 (identité déléguée) — jamais rattachée à un compte interne par le courriel
 async fn external_identity_never_takes_over_an_internal_account() {
     let b = Banc::new();
     let interne = b.inscrire("alice@exemple.test").await.unwrap();

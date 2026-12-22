@@ -22,6 +22,29 @@ final class Response
         header('Cache-Control: no-store');
     }
 
+    /** Navigation : redirection 303 (identité déléguée : départ et retour du fournisseur). */
+    public static function redirect(string $location): void
+    {
+        http_response_code(303);
+        header('Location: ' . $location);
+        header('Cache-Control: no-store');
+    }
+
+    /**
+     * Cookie de session : HttpOnly, SameSite=Strict, Secure si l'adresse publique est en https,
+     * sans durée (cookie de navigateur, comme apiplatform). Une valeur vide l'efface.
+     */
+    public static function sessionCookie(string $name, string $value, bool $secure): void
+    {
+        setcookie($name, $value, [
+            'expires' => $value === '' ? 1 : 0,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Strict',
+        ]);
+    }
+
     /** @param list<array{propertyPath:string,message:string}> $violations */
     public static function problem(int $status, ?string $detail = null, array $violations = []): void
     {

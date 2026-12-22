@@ -199,6 +199,18 @@ raison = "Écart de temps : le temps de réponse de mot de passe oublié disting
 cwe = "CWE-362"
 kits = ["actix"]
 raison = "Course : lien à usage unique consommé deux fois, compteur d'échecs réécrit sans verrou de ligne (Carnet, compte.rs, 2026-12-06)."
+[[applicable]]
+cwe = "CWE-214"
+kits = ["actix"]
+raison = "Secret visible dans l'invocation d'un processus : mot de passe passé en argument ou dans l'environnement d'une commande locale (amorçage et secours d'un compte de plateforme, Carnet, 2026-12-15)."
+[[applicable]]
+cwe = "CWE-324"
+kits = ["actix"]
+raison = "Clé gardée après sa rotation : un secret chiffré qu'aucune passe ne rechiffre (tables globales) oblige à garder l'ancienne clé (Carnet, rotation.rs, 2026-12-15)."
+[[applicable]]
+cwe = "CWE-732"
+kits = ["actix"]
+raison = "Droits sur la base accordés à un autre login que celui de l'instance, ou au rôle de tenant sur des tables globales (Carnet, constat du 2026-12-06, 2026-12-15)."
 [[exclue]]
 cwe = "CWE-787"
 raison = "Écriture hors limites : langages à mémoire sûre (Python, PHP, Rust sans unsafe). Reste à la charge de l'analyse des dépendances (gate plancher)."

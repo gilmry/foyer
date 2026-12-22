@@ -28,3 +28,280 @@ avant = "elif len(title) > TITLE_MAX:"
 apres = "elif len(title) > TITLE_MAX + 1:"
 tests = ["tests/unit/test_rules.py"]
 note = "La borne du libellé décalée d'un caractère."
+
+# Second facteur (ADR-003, foyer#47) : exigences SEC-K06, SEC-K36 à SEC-K38 de docs/modele-de-menaces.md.
+
+[[mutant]]
+id = "M-SEC-K36-rejeu-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "if egal and retenu is None and (dernier_pas is None or pas > dernier_pas):"
+apres = "if egal and retenu is None:"
+tests = ["tests/unit/test_second_factor.py", "tests/application/test_second_factor_cas.py"]
+note = "Un code TOTP déjà accepté servirait une seconde fois dans sa fenêtre : rejeu d'un code observé."
+
+[[mutant]]
+id = "M-SEC-K36-fenetre-1"
+protege = "SEC-K36"
+cwe = ["CWE-287"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "for pas in range(courant - TOLERANCE, courant + TOLERANCE + 1):"
+apres = "for pas in range(courant - TOLERANCE - 1, courant + TOLERANCE + 2):"
+tests = ["tests/unit/test_second_factor.py"]
+note = "La fenêtre d'acceptation élargie d'un pas de chaque côté : un code périmé ou anticipé passerait."
+
+[[mutant]]
+id = "M-SEC-K36-partielle-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "app/application/identity/second_factor.py"
+avant = "if not self._tokens.consume(fingerprint(self._key, partial)):"
+apres = "if False:"
+tests = ["tests/application/test_second_factor_cas.py"]
+note = "La session partielle survivrait à la vérification : rejouée, elle ouvrirait d'autres sessions complètes."
+
+[[mutant]]
+id = "M-SEC-K37-exige-1"
+protege = "SEC-K37"
+cwe = ["CWE-308"]
+fichier = "app/domain/identity/second_factor.py"
+avant = "if reglage != FACULTATIF or exige_pour_le_compte:"
+apres = "if exige_pour_le_compte:"
+tests = ["tests/unit/test_second_factor.py", "tests/application/test_second_factor_cas.py"]
+note = "Sous `exige`, un compte sans facteur aurait sa session complète sur le seul mot de passe."
+
+[[mutant]]
+id = "M-SEC-K37-origine-1"
+protege = "SEC-K37"
+cwe = ["CWE-352"]
+fichier = "app/http/common.py"
+avant = """        raise Unauthenticated()
+    if _origin_matches(request) is not True:
+        raise OriginRefused()
+    resolve = ResolveIdentity(p.tokens, RealClock(), config.secret_key())
+    if partial:"""
+apres = """        raise Unauthenticated()
+    resolve = ResolveIdentity(p.tokens, RealClock(), config.secret_key())
+    if partial:"""
+tests = ["tests/http/test_second_factor_http.py"]
+note = "Les routes du second facteur accepteraient une requête à cookie d'une autre origine."
+
+[[mutant]]
+id = "M-SEC-K06-seuil-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "app/application/identity/attempt_guard.py"
+avant = "if previous >= rules.LOCK_THRESHOLD:"
+apres = "if previous > rules.LOCK_THRESHOLD:"
+tests = ["tests/application/test_identity.py", "tests/application/test_second_factor_cas.py"]
+note = "Un essai de plus avant le verrouillage."
+
+[[mutant]]
+id = "M-SEC-K06-croissance-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "app/domain/identity/rules.py"
+avant = "return min(LOCK_BASE * (2 ** doublings), LOCK_MAX)"
+apres = "return LOCK_BASE"
+tests = ["tests/application/test_identity.py"]
+note = "L'attente ne croîtrait plus : une minute entre deux rafales, sans fin."
+
+[[mutant]]
+id = "M-SEC-K38-c1-1"
+protege = "SEC-K38"
+cwe = ["CWE-287"]
+fichier = "harness/verify.py"
+avant = 'if attendu is None and "preauthCookie" in requis:'
+apres = "if False:"
+tests = ["tests/harness/test_verify_c1.py"]
+note = "C1 laisserait passer une opération ouverte à la session partielle du second facteur."
+
+# Seconde barrière du cloisonnement (ADR-004) : exigence SEC-K39, lue sans base par la règle R1.
+
+[[mutant]]
+id = "M-SEC-K39-force-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "ALTER TABLE todos FORCE ROW LEVEL SECURITY;"
+apres = "-- FORCE retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Sans FORCE, le login propriétaire de la table passe outre la politique : la barrière n'existe plus."
+
+[[mutant]]
+id = "M-SEC-K39-politique-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "USING (owner_id = todo_proprietaire()) WITH CHECK (owner_id = todo_proprietaire());"
+apres = "USING (owner_id = todo_proprietaire() OR owner_id IS NULL) WITH CHECK (owner_id = todo_proprietaire());"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Une politique élargie : des lignes hors du propriétaire déclaré deviennent visibles."
+
+[[mutant]]
+id = "M-SEC-K39-truncate-1"
+protege = "SEC-K39"
+cwe = ["CWE-284"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = """CREATE TRIGGER todos_sans_truncate BEFORE TRUNCATE ON todos
+  FOR EACH STATEMENT EXECUTE FUNCTION todo_refuser_truncate();"""
+apres = "-- déclencheur retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "TRUNCATE ne passe pas par la politique : sans le déclencheur, il vide la table de tous."
+
+[[mutant]]
+id = "M-SEC-K39-variable-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0004_row_level_security.up.sql"
+avant = "SELECT NULLIF(current_setting('todo.owner_id', true), '')"
+apres = "SELECT COALESCE(NULLIF(current_setting('todo.owner_id', true), ''), owner_id_par_defaut())"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "La fonction ne lit plus la variable de transaction telle quelle : un propriétaire implicite apparaît."
+
+# Protection par personne (ADR-005, foyer#59) : exigences SEC-K40 à SEC-K43.
+
+[[mutant]]
+id = "M-SEC-K40-clair-1"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "app/domain/protection/protection.py"
+avant = """        if self.niveau is Protection.CLAIR:
+            return clair"""
+apres = """        if True:
+            return clair"""
+tests = ["tests/application/test_protection.py"]
+note = "Le titre serait rangé en clair malgré la protection par personne."
+
+[[mutant]]
+id = "M-SEC-K40-contexte-1"
+protege = "SEC-K40"
+cwe = ["CWE-345"]
+fichier = "app/domain/protection/todos_proteges.py"
+avant = 'return f"todo:{todo_id}:title"'
+apres = 'return "todo:title"'
+tests = ["tests/application/test_protection.py"]
+note = "Le chiffré ne serait plus lié à sa ligne : recopié sur un autre todo, il s'ouvrirait."
+
+[[mutant]]
+id = "M-SEC-K41-efface-1"
+protege = "SEC-K41"
+cwe = ["CWE-636"]
+fichier = "app/domain/protection/protection.py"
+avant = 'raise ProtectionIndisponible("donnée protégée par personne alors que la protection est désactivée")'
+apres = "return None"
+tests = ["tests/application/test_protection.py"]
+note = "Protection désactivée par erreur : les données chiffrées passeraient pour effacées."
+
+[[mutant]]
+id = "M-SEC-K42-ordre-1"
+protege = "SEC-K42"
+cwe = ["CWE-212"]
+fichier = "app/application/protection/effacer_personne.py"
+avant = "cles = self._protecteur.detruire_tout(personne, Motif.EFFACEMENT, self._retention)"
+apres = "cles = 0"
+tests = ["tests/application/test_protection.py"]
+note = "Le compte supprimé sans détruire ses clés : ses données resteraient lisibles dans les sauvegardes."
+
+[[mutant]]
+id = "M-SEC-K42-session-1"
+protege = "SEC-K42"
+cwe = ["CWE-306"]
+fichier = "app/http/common.py"
+avant = """    if caller.kind != SESSION:
+        raise ReauthenticationRequiredError("Reconnexion requise.")
+    if p.protecteur is None:"""
+apres = """    if p.protecteur is None:"""
+tests = ["tests/http/test_hardening.py"]
+note = "Un jeton porteur effacerait le compte, sans session de navigateur."
+
+[[mutant]]
+id = "M-SEC-K43-renouveler-1"
+protege = "SEC-K43"
+cwe = ["CWE-324"]
+fichier = "app/application/protection/renouveler_cles.py"
+avant = "protecteur.detruire(personne, cle_id, Motif.COMPROMISSION, self._retention)"
+apres = "pass"
+tests = ["tests/application/test_protection.py"]
+note = "Renouvellement sans destruction : la clé compromise resterait utilisable."
+
+[[mutant]]
+id = "M-SEC-K44-index-1"
+protege = "SEC-K44"
+cwe = ["CWE-312"]
+fichier = "app/domain/protection/comptes_proteges.py"
+avant = "return self.protecteur.indexer(CONTEXTE_INDEX_COURRIEL, email)"
+apres = "return email"
+tests = ["tests/application/test_protection.py"]
+note = "Le courriel rangé en clair comme clé de recherche : la base volée livrerait l'annuaire des comptes."
+
+[[mutant]]
+id = "M-SEC-K44-repli-1"
+protege = "SEC-K44"
+cwe = ["CWE-636"]
+fichier = "app/domain/protection/protection.py"
+avant = "raise ProtectionIndisponible(\"index aveugle exigé, mais le service de clés n'en calcule pas\")"
+apres = "return valeur"
+tests = ["tests/application/test_protection.py"]
+note = "Repli sur le clair quand le service de clés ne calcule pas d'index : l'échec ouvert range le courriel en clair."
+
+[[mutant]]
+id = "M-SEC-K44-efface-1"
+protege = "SEC-K44"
+cwe = ["CWE-212"]
+fichier = "app/domain/protection/comptes_proteges.py"
+avant = "return None if clair is None else replace(stocke, email=clair)"
+apres = "return stocke"
+tests = ["tests/application/test_protection.py"]
+note = "Un compte dont la clé est détruite rendu tel quel : la personne effacée revient d'une sauvegarde."
+
+[[mutant]]
+id = "M-SEC-K46-usage-unique-1"
+protege = "SEC-K46"
+cwe = ["CWE-294"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "cur.execute(\"DELETE FROM oidc_requests WHERE state_digest = %s \""
+apres = "cur.execute(\"SELECT code_verifier, nonce, expires_at FROM oidc_requests WHERE state_digest = %s \" \"--\""
+tests = ["tests/unit/test_oidc.py"]
+note = "La demande lue sans être consommée : un retour du fournisseur rejoué ouvrirait une seconde session."
+
+[[mutant]]
+id = "M-SEC-K47-nonce-1"
+protege = "SEC-K47"
+cwe = ["CWE-347"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "nonce={\"essential\": True, \"value\": nonce},"
+apres = ""
+tests = ["tests/unit/test_oidc.py"]
+note = "Le nonce n'est plus vérifié : un jeton d'identité volé à une autre demande serait accepté."
+
+[[mutant]]
+id = "M-SEC-K47-courriel-verifie-1"
+protege = "SEC-K47"
+cwe = ["CWE-287"]
+fichier = "app/adapter/identity/oidc.py"
+avant = "if claims.get(\"email_verified\") is False:"
+apres = "if False:"
+tests = ["tests/unit/test_oidc.py"]
+note = "Un courriel que le fournisseur dit non vérifié est retenu : un compte s'ouvre sur l'adresse d'autrui."
+
+[[mutant]]
+id = "M-SEC-K48-mot-de-passe-1"
+protege = "SEC-K48"
+cwe = ["CWE-287"]
+fichier = "app/application/identity/log_in.py"
+avant = "if account is None or account.password_hash is None:"
+apres = "if account is None:"
+tests = ["tests/application/test_identite_deleguee.py"]
+note = "Un compte délégué, sans mot de passe, passé au vérificateur : le refus ne tient plus qu'à l'adaptateur."
+
+[[mutant]]
+id = "M-SEC-K49-second-facteur-1"
+protege = "SEC-K49"
+cwe = ["CWE-287"]
+fichier = "app/http/common.py"
+avant = "    if config.delegated():  # ADR-006 : le second facteur est celui du fournisseur\n        raise SecondFactorDelegated()\n"
+apres = ""
+tests = ["tests/http/test_identite_deleguee_http.py"]
+note = "Les routes du second facteur restent ouvertes sous l'identité déléguée : l'ancienne porte contourne le fournisseur."

@@ -53,9 +53,30 @@ au vert quel que soit l'adaptateur sélectionné (ex. `integration` rejoué sur 
 
 | Kit | Front | Adaptateur HTTP (choix) | Persistance (choix) | DB | Authentification | Statut |
 |---|---|---|---|---|---|---|
-| **`kit-fastapi`** | Astro + Svelte | **FastAPI ↔ Starlette** ✅ | **CQRS SQL** ↔ **ORM SQLAlchemy** ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire ✅ | ✅ **HTTP et persistance au choix** |
-| **`kit-php`** | Astro + Svelte | **API Platform / Symfony** (référence) ↔ vanilla PHP ✅ | **CQRS SQL** ↔ **Doctrine** ✅ | MySQL / MariaDB | Symfony Security : session par cookie **et** jeton porteur, cloisonnement par propriétaire ✅ (vanilla : jeton porteur seul) | ✅ **HTTP et persistance au choix** |
-| **`kit-actix`** | Astro + Svelte | **Actix** (Rust) | **CQRS SQL** (`sqlx`) ↔ **ORM** (`sea-orm`) ✅ | PostgreSQL | OIDC (Keycloak), propriétaire de chaque tâche : en revue (PR #55, ferme foyer#32) | ✅ **persistance au choix** |
+| **`kit-fastapi`** | Astro + Svelte | **FastAPI ↔ Starlette** ✅ | **CQRS SQL** ↔ **ORM SQLAlchemy** ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ | ✅ **HTTP et persistance au choix** |
+| **`kit-php`** | Astro + Svelte | **API Platform / Symfony** (référence) ↔ vanilla PHP ✅ | **CQRS SQL** ↔ **Doctrine** ✅ | MySQL / MariaDB | Symfony Security : session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ (vanilla : jeton porteur en identité interne, OIDC au choix) | ✅ **HTTP et persistance au choix** |
+| **`kit-actix`** | Astro + Svelte | **Actix ↔ Axum** (Rust) ✅ | **CQRS SQL** (`sqlx`) ↔ **ORM** (`sea-orm`) ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ | ✅ **HTTP et persistance au choix** |
+
+### Parité de sécurité (nivellement du 2026-12-22)
+
+Les trois kits ont été nivelés entre eux ; chacun a rejoué `bash harness/ci.sh` en entier, vert en
+un seul passage ; kit-fastapi et kit-actix l'ont rejoué sur la branche intégrée. Ce qui est **identique octet pour octet** :
+`sast_verdict.py`, `dast_verdict.py`, `residus_kit.py`, `run-contract.sh`, `front-autotest.sh`,
+les témoins et règles du front (`sast/front.yml`), la configuration ESLint des îlots et
+`harness/secrets/*` (au nom de clé par défaut près). Écarts motivés : `mutants.py` (l'exécuteur suit
+le langage), `politique_de_ligne.py` (identifiants du kit), témoins SAST propres au langage.
+
+| Capacité | kit-fastapi | kit-php | kit-actix |
+|---|---|---|---|
+| Gates sécurité (SAST à témoins, fuzz, DAST actif, mutation, mutants déclarés, trace-sec, règle P1) | ✅ | ✅ | ✅ |
+| Second facteur TOTP (codes de récupération, verrouillage, jeton porteur seulement depuis une session récente, secret sous `TODO_MFA_KEY`, codes de récupération sous HMAC à clé d'instance dans les trois) | ✅ | ✅ | ✅ |
+| Seconde barrière du cloisonnement en base | ✅ RLS (ADR-004) | ✅ vue `CHECK OPTION` + table de contexte, deux comptes (ADR-004) ; chez l'hébergeur : un seul compte, voir backlog | ✅ RLS (ADR-008) |
+| Protection par personne (Chiffreur, effacement crypto, rotation, OpenBao serveur, restauration de clé) | ✅ | ✅ | ✅ |
+| Courriel chiffré + index aveugle | ✅ | ✅ | ✅ |
+| Identité déléguée OIDC (Keycloak dev, écran de connexion dans l'îlot) | ✅ (ADR-006) | ✅ (ADR-005), les deux adaptateurs HTTP | ✅ actix et Axum |
+| Gate k8s (k3d monté comme Sluis, CNPG/MariaDB, OpenBao raft, zones, Trivy sans exception) | ✅ (ADR-007) | ✅ (ADR-006, une réplique) | ✅ (exception glibc validée jusqu'au 2027-01-19) |
+| Maquette cliquable, ESLint des îlots, doc vivante bloquante | ✅ | ✅ | ✅ |
+| Agents dans le produit (MCP) | ✅ | ⏸ épopée en pause (#63) | ⏸ épopée en pause (#63) |
 
 ### Déploiement infogéré (alwaysdata)
 
@@ -101,11 +122,15 @@ répétition locale ne montrait pas (un refus 413 perdu derrière le frontal), c
   CQRS↔Doctrine ; kit-fastapi : persistance CQRS↔ORM ; kit-actix : persistance CQRS↔sea-orm.
 - ✅ **Authentification et cloisonnement par propriétaire** — kit-php (API Platform / Symfony
   Security) et kit-fastapi (FastAPI et Starlette) ; décision dans `docs/adr/ADR-001-authentification.md`
-  de chaque kit. **kit-actix** reste à faire (foyer#32).
+  de chaque kit ; kit-actix l'a rejoint (session, jeton porteur, OIDC au choix).
 - ✅ **Déploiement réel chez l'hébergeur** — les trois kits sont prouvés contre une adresse
   publique (2026-11-18, sites et bases d'essai). Reste, par kit, ce que son guide marque « non
   prouvé chez l'hébergeur » (pannes provoquées, arrêt pour inactivité, parcours complet du smoke).
-- **kit-actix · adaptateur HTTP alternatif** — un second choix (ex. Axum) pour l'axe HTTP côté Rust.
+- ✅ **kit-actix · adaptateur HTTP alternatif** — Axum (`TODO_HTTP=actix|axum`).
+- **Deux comptes de base chez l'hébergeur** — `hebergeur.py` (commun aux trois kits) ne crée qu'un
+  utilisateur par base : la seconde barrière de kit-php y reste à un compte (la vue filtre, mais le
+  compte peut lire la table privée). Créer le compte de migration, puis vérifier `GRANT OPTION`.
+- **Agents dans le produit pour kit-php et kit-actix** — à la levée de la pause de l'épopée #63.
 
 ## Évolution des kits et projets dérivés
 

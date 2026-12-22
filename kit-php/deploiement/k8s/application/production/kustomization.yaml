@@ -1,0 +1,12 @@
+# Profil « comme en production » : image tirée d'un registre par empreinte (ADR-038 de Sluis :
+# Kyverno refuse une étiquette mobile). UNE réplique, écart motivé avec kit-actix et kit-fastapi
+# (deux répliques et un budget d'interruption) : les sessions d'API Platform sont des fichiers du
+# pod (KIT_VAR_DIR) ; une seconde réplique perdrait la session d'une requête sur deux. Passer à
+# deux répliques demande d'abord des sessions en base (ADR-006 du kit, « Ce qui reste »).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base]
+images:
+  - name: kit-php
+    newName: registre.exemple.test/kit-php
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # posé par la CI

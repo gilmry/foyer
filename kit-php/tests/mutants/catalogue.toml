@@ -1,0 +1,502 @@
+# Catalogue des mutants déclarés (gate `mutants`, harness/mutants.py ; skills/ADR-mutants-declares.md).
+# Écrit par les gardiens (AppSec pour SEC-xxx et SEC-Kxx, testing engineer pour les règles suivies),
+# relu en revue. Chaque mutant casse UNE règle, nommée dans `protege`, de la façon dont l'exigence le
+# dit ; 5 au plus par exigence. `avant` doit figurer exactement une fois dans `fichier`.
+# `tests` liste des FICHIERS de test : le PHPUnit du kit les joue un par un, sans base ni réseau.
+# Un trou de preuve connu se déclare `attendu = "survivant"` avec sa story ; le gate est rouge dès
+# que la réalité diffère de la déclaration. Une story ne fait que ré-ancrer (`fichier`, `avant`) ;
+# supprimer un mutant ou changer son `apres` passe par la revue du gardien.
+# Facultatif : `cwe = ["CWE-n"]` et `capec = ["CAPEC-n"]` relient le mutant aux catalogues MITRE ;
+# le gate les ignore, `python3 -I tools/cwe/veille.py statut <projet> --kit php` (dépôt Foyer) en
+# tire la couverture par exigence et les faiblesses applicables orphelines (skills/ADR-veille-cwe.md).
+#
+# Les mutants SEC-Kxx protègent le socle d'identité du kit (docs/modele-de-menaces.md). Ceux de la
+# démonstration (domaine Todo) partent avec elle à l'amorçage.
+
+[[mutant]]
+id = "M-SEC-K02-1"
+protege = "SEC-K02"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "return hash_hmac('sha256', $token, $this->key);"
+apres = "return $token;"
+tests = ["tests/Application/AccountTest.php"]
+note = "Le jeton en clair conservé au lieu de son empreinte : la base volée rend les jetons."
+
+[[mutant]]
+id = "M-SEC-K02-2"
+protege = "SEC-K02"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "$this->key = hash_hkdf('sha256', $instanceSecret, 32, self::CONTEXT);"
+apres = "$this->key = 'kit-php';"
+tests = ["tests/Application/AccountTest.php"]
+note = "Une clé d'empreinte commune à toutes les instances : une empreinte se rejoue ailleurs."
+
+[[mutant]]
+id = "M-SEC-K11-1"
+protege = "SEC-K11"
+fichier = "src/Application/Account/TokenFingerprint.php"
+avant = "if (strlen($instanceSecret) < 32) {"
+apres = "if (strlen($instanceSecret) < 1) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "Un secret d'instance de quelques caractères accepté."
+
+[[mutant]]
+id = "M-SEC-K03-1"
+protege = "SEC-K03"
+fichier = "src/Application/Account/IssueAccessToken.php"
+avant = "$this->tokens->removeExpired($now);"
+apres = "// purge des jetons échus retirée"
+tests = ["tests/Application/AccountTest.php"]
+note = "Les jetons échus ne sont plus purgés à l'émission."
+
+[[mutant]]
+id = "M-SEC-K07-1"
+protege = "SEC-K07"
+cwe = ["CWE-20"]
+fichier = "src/Application/Account/ResolveAccessToken.php"
+avant = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 256) {"
+apres = "if (strlen($token) > 256) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "Un jeton étranger au kit cherché en base."
+
+[[mutant]]
+id = "M-SEC-K07-2"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/Application/Account/ResolveAccessToken.php"
+avant = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 256) {"
+apres = "if (!str_starts_with($token, IssueAccessToken::PREFIX) || strlen($token) > 257) {"
+tests = ["tests/Application/AccountTest.php"]
+note = "La borne de 256 octets du jeton décalée d'un octet."
+
+[[mutant]]
+id = "M-SEC-K07-3"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/Domain/Account/AccountRules.php"
+avant = "} elseif (strlen($password) > self::PASSWORD_MAX) {"
+apres = "} elseif (strlen($password) > self::PASSWORD_MAX + 1) {"
+tests = ["tests/Unit/AccountRulesTest.php"]
+note = "La borne haute du mot de passe décalée d'un octet : on hache au-delà."
+
+[[mutant]]
+id = "M-SEC-K01-1"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "return password_hash($plainPassword, PASSWORD_ARGON2ID, self::ARGON2ID);"
+apres = "return hash('sha256', $plainPassword);"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Une empreinte rapide et sans sel à la place d'Argon2id."
+
+[[mutant]]
+id = "M-SEC-K01-2"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "return defined('PASSWORD_ARGON2ID') && password_needs_rehash($hash, PASSWORD_ARGON2ID, self::ARGON2ID);"
+apres = "return false;"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Migration douce coupée (foyer#48) : un ancien bcrypt n'est jamais rehaché en Argon2id."
+
+[[mutant]]
+id = "M-SEC-K01-3"
+protege = "SEC-K01"
+cwe = ["CWE-916"]
+fichier = "src/Adapter/Account/NativePasswordHasher.php"
+avant = "public const ARGON2ID = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];"
+apres = "public const ARGON2ID = ['memory_cost' => 1024, 'time_cost' => 1, 'threads' => 1];"
+tests = ["tests/Unit/NativePasswordHasherTest.php"]
+note = "Argon2id affaibli (1 Mio, 1 passe) : la force brute hors ligne redevient bon marché."
+
+[[mutant]]
+id = "M-R-mot-de-passe-min-1"
+protege = "R-mot-de-passe-min"
+cwe = ["CWE-521"]
+fichier = "src/Domain/Account/AccountRules.php"
+avant = "if (!is_string($password) || mb_strlen($password) < self::PASSWORD_MIN) {"
+apres = "if (!is_string($password) || mb_strlen($password) < self::PASSWORD_MIN - 1) {"
+tests = ["tests/Unit/AccountRulesTest.php"]
+note = "La longueur minimale du mot de passe abaissée d'un caractère."
+
+[[mutant]]
+id = "M-SEC-K32-1"
+protege = "SEC-K32"
+cwe = ["CWE-639"]
+fichier = "src/Domain/Todo/Todo.php"
+avant = "if ($ownerId === '') {"
+apres = "if (false) {"
+tests = ["tests/Unit/TodoTest.php"]
+note = "Une tâche sans propriétaire acceptée : le cloisonnement ne tiendrait plus (démonstration)."
+
+[[mutant]]
+id = "M-SEC-K08-1"
+protege = "SEC-K08"
+cwe = ["CWE-306", "CWE-862"]
+fichier = "src/Application/Todo/ListTodos.php"
+avant = "$this->todos->findAll($this->user->id(), $limit, $offset),"
+apres = "$this->todos->findAll('', $limit, $offset),"
+tests = ["tests/Application/ListTodosTest.php"]
+note = "La liste lue sans demander l'identité de l'appelant (démonstration)."
+
+# Protection par personne (ADR-002 du kit) : socle, ils restent à l'amorçage.
+
+[[mutant]]
+id = "M-SEC-K40-1"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return self::ENTETE . $cleId . ':' . base64_encode($this->chiffreur->chiffrerChamp($cle, $contexte, $clair));"
+apres = "return $clair;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La valeur écrite en clair malgré la protection par personne : une sauvegarde volée la livre."
+
+[[mutant]]
+id = "M-SEC-K40-2"
+protege = "SEC-K40"
+cwe = ["CWE-311"]
+fichier = "src/Application/Protection/ProtectedTodoRepository.php"
+avant = "return 'todo:' . $id . ':title';"
+apres = "return 'todo:title';"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Le chiffré n'est plus lié à sa ligne : copié sur une autre tâche, il s'y lit."
+
+[[mutant]]
+id = "M-SEC-K40-3"
+protege = "SEC-K40"
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "$active = $this->coffre->active($personne);"
+apres = "$active = null;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Une clé par écriture au lieu d'une par personne : détruire « la » clé n'effacerait plus tout."
+
+[[mutant]]
+id = "M-SEC-K41-1"
+protege = "SEC-K41"
+cwe = ["CWE-636"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "throw new ChiffrementIndisponibleException('valeur protégée lue aux anciens standards');"
+apres = "return $valeur;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Une instance repassée en clair sert le chiffré au lieu de refuser (503)."
+
+[[mutant]]
+id = "M-SEC-K42-1"
+protege = "SEC-K42"
+cwe = ["CWE-212"]
+fichier = "src/Application/Protection/EffacerPersonne.php"
+avant = "$cles = $this->protecteur->detruireTout($personne, CoffreDeCles::MOTIF_EFFACEMENT, $this->retentionS);"
+apres = "$cles = 0;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "L'effacement supprime les lignes sans détruire la clé : une sauvegarde restaurée se relit."
+
+[[mutant]]
+id = "M-SEC-K42-2"
+protege = "SEC-K42"
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return $cle === null ? null : $this->chiffreur->dechiffrerChamp($cle, $contexte, $chiffre);"
+apres = "return $cle === null ? $valeur : $this->chiffreur->dechiffrerChamp($cle, $contexte, $chiffre);"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La donnée d'une personne effacée, restaurée d'une sauvegarde, servie (chiffrée) au lieu d'être ignorée."
+
+[[mutant]]
+id = "M-SEC-K43-1"
+protege = "SEC-K43"
+cwe = ["CWE-532"]
+fichier = "src/Domain/Protection/CleDonnees.php"
+avant = "return ['cle' => '***'];"
+apres = "return ['cle' => $this->octets];"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La clé de données affichée par var_dump ou print_r, donc dans un journal de débogage."
+
+[[mutant]]
+id = "M-SEC-K44-1"
+protege = "SEC-K44"
+cwe = ["CWE-324"]
+fichier = "src/Application/Protection/ReenvelopperCles.php"
+avant = "if ($nouvelle !== null && $this->coffre->remplacerEnveloppe($personne, $cle->id, $cle->enveloppee, $nouvelle)) {"
+apres = "if ($nouvelle !== null) {"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "La nouvelle enveloppe jamais écrite : le minimum relevé, les clés restées en v1 ne s'ouvrent plus."
+
+[[mutant]]
+id = "M-SEC-K06-2"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "src/Domain/Account/SecondFactorRules.php"
+avant = "return min(self::VERROU_MAX, self::VERROU_BASE * (2 ** min(10, $echecs - self::SEUIL_VERROU)));"
+apres = "return self::VERROU_BASE;"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Verrou fixe d'une minute : cinq essais par minute, sans fin, sur un code à six chiffres."
+
+[[mutant]]
+id = "M-SEC-K36-1"
+protege = "SEC-K36"
+cwe = ["CWE-294"]
+fichier = "src/Domain/Account/Totp.php"
+avant = "if ($egal && $accepte === null && ($dernierPas === null || $p > $dernierPas)) {"
+apres = "if ($egal && $accepte === null) {"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Un code observé se rejoue tant que son pas est dans la fenêtre."
+
+[[mutant]]
+id = "M-SEC-K36-2"
+protege = "SEC-K36"
+cwe = ["CWE-307"]
+fichier = "src/Domain/Account/Totp.php"
+avant = "public const TOLERANCE = 1;"
+apres = "public const TOLERANCE = 3;"
+tests = ["tests/Unit/TotpTest.php"]
+note = "Fenêtre élargie : sept codes justes au lieu de trois à chaque essai."
+
+[[mutant]]
+id = "M-SEC-K36-3"
+protege = "SEC-K36"
+cwe = ["CWE-256"]
+fichier = "src/Application/Account/SecondFactorService.php"
+avant = "$empreintes[] = $this->empreinteCode($accountId, $code);"
+apres = "$empreintes[] = $code;"
+tests = ["tests/Application/SecondFactorTest.php"]
+note = "Codes de récupération conservés en clair : la base volée ouvre le second facteur."
+
+[[mutant]]
+id = "M-SEC-K37-1"
+protege = "SEC-K37"
+cwe = ["CWE-308"]
+fichier = "src/Domain/Account/SecondFactorRules.php"
+avant = "if ($mode === self::EXIGE || $requisPourCompte) {"
+apres = "if ($requisPourCompte) {"
+tests = ["tests/Unit/TotpTest.php", "tests/Application/SecondFactorTest.php"]
+note = "Réglage « exige » sans effet : un compte non enrôlé entre sur son seul mot de passe."
+
+[[mutant]]
+id = "M-SEC-K37-2"
+protege = "SEC-K37"
+cwe = ["CWE-312"]
+fichier = "src/Application/Account/SecondFactorService.php"
+avant = "$this->store->openPreauth($this->empreintePreauth($jeton), $account->id(), $etape, $this->now() + SecondFactorRules::PREAUTH_TTL);"
+apres = "$this->store->openPreauth($jeton, $account->id(), $etape, $this->now() + SecondFactorRules::PREAUTH_TTL);"
+tests = ["tests/Application/SecondFactorTest.php"]
+note = "Session partielle conservée en clair : la base volée la rejoue."
+
+[[mutant]]
+id = "M-SEC-K47-1"
+protege = "SEC-K47"
+cwe = ["CWE-324"]
+fichier = "src/Application/Protection/RenouvelerCles.php"
+avant = "$detruites = $this->protecteur->detruireAnciennes($personne, $nouvelle, CoffreDeCles::MOTIF_COMPROMISSION, $this->retentionS);"
+apres = "$detruites = 0;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Renouvellement sans destruction : la clé exposée ouvre toujours les anciennes sauvegardes."
+
+[[mutant]]
+id = "M-SEC-K47-2"
+protege = "SEC-K47"
+cwe = ["CWE-324"]
+fichier = "src/Application/Protection/RenouvelerCles.php"
+avant = "$taches = $this->todos->reecrire($personne);"
+apres = "$taches = 0;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "Anciennes clés détruites avant que les données soient réécrites : la personne perd tout."
+
+[[mutant]]
+id = "M-SEC-K39-1"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "CREATE SQL SECURITY DEFINER VIEW todos AS"
+apres = "CREATE SQL SECURITY INVOKER VIEW todos AS"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Vue INVOKER : l'application doit avoir les droits sur la table privée, la seconde barrière tombe."
+
+[[mutant]]
+id = "M-SEC-K39-2"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "AND c.pose_a >= UNIX_TIMESTAMP() - 300)\n  WITH CASCADED CHECK OPTION;"
+apres = "AND c.pose_a >= UNIX_TIMESTAMP() - 300);"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Sans CHECK OPTION : une écriture au nom d'un autre propriétaire passe par la vue."
+
+[[mutant]]
+id = "M-SEC-K39-3"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0006_seconde_barriere.up.sql"
+avant = "  WHERE owner_id = (SELECT c.owner_id FROM todo_contexte c\n                    WHERE c.connexion = CONNECTION_ID() AND c.pose_a >= UNIX_TIMESTAMP() - 300)\n"
+apres = ""
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Vue sans filtre : une requête qui oublie son WHERE rend les tâches de tous."
+
+[[mutant]]
+id = "M-SEC-K39-4"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "src/Adapter/Todo/BarriereDeLigne.php"
+avant = "        } finally {\n            ($this->executer)(self::RETIRER, []);\n        }"
+apres = "        } finally {\n        }"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Contexte laissé sur la connexion : une connexion persistante réutilisée sert le propriétaire précédent."
+
+[[mutant]]
+id = "M-SEC-K39-5"
+protege = "SEC-K39"
+cwe = ["CWE-639"]
+fichier = "src/Adapter/Todo/BarriereDeLigne.php"
+avant = "($this->executer)(self::POSER, [$ownerId]);"
+apres = "($this->executer)(self::RETIRER, []);"
+tests = ["tests/Unit/BarriereDeLigneTest.php"]
+note = "Contexte jamais posé : la vue ne rend rien, ou rend celui laissé par un autre appel."
+
+[[mutant]]
+id = "M-SEC-K48-1"
+protege = "SEC-K48"
+cwe = ["CWE-613"]
+fichier = "src/Application/Account/RevoquerAcces.php"
+avant = "        return $this->tokens->removeAllFor($accountId);"
+apres = "        return 0;"
+tests = ["tests/Application/AccountTest.php"]
+note = "Remise à zéro du second facteur sans révoquer les jetons : un jeton ouvert par le facteur volé lui survit."
+
+[[mutant]]
+id = "M-SEC-K48-2"
+protege = "SEC-K48"
+cwe = ["CWE-613"]
+fichier = "src/Application/Account/RevoquerAcces.php"
+avant = "        $this->accounts->revoquerSessions($accountId, $this->clock->now()->getTimestamp());"
+apres = ""
+tests = ["tests/Application/AccountTest.php"]
+note = "Remise à zéro sans révoquer les sessions : une session ouverte par le facteur volé lui survit."
+
+[[mutant]]
+id = "M-SEC-K49-1"
+protege = "SEC-K49"
+cwe = ["CWE-312"]
+fichier = "src/Application/Protection/Protecteur.php"
+avant = "return $this->actif ? $this->chiffreur->indexer($contexte, $valeur) : $valeur;"
+apres = "return $valeur;"
+tests = ["tests/Application/ProtectionTest.php"]
+note = "L'index du courriel est le courriel en clair aux nouveaux standards : la base le rend après effacement."
+
+[[mutant]]
+id = "M-SEC-K49-2"
+protege = "SEC-K49"
+cwe = ["CWE-212"]
+fichier = "src/Application/Protection/RenouvelerCles.php"
+avant = "        $this->accounts->reecrireCourriel($personne);"
+apres = ""
+tests = ["tests/Application/ProtectionTest.php"]
+note = "renew-keys détruit l'ancienne clé sans réécrire le courriel : le compte devient introuvable."
+
+[[mutant]]
+id = "M-SEC-K49-3"
+protege = "SEC-K49"
+cwe = ["CWE-312"]
+fichier = "src/Application/Protection/ProtegerExistant.php"
+avant = "                $bilan['courriels'] += $this->accounts->reecrireCourriel($personne, true) ? 1 : 0;"
+apres = ""
+tests = ["tests/Application/ProtectionTest.php"]
+note = "protect-existing laisse les courriels hérités en clair."
+
+[[mutant]]
+id = "M-SEC-K50-1"
+protege = "SEC-K50"
+cwe = ["CWE-346"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (($claims['iss'] ?? null) !== $issuer) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton émis par un autre fournisseur est accepté : l'émetteur n'est plus vérifié."
+
+[[mutant]]
+id = "M-SEC-K50-2"
+protege = "SEC-K50"
+cwe = ["CWE-287"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (!in_array($clientId, $audiences, true)) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton destiné à une autre application ouvre une session ici : l'audience n'est plus vérifiée."
+
+[[mutant]]
+id = "M-SEC-K50-3"
+protege = "SEC-K50"
+cwe = ["CWE-294"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        if (!is_string($claims['nonce'] ?? null) || !hash_equals($nonce, $claims['nonce'])) {"
+apres = "        if (false) {"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Un jeton d'identité rejoué d'une autre connexion est accepté : le nonce n'est plus comparé."
+
+[[mutant]]
+id = "M-SEC-K50-4"
+protege = "SEC-K50"
+cwe = ["CWE-345"]
+fichier = "src/Domain/Identity/OidcRules.php"
+avant = "        return is_string($alg) && in_array($alg, self::ALGORITHMES, true);"
+apres = "        return is_string($alg);"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "`none` et HMAC redeviennent admis : le secret du client sert de clé de signature, ou plus rien ne signe."
+
+[[mutant]]
+id = "M-SEC-K50-5"
+protege = "SEC-K50"
+cwe = ["CWE-287"]
+fichier = "src/Application/Identity/ConnecterIdentiteDeleguee.php"
+avant = "        $compte = $this->accounts->findByExternal($identite->issuer, $identite->subject);"
+apres = "        $compte = $this->accounts->findByExternal($identite->issuer, $identite->subject) ?? $this->accounts->findByEmail($identite->email);"
+tests = ["tests/Unit/IdentiteDelegueeTest.php"]
+note = "Rattachement par le courriel : quiconque contrôle ce courriel chez le fournisseur prend le compte interne."
+
+[[mutant]]
+id = "M-SEC-K51-1"
+protege = "SEC-K51"
+cwe = ["CWE-1463"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || $now - $session['lastSeenAt'] > $this->inactivite"
+apres = "            || false"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session vanilla oubliée sur un poste partagé reste ouverte : l'inactivité n'est plus bornée."
+
+[[mutant]]
+id = "M-SEC-K51-2"
+protege = "SEC-K51"
+cwe = ["CWE-1463"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || $now - $session['createdAt'] > $this->duree"
+apres = "            || false"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session vanilla volée et rejouée sans cesse vit indéfiniment : la durée maximale n'est plus bornée."
+
+[[mutant]]
+id = "M-SEC-K51-3"
+protege = "SEC-K51"
+cwe = ["CWE-1464"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "            || ($revoquees !== null && $session['createdAt'] <= $revoquees)) {"
+apres = "            || false) {"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "La révocation des accès par l'opérateur (SEC-K48) laisse vivre les sessions vanilla ouvertes avant elle."
+
+[[mutant]]
+id = "M-SEC-K51-4"
+protege = "SEC-K51"
+cwe = ["CWE-287"]
+fichier = "src/Application/Account/ResoudreSession.php"
+avant = "        if ($recente && $now - $session['createdAt'] > SecondFactorRules::SESSION_RECENTE) {"
+apres = "        if (false) {"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "Une session ancienne (volée) émet un jeton porteur de trente jours : la session récente n'est plus exigée."
+
+[[mutant]]
+id = "M-SEC-K51-5"
+protege = "SEC-K51"
+cwe = ["CWE-1464"]
+fichier = "src/Application/Account/FermerSession.php"
+avant = "            $this->sessions->remove($this->fingerprint->of($valeur));"
+apres = "            $this->fingerprint->of($valeur);"
+tests = ["tests/Application/SessionDelegueeTest.php"]
+note = "La déconnexion efface le cookie mais laisse la session valide en base : une copie du cookie la rouvre."

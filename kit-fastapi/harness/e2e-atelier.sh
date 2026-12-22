@@ -32,12 +32,14 @@ COPIE="$(mktemp -d)"
 NODE_IMAGE="node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
 
 export TTYD_USER=gate TTYD_PASS="gate-$$" ATELIER_PORT="$PORT_PILOTAGE" ATELIER_PORT_APP="$PORT_APP" AGENT_HARNAIS=shell
+# Le mode complet, comme `atelier/lancer.sh` sans option : base et back réels (profil compose).
+export COMPOSE_PROFILES=complet ATELIER_MODE=complet ATELIER_API=http://back:8080
 dc() { docker compose -p "$PROJET" -f "$COPIE/atelier/compose.yml" "$@"; }
 
 fin() {
   local code=$?
-  if [ "$code" != 0 ]; then echo "--- derniers journaux ---"; dc logs --tail 30 2>/dev/null || true; fi
-  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  if [ "$code" != 0 ]; then echo "--- derniers journaux ---"; dc logs --tail 30 2>/dev/null || true; echo "--- back ---"; dc logs --tail 30 back 2>/dev/null || true; fi
+  COMPOSE_PROFILES=complet,maquette dc down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$COPIE"
   exit "$code"
 }
@@ -98,13 +100,18 @@ attendre 120 "le back ne répond pas sur /api/health par Vite" curl -sf "$A/api/
 JAR="$COPIE/cookies.txt"; COURRIEL="atelier-$$@exemple.invalid"; MDP="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 api() {  # méthode, chemin, corps → code HTTP ; même origine que la page, comme le navigateur
   curl -s -o "$COPIE/reponse.json" -w '%{http_code}' -X "$1" -b "$JAR" -c "$JAR" -H "Origin: $A" \
+    $( [ -s "$COPIE/session.hdr" ] && printf '%s' "-H@$COPIE/session.hdr" ) \
     -H 'Content-Type: application/json' ${3:+--data "$3"} "$A$2"
 }
 [ "$(api POST /api/auth/register "{\"email\":\"$COURRIEL\",\"password\":\"$MDP\"}")" = 201 ] || echec "inscription par le relais refusée ($(cat "$COPIE/reponse.json"))"
-[ "$(api POST /api/auth/login "{\"email\":\"$COURRIEL\",\"password\":\"$MDP\"}")" = 200 ] || echec "connexion par le relais refusée"
+# Connexion en deux temps (mot de passe, puis enrôlement du second facteur et code) par le relais,
+# comme le navigateur : harness/connexion.py rend l'en-tête de la session complète.
+printf '{"email":"%s","password":"%s"}' "$COURRIEL" "$MDP" > "$COPIE/identifiants.json"
+python3 -I "$ROOT/harness/connexion.py" session "$A" "$COPIE/identifiants.json" > "$COPIE/session.hdr" \
+  || echec "connexion par le relais refusée"
 [ "$(api POST /api/todos '{"title":"essai de l atelier"}')" = 201 ] || echec "création d'une tâche par le relais refusée ($(cat "$COPIE/reponse.json"))"
 [ "$(api GET /api/todos)" = 200 ] && grep "essai de l atelier" "$COPIE/reponse.json" >/dev/null || echec "la tâche créée n'est pas relue"
-echo "  ✓ application par Vite ; inscription, connexion et tâche par le relais (cookie et origine)"
+echo "  ✓ application par Vite ; inscription, connexion en deux temps et tâche par le relais (cookie et origine)"
 
 # 5. Front : une sauvegarde est servie sans redémarrage.
 MARQUE="marque-atelier-$$"

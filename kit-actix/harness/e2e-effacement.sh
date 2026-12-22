@@ -88,13 +88,16 @@ SOPS_AGE_KEY_FILE="$ID_A" "$ROOT/harness/secrets/coffre-serveur.sh" amorcer > "$
   || { cat "$T/amorcage.log"; echo "  ✗ amorçage"; exit 1; }
 operer() { SOPS_AGE_KEY_FILE="$ID_B" "$ROOT/harness/secrets/coffre-serveur.sh" "$@"; }
 
+# Second facteur exigé (ADR-009) : une clé d'instance pour tout le passage (redémarrages et
+# restaurations gardent les facteurs enrôlés), par l'environnement.
+TODO_MFA_KEY="$(alea 32)"; export TODO_MFA_KEY
 PROTECTION=(-e TODO_PROTECTION=par-personne -e CHIFFREMENT=openbao-cache -e CHIFFREMENT_CACHE_TTL_S=$TTL
   -e OPENBAO_ADDR="$BAO" -e OPENBAO_CLE="$OPENBAO_CLE" -e CLES_DATABASE_URL="$CLES_URL"
   --env-file "$PROJET/.secrets/openbao-app.env")
 demarrer_app() {
   arreter_app
   cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" "${PROTECTION[@]}" \
-    -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT -e TODO_MIGRER=1 -e TODO_REGISTRATION=open \
+    -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=$PORT -e TODO_MIGRER=1 -e TODO_REGISTRATION=open -e TODO_MFA_KEY \
     todo-kit-rust:local ./target/debug/server)
   for _ in $(seq 1 40); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && return 0; sleep 0.5; done
   echo "  ✗ serveur injoignable"; docker logs "$cid" 2>&1 | tail -5; return 1
@@ -108,11 +111,13 @@ JSON=(-H 'Content-Type: application/json')
 # Identifiants et cookies par fichier, jamais en argument (comme e2e-smoke).
 identifiants() { printf '{"email":"%s","password":"%s"}' "$2" "$3" > "$T/$1.json"; }
 session() {
-  curl -s -D "$T/$1.entetes" -o /dev/null -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/$1.json"
-  grep -i '^set-cookie:' "$T/$1.entetes" | tr -d '\r' > "$T/$1.poses" || true
-  printf 'Cookie: %s\n' "$(sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' "$T/$1.poses" | paste -sd ';' - | sed 's/;/; /g')" > "$T/$1.cookie"
-  printf 'X-CSRF-Token: %s\n' "$(sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p' "$T/$1.poses")" > "$T/$1.csrf"
-  sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/$1.entetes"
+  # Connexion complète, second facteur compris (harness/connexion.py, ADR-009) : l'état du facteur
+  # reste à côté des identifiants ($T/$1.json.2fa). Affiche 200, ou le code HTTP du refus.
+  if CONNEXION_POSES="$T/$1.poses" python3 -I -B "$ROOT/harness/connexion.py" session "$BASE" "$T/$1.json" > "$T/$1.sortie" 2> "$T/$1.refus"; then
+    sed -n 1p "$T/$1.sortie" > "$T/$1.cookie"; sed -n 2p "$T/$1.sortie" > "$T/$1.csrf"; echo 200
+  else
+    sed -n 's/.*→ \([0-9]*\).*/\1/p' "$T/$1.refus" | grep . || echo refus   # le code HTTP du refus
+  fi
 }
 auth() { curl -s -H "@$T/$1.cookie" -H "@$T/$1.csrf" "${@:2}"; }
 titres() { auth "$1" "$BASE/api/todos" | jq -r '[.items[].title] | sort | join(",")'; }
@@ -130,7 +135,7 @@ verifier "sessions A et B" "200 200" "$(session a) $(session b)"
 verifier "A et B écrivent" "201 201 201" "$(creer a "secret-a1") $(creer a "secret-a2") $(creer b "secret-b1")"
 verifier "chacun relit les siens" "secret-a1,secret-a2 secret-b1" "$(titres a) $(titres b)"
 verifier "aucun titre en clair dans la base métier" "3 0" \
-  "$(kit_sql "SELECT count(*) FROM todos WHERE title LIKE 'pp1:%'") $(kit_sql "SELECT count(*) FROM todos WHERE title LIKE '%secret%'")"
+  "$(kit_sql_controle "SELECT count(*) FROM todos WHERE title LIKE 'pp1:%'") $(kit_sql_controle "SELECT count(*) FROM todos WHERE title LIKE '%secret%'")"
 verifier "aucun courriel en clair : chiffré sous la clé de sa personne, index aveugle" "2 0" \
   "$(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE 'pp1:%' AND email_index LIKE 'vault:v1:%'") $(kit_sql "SELECT count(*) FROM accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
 verifier "la clé d'index vient du dépôt (hmac, sans rotation)" 1 "$(grep -c 'kit-actix-index importée (hmac)' "$T/amorcage.log" || true)"
@@ -161,14 +166,16 @@ verifier "une enveloppe v1 volée ne s'ouvre plus, même avec l'accès de l'appl
 unset jeton ANCIENNE
 
 echo "[3. droit à l'effacement]"
-# Sauvegardes prises AVANT l'effacement : base métier entière, table des clés du coffre.
-docker exec todo-postgres pg_dump -U "$KIT_DB" -d "$KIT_DB" -Fc > "$T/metier.dump"
+# Sauvegardes prises AVANT l'effacement : base métier entière, table des clés du coffre. La base
+# métier est sauvegardée par le rôle de sauvegarde (ici le superutilisateur de l'image, CNPG :
+# postgres) : sous la politique de ligne forcée (ADR-008), le login applicatif n'en lirait aucun todo.
+docker exec todo-postgres pg_dump -U todo -d "$KIT_DB" -Fc > "$T/metier.dump"
 docker exec todo-postgres pg_dump -U "$CLES_DB" -d "$CLES_DB" --data-only -t cles_personnes > "$T/cles.sql"
 cp "$T/a.cookie" "$T/a-avant.cookie"; cp "$T/a.csrf" "$T/a-avant.csrf"   # la session de A, volée avec la base
 verifier "sans la phrase de confirmation : refus" 400 "$(auth a -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/me" "${JSON[@]}" -d '{"confirmation":"oui"}')"
 verifier "DELETE /api/auth/me depuis la session de A" 200 "$(auth a -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/me" "${JSON[@]}" -d '{"confirmation":"effacer mon compte"}')"
 verifier "compte et todos de A supprimés" "0 0" \
-  "$(kit_sql "SELECT count(*) FROM accounts WHERE id = '$ID_COMPTE_A'") $(kit_sql "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A'")"
+  "$(kit_sql "SELECT count(*) FROM accounts WHERE id = '$ID_COMPTE_A'") $(kit_sql_controle "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A'")"
 verifier "clé de A détruite, celle de B intacte" "0 1" \
   "$(sql_cles "SELECT count(*) FROM cles_personnes WHERE personne_id = '$ID_COMPTE_A'") $(sql_cles "SELECT count(*) FROM cles_personnes")"
 verifier "destruction journalisée (motif effacement)" 1 "$(sql_cles "SELECT count(*) FROM destructions WHERE motif = 'effacement'")"
@@ -180,7 +187,7 @@ echo "[4. la sauvegarde de la base métier, restaurée, ne rend rien]"
 arreter_app
 reset_schema
 docker exec -i todo-postgres pg_restore -U "$KIT_DB" -d "$KIT_DB" --no-owner < "$T/metier.dump"
-verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(kit_sql "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
+verifier "les chiffrés de A sont revenus avec la sauvegarde" 2 "$(kit_sql_controle "SELECT count(*) FROM todos WHERE owner_id = '$ID_COMPTE_A' AND title LIKE 'pp1:%'")"
 demarrer_app
 verifier "A ne peut plus se connecter : son courriel restauré ne s'ouvre plus" 401 "$(session a)"
 verifier "sa session restaurée ne nomme plus personne" 401 "$(auth a-avant -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")"
@@ -198,7 +205,7 @@ sleep $((TTL + 1))
 verifier "A ne relit toujours rien, B tout" "200 0 secret-b1" "$(liste a-avant) $(titres b)"
 
 echo "[6. perte totale : tout se reconstruit depuis les sauvegardes et une seule clé age]"
-docker exec todo-postgres pg_dump -U "$KIT_DB" -d "$KIT_DB" -Fc > "$T/metier-final.dump"
+docker exec todo-postgres pg_dump -U todo -d "$KIT_DB" -Fc > "$T/metier-final.dump"   # rôle de sauvegarde (ADR-008)
 docker exec todo-postgres pg_dump -U "$CLES_DB" -d "$CLES_DB" -Fc > "$T/cles-final.dump"
 journaux_avant=$(docker logs "$cid" 2>&1)
 arreter_app

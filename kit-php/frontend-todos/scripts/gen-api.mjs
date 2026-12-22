@@ -24,6 +24,8 @@ function tsType(schema) {
     return parts.join(' | ') + (nullable ? ' | null' : '');
   }
   if (schema.enum) return schema.enum.map((v) => JSON.stringify(v).replace(/"/g, "'")).join(' | ');
+  // OpenAPI 3.0 : `nullable: true` ajoute null au type.
+  if (schema.nullable) return `${tsType({ ...schema, nullable: false })} | null`;
   switch (schema.type) {
     case 'string': return 'string';
     case 'integer':
@@ -57,17 +59,29 @@ const successOf = (op) => op.responses?.['200'] ?? op.responses?.['201'] ?? op.r
 const bodySchema = (op) => op.requestBody?.content?.['application/json']?.schema;
 const respSchema = (op) => successOf(op)?.content?.['application/json']?.schema;
 
+// Opérations de NAVIGATION (succès en redirection 3xx, pas de JSON : l'identité déléguée, ADR-005) :
+// le navigateur s'y rend, on n'y fait pas de requête. Le client en porte les chemins, pour qu'aucune
+// URL ne soit en dur dans l'îlot (comme kit-fastapi et kit-actix).
+const isNavigation = (op) =>
+  !successOf(op) && Object.keys(op.responses ?? {}).some((code) => /^3\d\d$/.test(code));
+const navigations = {};
+
 const methods = [];
 const security = [];
 for (const [path, ops] of Object.entries(spec.paths ?? {})) {
   for (const http of ['get', 'post', 'patch', 'delete']) {
     const op = ops[http];
     if (!op?.operationId) continue;
+    if (isNavigation(op)) {
+      navigations[op.operationId] = path;
+      continue;
+    }
     const hasId = path.includes('{id}');
     const body = bodySchema(op);
     const query = (op.parameters ?? []).filter((p) => p.in === 'query');
     // Une réponse sans corps (204) est typée void : le client ne promet pas ce que l'API ne rend pas.
-    const ret = respSchema(op) ? tsType(respSchema(op)) : op.responses?.['204'] ? 'void' : 'unknown';
+    // Corps OU réponse vide (200 et 204 au contrat) : les deux sont promis.
+    const ret = respSchema(op) ? tsType(respSchema(op)) + (op.responses?.['204'] ? ' | void' : '') : op.responses?.['204'] ? 'void' : 'unknown';
     let jsPath = path.replace(/^\//, '').replace('{id}', '${encodeURIComponent(id)}');
     if (query.length) jsPath += '${queryString(params)}';
     const queryType = `{ ${query.map((p) => `${p.name}${p.required ? '' : '?'}: ${tsType(p.schema)}`).join('; ')} }`;
@@ -114,6 +128,9 @@ ${schemes}
 export const operationSecurity = {
 ${security.join('\n')}
 } as const;
+
+// Opérations de navigation (redirections) : \`location.assign(navigations.x)\`, jamais une requête du transport.
+export const navigations = ${JSON.stringify(navigations, null, 2)} as const;
 
 function queryString(params: Record<string, string | number | undefined>): string {
   const pairs = Object.entries(params)

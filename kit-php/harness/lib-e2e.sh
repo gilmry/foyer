@@ -88,7 +88,7 @@ e2e_entetes() {
   e2e_complet || cibles="/ /api/health"
   for cible in $cibles; do
     curl -s -o /dev/null --max-time 30 -D "$h" "$BASE$cible"
-    verifier "$cible : X-Content-Type-Options nosniff" grep -qi '^x-content-type-options: *nosniff' "$h"
+    verifier "$cible : X-Content-Type-Options nosniff (SEC-K12)" grep -qi '^x-content-type-options: *nosniff' "$h"
     verifier "$cible : inclusion en cadre interdite" grep -qiE "^x-frame-options: *DENY|^content-security-policy:.*frame-ancestors 'none'" "$h"
     verifier "$cible : Referrer-Policy" grep -qi '^referrer-policy: *no-referrer' "$h"
     case "$BASE" in https://*) verifier "$cible : Strict-Transport-Security (HSTS)" grep -qi '^strict-transport-security: *max-age=[0-9]' "$h" ;; esac
@@ -134,18 +134,20 @@ e2e_parcours() {
   if grep -q "\"$idb\"" "$f" || grep -q "$marque de B" "$f"; then ko "la liste de A contient le todo de B"; else ok "la liste de A ne contient pas le todo de B"; fi
   assert "liste bornée : ?limit=1 → 200" 200 "$(corps "$f" "$BASE/api/todos?limit=1" "${_a[@]}")"
   assert "liste bornée : ?limit=1 rend un seul élément" 1 "$(grep -o '"id":' "$f" | wc -l | tr -d ' ')"
+  assert "liste : ?limit=52-2 (hors contrat) → 422, jamais le défaut en silence" 422 "$(corps "$f" "$BASE/api/todos?limit=52-2" "${_a[@]}")"
+  assert "liste : ?limit=101 (au-delà de la borne) → 422" 422 "$(corps "$f" "$BASE/api/todos?limit=101" "${_a[@]}")"
 
   # @edge (#31) — le todo d'autrui : 404, IDENTIQUE à celui d'un identifiant inexistant.
   for verbe in GET PATCH DELETE; do
     c="$(corps "$f" -X "$verbe" "$BASE/api/todos/$idb" "${_a[@]}" "${JSON[@]}")"
     corps "$g" -X "$verbe" "$BASE/api/todos/00000000-0000-4000-8000-000000000000" "${_a[@]}" "${JSON[@]}" >/dev/null
     assert "A : $verbe sur le todo de B → 404" 404 "$c"
-    verifier "A : $verbe sur le todo de B = même corps que sur un identifiant inexistant" cmp -s "$f" "$g"
+    verifier "SEC-K30 SEC-K31 A : $verbe sur le todo de B = même corps que sur un identifiant inexistant" cmp -s "$f" "$g"
   done
   assert "B : son todo existe toujours → 200" 200 "$(corps "$f" "$BASE/api/todos/$idb" "${_b[@]}")"
   verifier "B : son todo n'a pas été basculé par A" grep -q '"done":false' "$f"
 
-  # @security (#31) — le propriétaire ne vient jamais de la requête : champ refusé (400).
+  # @security (#31) SEC-K32 — le propriétaire ne vient jamais de la requête : champ refusé (400).
   local cles="ownerId owner owner_id"
   e2e_complet || cles="ownerId"
   for cle in $cles; do
@@ -241,14 +243,44 @@ e2e_base_injoignable() {
 
 # (mode local) Nombre de lignes de la table todos : sert à prouver qu'un refus 401 n'a exécuté
 # aucun cas d'usage (rien n'a été écrit).
-e2e_compte_todos() { kit_php php harness/dump-auth.php todos 2>/dev/null | sed -n 's/^TODOS=//p'; }
+e2e_compte_todos() { kit_php_mig php harness/dump-auth.php todos 2>/dev/null | sed -n 's/^TODOS=//p'; }
+
+# Connexion en deux temps (ADR-003), comme un navigateur : mot de passe, puis enrôlement du second
+# facteur (premier passage) ou code TOTP (passages suivants). Le secret et le dernier pas accepté
+# sont gardés dans <dossier>/<qui>.json.2fa (droits 600 ; E2E_ETAT_2FA, sinon le dossier
+# temporaire) ; harness/connexion.py calcule le code. La session complète est écrite dans <jar>.
+#   e2e_session <qui> <courriel> <mot de passe> <jar>
+e2e_session() {
+  local qui="$1" ids="${E2E_ETAT_2FA:-$E2E_TMP}/$1.json" r="$E2E_TMP/session.$1" etape c n
+  ( umask 077; identifiants "$2" "$3" > "$ids" )
+  n="$(curl -s -o "$r" --max-time 30 -w '%{http_code}' -X POST "$BASE/api/login" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @"$ids" -c "$4" -D "$r.h")"
+  assert "$qui : POST /api/login → 200" 200 "$n"
+  etape="$(champ step < "$r")"
+  case "$etape" in
+    complete) ok "$qui : session complète dès le mot de passe (second facteur non exigé)" ;;
+    enrolement)
+      assert "$qui : session partielle → POST /api/auth/second-factor/enrolment → 200" 200 \
+        "$(corps "$r" -X POST "$BASE/api/auth/second-factor/enrolment" "${ORIGINE[@]}" -b "$4" -c "$4")"
+      ( umask 077; printf '{"totp":"%s","dernier_pas":null}' "$(champ secret < "$r")" > "$ids.2fa" )
+      c="$(python3 -I "$ROOT/harness/connexion.py" code "$ids")"
+      assert "$qui : premier code juste → enrôlé, session ouverte (200)" 200 \
+        "$(printf '{"code":"%s"}' "$c" | corps "$r" -X POST "$BASE/api/auth/second-factor/enrolment/confirm" "${JSON[@]}" "${ORIGINE[@]}" -b "$4" -c "$4" --data-binary @- -D "$r.ouverte.h")"
+      assert "$qui : dix codes de récupération, montrés une fois" 10 "$(grep -oE '"[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}"' "$r" | wc -l | tr -d ' ')"
+      sed -n 's/.*"recoveryCodes":\[\([^]]*\)\].*/\1/p' "$r" | tr -d '"' | tr ',' '\n' > "$ids.recuperation" ;;
+    mfa)
+      c="$(python3 -I "$ROOT/harness/connexion.py" code "$ids")"
+      assert "$qui : code TOTP → session ouverte (200)" 200 \
+        "$(printf '{"code":"%s"}' "$c" | corps "$r" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" "${ORIGINE[@]}" -b "$4" -c "$4" --data-binary @- -D "$r.ouverte.h")" ;;
+    *) ko "$qui : étape de connexion inconnue « $etape »" ;;
+  esac
+}
 
 # Temps de réponse (en ms, le plus court de deux essais) d'une tentative de connexion ratée.
 #   e2e_temps_connexion <courriel>
 e2e_temps_connexion() {
   local t min=999999 i
   for i in 1 2; do
-    t="$(identifiants "$1" "pas-le-bon-$RANDOM" | curl -s -o /dev/null --max-time 30 -w '%{time_total}' -X POST "$BASE/api/tokens" "${JSON[@]}" --data-binary @-)"
+    t="$(identifiants "$1" "pas-le-bon-$RANDOM" | curl -s -o /dev/null --max-time 30 -w '%{time_total}' -X POST "$BASE/api/login" "${JSON[@]}" "${ORIGINE[@]}" --data-binary @-)"
     t="$(printf '%s' "$t" | awk '{printf "%d", $1 * 1000}')"
     [ "$t" -lt "$min" ] && min="$t"
   done

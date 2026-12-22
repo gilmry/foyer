@@ -44,7 +44,7 @@ Les gates tournent sur des **images Docker publiques** uniquement.
 |---|---|---|---|---|
 | **kit-fastapi** | FastAPI ↔ Starlette | CQRS SQL ↔ SQLAlchemy | PostgreSQL | cookie et jeton porteur, cloisonnement par propriétaire |
 | **kit-php** | API Platform ↔ vanilla PHP | CQRS SQL ↔ Doctrine | MySQL / MariaDB | Symfony Security, cloisonnement par propriétaire |
-| **kit-actix** | Actix (Rust) | CQRS (`sqlx`) ↔ ORM (`sea-orm`) | PostgreSQL | à faire |
+| **kit-actix** | Actix ↔ Axum (Rust) | CQRS (`sqlx`) ↔ ORM (`sea-orm`) | PostgreSQL | cookie et jeton porteur, cloisonnement par propriétaire |
 
 Tous : Astro et Svelte en front. Un même parcours de référence (créer, lister, basculer, supprimer), rejoué **pour chaque combinaison**.
 

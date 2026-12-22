@@ -7,6 +7,8 @@ pub mod personne;
 pub mod protection;
 /// Inscription, connexion, résolution de l'identité, jetons, déconnexion (foyer#32).
 pub mod identity;
+/// Second facteur : enrôlement, confirmation, second temps de la connexion (ADR-009).
+pub mod second_facteur;
 
 use crate::domain::identity::{CurrentUser, IdentityError};
 use crate::domain::{normalize_title, Clock, IdGenerator, Todo, TodoError, TodoRepository};
@@ -17,6 +19,9 @@ use crate::domain::{normalize_title, Clock, IdGenerator, Todo, TodoError, TodoRe
 pub enum Error {
     Validation(Vec<String>),
     Unauthenticated,
+    /// Refus d'authentification au message propre (401) : code du second facteur faux, session
+    /// trop ancienne pour délivrer un jeton porteur.
+    Refuse(&'static str),
     NotFound(String),
     Conflict(String),
     /// Compte verrouillé : secondes à attendre avant le prochain essai.
@@ -57,8 +62,8 @@ impl From<IdentityError> for Error {
 
 pub struct CreateTodo<'a, R: TodoRepository> {
     pub repo: &'a R,
-    pub clock: &'a dyn Clock,
-    pub ids: &'a dyn IdGenerator,
+    pub clock: &'a (dyn Clock + Sync),
+    pub ids: &'a (dyn IdGenerator + Sync),
 }
 
 impl<'a, R: TodoRepository> CreateTodo<'a, R> {
@@ -101,7 +106,7 @@ impl<'a, R: TodoRepository> GetTodo<'a, R> {
 
 pub struct ToggleTodo<'a, R: TodoRepository> {
     pub repo: &'a R,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, R: TodoRepository> ToggleTodo<'a, R> {

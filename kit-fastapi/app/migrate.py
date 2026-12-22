@@ -4,6 +4,10 @@
 - `down`   annule la dernière migration appliquée (son `*.down.sql`) ;
 - `status` liste les migrations et leur état.
 
+`python -m app.migrate --cles up|down|status` fait de même pour le **coffre de clés** de la
+protection par personne (ADR-005) : `database/cles/*.up.sql`, sur `CLES_DATABASE_URL`, une base
+séparée de la base métier.
+
 Chaque migration appliquée est tracée dans `schema_migrations` (version, somme de contrôle SHA-256,
 date). L'outil REFUSE de continuer si le fichier d'une migration déjà passée a changé, ou a
 disparu : on n'édite pas une migration jouée, on en écrit une nouvelle.
@@ -15,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,7 +28,11 @@ import psycopg
 from app.config import dsn
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "database" / "migrations" / "pending"
+CLES_DIR = Path(__file__).resolve().parents[1] / "database" / "cles"
 _LOCK_KEY = 7_203_301_001  # arbitraire, propre à cet outil
+# Une base tout juste joignable (pod neuf dont les règles réseau ne sont pas encore posées, base
+# remontée) refuse les premières connexions : l'outil réessaie, borné, comme le pool de kit-actix.
+_ATTENTE_CONNEXION = 30.0  # secondes
 
 
 class MigrationError(RuntimeError):
@@ -128,8 +137,19 @@ def status(conn: psycopg.Connection, directory: Path = MIGRATIONS_DIR) -> list[t
     return lines
 
 
-def run(command: str, directory: Path = MIGRATIONS_DIR) -> int:
-    with psycopg.connect(dsn()) as conn:
+def _connect(url: str) -> psycopg.Connection:
+    fin = time.monotonic() + _ATTENTE_CONNEXION
+    while True:
+        try:
+            return psycopg.connect(url, connect_timeout=5)
+        except psycopg.OperationalError:
+            if time.monotonic() >= fin:
+                raise
+            time.sleep(1)
+
+
+def run(command: str, directory: Path = MIGRATIONS_DIR, url: str | None = None) -> int:
+    with _connect(url or dsn()) as conn:
         conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
         try:
             _ensure_table(conn)
@@ -153,10 +173,20 @@ def run(command: str, directory: Path = MIGRATIONS_DIR) -> int:
 
 
 def main(argv: list[str]) -> int:
+    cles = len(argv) == 3 and argv[1] == "--cles"
+    if cles:
+        argv = [argv[0], argv[2]]
     if len(argv) != 2 or argv[1] not in ("up", "down", "status"):
-        sys.stderr.write("usage : python -m app.migrate up|down|status\n")
+        sys.stderr.write("usage : python -m app.migrate [--cles] up|down|status\n")
         return 2
     try:
+        if cles:
+            from app.config import ConfigError, cles_dsn
+            try:
+                return run(argv[1], CLES_DIR, cles_dsn())
+            except ConfigError as exc:
+                sys.stderr.write(f"migrate --cles {argv[1]} : {exc}\n")
+                return 1
         return run(argv[1])
     except MigrationError as exc:
         sys.stderr.write(f"migrate {argv[1]} : REFUS — {exc}\n")

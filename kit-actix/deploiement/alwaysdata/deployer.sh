@@ -78,12 +78,20 @@ if [ ! -f .env ]; then
     echo "TODO_IDENTITE=interne"
     echo "TODO_REGISTRATION=closed"
     echo "PUBLIC_DIR=$DOSSIER/public"
+    # Clé d'instance du second facteur (ADR-009), tirée ici, sur le serveur ; jamais affichée.
+    echo "TODO_MFA_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   } > .env.nouveau
   mv -f .env.nouveau .env
   rm -f .pgpass.gen
   echo "  .env créé sur le serveur (droits 600)"
 else
   echo "  .env gardé"
+  # Reprise d'une instance d'avant le second facteur (ADR-009) : la clé s'ajoute une seule fois,
+  # rien d'autre n'est réécrit.
+  if ! grep -q '^TODO_MFA_KEY=' .env; then
+    echo "TODO_MFA_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env
+    echo "  .env : clé du second facteur ajoutée (TODO_MFA_KEY)"
+  fi
 fi
 # Témoin posé AVANT la bascule : si la plateforme relance le site entre deux renommages, le
 # lanceur joue quand même les migrations manquantes. Jamais de nouveau code sans son schéma.

@@ -33,6 +33,17 @@ ensure_rust_image() {
   docker build -q -t todo-kit-rust:local -f "$root/docker/rust.Dockerfile" "$root/docker" >/dev/null
 }
 
+# Gates `mutation` et `mutants` : l'image du kit + cargo-mutants (docker/mutants.Dockerfile). Leur
+# compilation a son propre volume (todo_actix_target_mutants) : un code muté ne remplace jamais les
+# binaires des autres gates.
+ensure_mutants_image() {
+  local root; root="$(_kit_root)"
+  ensure_rust_image || return 1
+  docker image inspect todo-kit-mutants:local >/dev/null 2>&1 && return 0
+  echo "[kit] build todo-kit-mutants:local (cargo-mutants, compilé une fois)…" >&2
+  docker build -q -t todo-kit-mutants:local -f "$root/docker/mutants.Dockerfile" "$root/docker" >/dev/null
+}
+
 # Ports publiés sur 127.0.0.1 seulement : mot de passe et jeton de dev ne sortent pas de la machine.
 ensure_postgres() {
   docker ps --filter name=todo-postgres --format '{{.Names}}' | grep -qx todo-postgres || \
@@ -56,6 +67,10 @@ KIT_DB=kit_actix_app
 DB_ENV=(-e DB_HOST=127.0.0.1 -e DB_PORT="$KIT_PG_PORT" -e DB_NAME="$KIT_DB" -e DB_USER="$KIT_DB" -e DB_PASSWORD="$KIT_DB")
 # Lecture SQL par le login applicatif (gates : vérifier ce qui est en base, jamais l'écrire).
 kit_sql() { docker exec todo-postgres psql -U "$KIT_DB" -d "$KIT_DB" -tAc "$1"; }
+# Lecture de CONTRÔLE de la table des todos, au-dessus de la politique de ligne (ADR-008) : le login
+# applicatif n'y voit rien sans propriétaire déclaré, une sauvegarde non plus. Le superutilisateur
+# de l'image joue le rôle de sauvegarde (CNPG : postgres) ; jamais pour écrire.
+kit_sql_controle() { docker exec todo-postgres psql -U todo -d "$KIT_DB" -tAc "$1"; }
 _psql_admin() { docker exec -i todo-postgres psql -U todo -d todo -q -v ON_ERROR_STOP=1 "$@" >/dev/null; }
 
 # Le login et sa base, créés s'ils manquent (idempotent).
@@ -84,6 +99,12 @@ SQL
 ensure_openbao() {
   local base="http://127.0.0.1:$OPENBAO_PORT" i
   if ! docker ps --filter name=todo-openbao --format '{{.Names}}' | grep -qx todo-openbao; then
+    # Un conteneur arrêté (`--rm`) garde son nom jusqu'à sa suppression, qui est asynchrone :
+    # attendre qu'il soit parti, sinon `docker run` échoue sur un conflit de nom.
+    for i in $(seq 1 40); do
+      docker ps -a --filter name=todo-openbao --format '{{.Names}}' | grep -qx todo-openbao || break
+      sleep 0.5
+    done
     docker run -d --rm --name todo-openbao --cap-add IPC_LOCK -p "127.0.0.1:$OPENBAO_PORT:8200" "$OPENBAO_IMAGE" \
       server -dev -dev-root-token-id="$OPENBAO_JETON_DEV" -dev-listen-address=0.0.0.0:8200 >/dev/null
   fi

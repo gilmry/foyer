@@ -257,6 +257,10 @@ impl Lock {
 pub enum TokenKind {
     Session,
     Bearer,
+    /// Session partielle : mot de passe juste, code du second facteur attendu (ADR-009).
+    Mfa,
+    /// Session partielle : mot de passe juste, second facteur à enrôler (ADR-009).
+    Enrolement,
 }
 
 impl TokenKind {
@@ -264,12 +268,15 @@ impl TokenKind {
         match self {
             TokenKind::Session => "session",
             TokenKind::Bearer => "bearer",
+            TokenKind::Mfa => "mfa",
+            TokenKind::Enrolement => "enrolement",
         }
     }
     pub fn ttl(&self) -> i64 {
         match self {
             TokenKind::Session => SESSION_TTL_S,
             TokenKind::Bearer => BEARER_TTL_S,
+            TokenKind::Mfa | TokenKind::Enrolement => super::second_facteur::SESSION_PARTIELLE_S,
         }
     }
 }
@@ -309,6 +316,11 @@ pub trait TokenRepository {
     /// L'identité d'un jeton de cette nature, non échu ; `None` sinon.
     async fn resolve(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<CurrentUser>, RepoError>;
     async fn revoke(&self, digest: &str) -> Result<(), RepoError>;
+    /// Consomme (supprime) le jeton de ce type s'il est valide à `now` : **atomique**, un seul
+    /// succès sous des requêtes simultanées (session partielle du second facteur, ADR-009).
+    async fn consume(&self, digest: &str, kind: TokenKind, now: i64) -> Result<bool, RepoError>;
+    /// Date d'émission (secondes Unix) du jeton de ce type, s'il est valide à `now`.
+    async fn issued_at(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<i64>, RepoError>;
     /// Révoque toutes les sessions et tous les jetons d'un compte ; rend leur nombre.
     async fn revoke_all(&self, account_id: &str) -> Result<u64, RepoError>;
 }
@@ -360,7 +372,7 @@ mod tests {
         assert!(!password_within_bounds(""));
     }
 
-    #[test] // @security — un message d'erreur ne recopie jamais le mot de passe
+    #[test] // @security SEC-K08 — un message d'erreur ne recopie jamais le mot de passe
     fn password_errors_never_echo_the_value() {
         let secret = "s3cr3t";
         assert!(validate_password(secret).iter().all(|m| !m.contains(secret)));
@@ -375,7 +387,7 @@ mod tests {
         assert_eq!(verrou.aged(0, ATTEMPTS_FORGOTTEN_AFTER_S + 5), verrou);
     }
 
-    #[test] // @edge — durée du verrou
+    #[test] // SEC-K06 @edge — durée du verrou
     fn lock_duration_doubles_then_caps() {
         assert_eq!(Lock::duration(4), 0);
         assert_eq!(Lock::duration(5), 60);
@@ -385,7 +397,7 @@ mod tests {
         assert_eq!(Lock::duration(u32::MAX), 3600);
     }
 
-    #[test] // @security — le cinquième essai pose le verrou, le sixième est refusé
+    #[test] // @security SEC-K06 — le cinquième essai pose le verrou, le sixième est refusé
     fn reserve_locks_at_threshold() {
         let mut lock = Lock::default();
         for i in 1..=4 {

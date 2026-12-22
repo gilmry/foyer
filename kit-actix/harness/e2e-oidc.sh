@@ -8,6 +8,8 @@
 # session locale (les mêmes cookies que le mode interne), puis les refus : retour rejoué, état
 # forgé, courriel non vérifié, fournisseur injoignable, routes par mot de passe fermées, et jamais
 # de rattachement par courriel à un compte interne.
+# Joué sur les DEUX adaptateurs HTTP (TODO_HTTP=actix puis axum), comme kit-fastapi sur FastAPI et
+# Starlette : base remise à zéro et Keycloak relancé (même royaume) entre les deux passages.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_rust_image; ensure_postgres
@@ -51,21 +53,27 @@ JSON
 chmod 644 "$T/royaume/kit.json"
 printf 'OIDC_CLIENT_SECRET=%s\n' "$SECRET_CLIENT" > "$T/oidc.env"
 
-echo "[kit] Keycloak (mode dev) sur $KC…" >&2
-kc=$(docker run -d --rm --network host -v "$T/royaume":/opt/keycloak/data/import:ro "$KEYCLOAK_IMAGE" \
-  start-dev --import-realm --http-host=127.0.0.1 --http-port="$KEYCLOAK_PORT")
-for _ in $(seq 1 180); do curl -sf "$ISSUER/.well-known/openid-configuration" >/dev/null 2>&1 && break; sleep 1; done
-curl -sf "$ISSUER/.well-known/openid-configuration" >/dev/null || { echo "[kit] Keycloak n'a pas démarré à temps" >&2; exit 1; }
+demarrer_keycloak() {
+  echo "[kit] Keycloak (mode dev) sur $KC…" >&2
+  kc=$(docker run -d --rm --network host -v "$T/royaume":/opt/keycloak/data/import:ro "$KEYCLOAK_IMAGE" \
+    start-dev --import-realm --http-host=127.0.0.1 --http-port="$KEYCLOAK_PORT")
+  for _ in $(seq 1 180); do curl -sf "$ISSUER/.well-known/openid-configuration" >/dev/null 2>&1 && break; sleep 1; done
+  curl -sf "$ISSUER/.well-known/openid-configuration" >/dev/null || { echo "[kit] Keycloak n'a pas démarré à temps" >&2; exit 1; }
+}
+
+# Le serveur du kit, adaptateur HTTP $1 (actix|axum), sur une base remise à zéro.
+demarrer_serveur() {
+  reset_schema
+  cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
+    --env-file "$T/oidc.env" \
+    -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_ENV=development -e TODO_HTTP="$1" \
+    -e TODO_IDENTITE=oidc -e OIDC_ISSUER="$ISSUER" -e OIDC_CLIENT_ID=todo-kit \
+    -e OIDC_REDIRECT_URI="$BASE/api/auth/oidc/callback" \
+    todo-kit-rust:local ./target/debug/server)
+  for _ in $(seq 1 60); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
+}
 
 docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server --bin accounts
-reset_schema
-cid=$(docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
-  --env-file "$T/oidc.env" \
-  -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_ENV=development \
-  -e TODO_IDENTITE=oidc -e OIDC_ISSUER="$ISSUER" -e OIDC_CLIENT_ID=todo-kit \
-  -e OIDC_REDIRECT_URI="$BASE/api/auth/oidc/callback" \
-  todo-kit-rust:local ./target/debug/server)
-for _ in $(seq 1 60); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && break; sleep 0.5; done
 
 fail=0
 ok() { echo "  ✓ $1"; }
@@ -101,8 +109,19 @@ connecter() {
 }
 printf '%s' "$MDP_ALICE" > "$T/alice.mdp"; printf '%s' "$MDP_BOB" > "$T/bob.mdp"
 
+parcours() {
+local HTTP="$1"
+echo ""
+echo "=== adaptateur HTTP : $HTTP"
+demarrer_keycloak
+demarrer_serveur "$HTTP"
+rm -f "$T"/*.jar
+verifier "adaptateur HTTP servi : $HTTP" "docker logs '$cid' 2>&1 | grep 'http $HTTP,' >/dev/null"
+
 echo "— configuration : identité déléguée, routes par mot de passe fermées"
 cfg=$(curl -s "$BASE/api/auth/config")
+verifier "second facteur délégué au fournisseur (sonde de santé, ADR-009)" "curl -s '$BASE/api/health' | grep -q '\"secondFactor\":\"delegue\"'"
+assert "POST /api/auth/second-factor/verify → 403 (délégué au fournisseur)" 403 "$(code -X POST "$BASE/api/auth/second-factor/verify" -H 'Content-Type: application/json' -d '{"code":"000000"}')"
 verifier "GET /api/auth/config annonce oidc, sans inscription" "printf '%s' '$cfg' | grep -q '\"mode\":\"oidc\"' && printf '%s' '$cfg' | grep -q '\"registration\":false'"
 printf '{"email":"%s","password":"%s"}' "$ALICE" "$(alea)" > "$T/creds.json"
 assert "POST /api/auth/login → 403" 403 "$(code -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' --data-binary "@$T/creds.json")"
@@ -172,7 +191,12 @@ docker logs "$cid" > "$T/journal" 2>&1
 { printf '%s\n%s\n%s\n' "$SECRET_CLIENT" "$MDP_ALICE" "$MDP_BOB"; sed -nE 's/.*todo_session=([^;]*).*/\1/p' "$T/alice.cookie"; } > "$T/secrets"
 verifier "ni secret du client, ni mot de passe, ni session dans la base" "! grep -qFf '$T/secrets' '$T/base'"
 verifier "ni secret du client, ni mot de passe, ni session dans le journal" "[ -s '$T/journal' ] && ! grep -qFf '$T/secrets' '$T/journal'"
+docker stop "$cid" >/dev/null 2>&1; cid=""
+}
+
+parcours actix
+parcours axum
 
 echo ""
-if [ "$fail" = 0 ]; then echo "e2e-oidc (identité déléguée, Keycloak): 🟢"; else echo "e2e-oidc: 🔴"; fi
+if [ "$fail" = 0 ]; then echo "e2e-oidc (identité déléguée, Keycloak, actix et axum): 🟢"; else echo "e2e-oidc: 🔴"; fi
 exit "$fail"

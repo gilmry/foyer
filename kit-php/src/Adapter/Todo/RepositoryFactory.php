@@ -24,9 +24,12 @@ final class RepositoryFactory
             if (is_file($autoload)) {
                 require_once $autoload;
             }
-            return new DoctrineTodoRepository(EntityManagerFactory::create($config));
+            $em = EntityManagerFactory::create($config);
+
+            return BarriereDeLigne::doctrine(new DoctrineTodoRepository($em), $em);
         }
 
-        return new CqrsTodoRepository($db);
+        // Seconde barrière (ADR-004) : le propriétaire de la connexion est posé par le port.
+        return BarriereDeLigne::pdo(new CqrsTodoRepository($db), $db);
     }
 }

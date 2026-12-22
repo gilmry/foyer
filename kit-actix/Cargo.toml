@@ -28,6 +28,12 @@ path = "src/bin/accounts.rs"
 [dependencies]
 actix-web = "4"
 actix-files = "0.6"
+# Second adaptateur HTTP (`TODO_HTTP=axum`) : Axum (MIT) et le service de fichiers de tower-http
+# (MIT) ; le crate `cookie` (MIT OR Apache-2.0) est celui qu'actix emploie déjà, partagé par la
+# réponse neutre des deux adaptateurs.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "matched-path"] }
+tower-http = { version = "0.6", default-features = false, features = ["fs"] }
+cookie = "0.16"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "chrono", "macros", "migrate"] }
 sea-orm = { version = "1.1", default-features = false, features = ["sqlx-postgres", "runtime-tokio-rustls", "macros", "with-chrono"] }
 serde = { version = "1", features = ["derive"] }
@@ -35,7 +41,7 @@ serde_json = "1"
 # Contrat (foyer#90) : le spec se génère depuis les annotations des routes et des DTO, et un test
 # le compare au contrat écrit en conception (openapi/todos.openapi.json). MIT OR Apache-2.0.
 utoipa = "6"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 # Port Chiffreur (foyer#28) : AES-256-GCM (RustCrypto, MIT/Apache-2.0) et client du moteur
@@ -49,6 +55,8 @@ argon2 = "0.5"
 rand_core = { version = "0.6", features = ["getrandom"] }
 sha2 = "0.10"
 hmac = "0.12"
+# Second facteur (ADR-009) : HMAC-SHA-1 du TOTP, RFC 6238 (RustCrypto, MIT/Apache-2.0).
+sha1 = "0.10"
 hex = "0.4"
 # 10 : le moteur cryptographique se choisit ; rust_crypto (RustCrypto, pur Rust, sans compilateur C).
 jsonwebtoken = { version = "10", features = ["rust_crypto"] }

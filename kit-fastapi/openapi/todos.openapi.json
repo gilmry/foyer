@@ -121,7 +121,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountView"
+                  "$ref": "#/components/schemas/LoginView"
                 }
               }
             }
@@ -169,15 +169,118 @@
         }
       }
     },
-    "/api/auth/token": {
+    "/api/auth/config": {
+      "get": {
+        "summary": "Mode d'identité de l'instance (publique)",
+        "operationId": "authConfig",
+        "description": "Identité interne (mot de passe, puis second facteur) ou déléguée à un fournisseur OpenID Connect (ADR-006). Le front choisit son écran de connexion sur cette réponse.",
+        "responses": {
+          "200": {
+            "description": "Mode et ouverture de l'inscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": {
+        "summary": "Identité déléguée : redirige vers le fournisseur (code + PKCE S256)",
+        "operationId": "oidcStart",
+        "responses": {
+          "303": {
+            "description": "Redirection vers le fournisseur d'identité (Location)"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée (mode interne)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fournisseur d'identité injoignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "summary": "Identité déléguée : retour du fournisseur, ouvre la session",
+        "operationId": "oidcCallback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Session ouverte (cookie) puis retour à l'accueil, ou retour à l'accueil avec #connexion-refusee / #connexion-indisponible, sans cookie"
+          },
+          "404": {
+            "description": "Identité déléguée non configurée (mode interne)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/verify": {
       "post": {
-        "summary": "Issue Token",
-        "operationId": "issueToken",
+        "summary": "Verify Second Factor",
+        "operationId": "verifySecondFactor",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CredentialsInput"
+                "$ref": "#/components/schemas/CodeInput"
               }
             }
           },
@@ -189,7 +292,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenView"
+                  "$ref": "#/components/schemas/AccountView"
                 }
               }
             }
@@ -234,7 +337,200 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "preauthCookie": []
+          }
+        ],
+        "description": "Second temps de la connexion (ADR-003) : code de l'application d'authentification (6 chiffres) ou code de récupération. Consomme la session partielle et ouvre la session."
+      }
+    },
+    "/api/auth/second-factor/enrolment": {
+      "post": {
+        "summary": "Start Enrolment",
+        "operationId": "startSecondFactorEnrolment",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "preauthCookie": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Tire un secret TOTP, rendu une seule fois ; le facteur reste inactif jusqu'à la confirmation (dix minutes). 409 si un facteur est déjà actif."
+      }
+    },
+    "/api/auth/second-factor/enrolment/confirm": {
+      "post": {
+        "summary": "Confirm Enrolment",
+        "operationId": "confirmSecondFactorEnrolment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "preauthCookie": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Active le facteur sur son premier code juste, remet dix codes de récupération (une seule fois) et ouvre une session neuve."
+      }
+    },
+    "/api/auth/token": {
+      "post": {
+        "summary": "Issue Token",
+        "operationId": "issueToken",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
     "/api/auth/logout": {
@@ -327,6 +623,88 @@
             "sessionCookie": []
           }
         ]
+      },
+      "delete": {
+        "summary": "Effacer son compte",
+        "description": "Droit à l'effacement (ADR-005) : depuis une session de navigateur seulement, avec la phrase de confirmation « effacer mon compte ». Les clés de la personne sont détruites d'abord (aux nouveaux standards, ses données deviennent illisibles partout, sauvegardes comprises), puis le compte, ses sessions, son second facteur et ses todos. Le cookie de session est effacé.",
+        "operationId": "eraseAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Compte effacé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EraseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Phrase de confirmation absente ou différente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise, ou jeton porteur (une session est exigée).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origine refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corps invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
     "/api/todos": {
@@ -356,6 +734,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
             "content": {
               "application/json": {
                 "schema": {
@@ -430,6 +818,16 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
             "content": {
               "application/json": {
                 "schema": {
@@ -522,6 +920,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -597,6 +1005,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -669,6 +1087,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service de clés injoignable ou accès révoqué (protection par personne, ADR-005) : aucune donnée n'est servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -796,15 +1224,22 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "secondFactor": {
+            "type": "string",
+            "title": "Secondfactor",
+            "description": "Réglage du second facteur de l'instance : exige, facultatif ou suspendu (ADR-003), ou delegue sous l'identité déléguée (ADR-006)."
           }
         },
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "secondFactor"
         ],
         "title": "Health",
         "example": {
-          "status": "ok"
+          "status": "ok",
+          "secondFactor": "exige"
         }
       },
       "LogoutResult": {
@@ -812,6 +1247,18 @@
           "loggedOut": {
             "type": "boolean",
             "title": "Loggedout"
+          },
+          "endSessionUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endsessionurl",
+            "description": "Identité déléguée (ADR-006) : adresse de fin de session chez le fournisseur ; null en mode interne."
           }
         },
         "type": "object",
@@ -820,7 +1267,8 @@
         ],
         "title": "LogoutResult",
         "example": {
-          "loggedOut": true
+          "loggedOut": true,
+          "endSessionUrl": null
         }
       },
       "TodoCreateInput": {
@@ -915,6 +1363,107 @@
           "updatedAt": "2026-11-28T09:15:00Z"
         }
       },
+      "LoginView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "step": {
+            "type": "string",
+            "title": "Step"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "step"
+        ],
+        "title": "LoginView",
+        "description": "`step` : `complete` (session ouverte), `mfa` (code du second facteur attendu) ou\n`enrolement` (second facteur à enrôler) — ADR-003.",
+        "example": {
+          "id": "0b6f3c1e-9a52-4f7e-8d43-2c1a7e5b9f10",
+          "email": "camille@exemple.invalid",
+          "step": "mfa"
+        }
+      },
+      "CodeInput": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CodeInput",
+        "example": {
+          "code": "123456"
+        }
+      },
+      "EnrolmentView": {
+        "properties": {
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          },
+          "otpauthUri": {
+            "type": "string",
+            "title": "Otpauthuri"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "secret",
+          "otpauthUri"
+        ],
+        "title": "EnrolmentView",
+        "example": {
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+          "otpauthUri": "otpauth://totp/Todo:camille@exemple.invalid?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Todo&algorithm=SHA1&digits=6&period=30"
+        }
+      },
+      "RecoveryCodesView": {
+        "properties": {
+          "recoveryCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recoverycodes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recoveryCodes"
+        ],
+        "title": "RecoveryCodesView",
+        "example": {
+          "recoveryCodes": [
+            "abcd-efgh-jkmn",
+            "pqrs-tuvw-xyz2",
+            "3456-789a-bcde",
+            "fghj-kmnp-qrst",
+            "uvwx-yz23-4567",
+            "89ab-cdef-ghjk",
+            "mnpq-rstu-vwxy",
+            "z234-5678-9abc",
+            "defg-hjkm-npqr",
+            "stuv-wxyz-2345"
+          ]
+        }
+      },
       "TokenView": {
         "properties": {
           "token": {
@@ -983,12 +1532,68 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "EraseInput": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "EraseInput",
+        "example": {
+          "confirmation": "effacer mon compte"
+        }
+      },
+      "EraseResult": {
+        "properties": {
+          "erased": {
+            "type": "boolean",
+            "title": "Erased"
+          }
+        },
+        "type": "object",
+        "required": [
+          "erased"
+        ],
+        "title": "EraseResult",
+        "example": {
+          "erased": true
+        }
+      },
+      "AuthConfig": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "interne ou oidc (ADR-006)"
+          },
+          "registration": {
+            "type": "boolean",
+            "title": "Registration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "registration"
+        ],
+        "title": "AuthConfig",
+        "example": {
+          "mode": "interne",
+          "registration": true
+        }
       }
     },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "description": "Jeton opaque délivré par POST /api/auth/token.",
+        "description": "Jeton opaque délivré par POST /api/auth/token, depuis une session récente.",
         "scheme": "bearer"
       },
       "sessionCookie": {
@@ -996,6 +1601,12 @@
         "description": "Session du front, posée par POST /api/auth/login (HttpOnly, SameSite=Strict, Secure).",
         "in": "cookie",
         "name": "__Host-todo_session"
+      },
+      "preauthCookie": {
+        "type": "apiKey",
+        "description": "Session partielle du second facteur, posée par POST /api/auth/login quand un code ou un enrôlement est attendu (dix minutes) ; n'ouvre que les routes du second facteur.",
+        "in": "cookie",
+        "name": "__Host-todo_preauth"
       }
     }
   }

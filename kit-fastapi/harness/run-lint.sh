@@ -3,6 +3,7 @@
 # review au seuil du niveau CyFun visé. Ruff, analyseur de l'écosystème Python
 # (tools/gates/ADR-outillage.md), par son image officielle épinglée : rien à installer.
 # Rapport SARIF (format imposé pour les findings) : harness/rapports/lint/ruff.sarif.
+# Îlots Svelte : ESLint, par harness/lint-front.sh (foyer#85), SARIF dans le même dossier.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUFF="${LINT_RUFF:-ghcr.io/astral-sh/ruff:0.17.6@sha256:2671e9bf3e50c24a88e731f209f9bf01c0360da6857ae36bca680b222efc3528}"
@@ -16,4 +17,5 @@ if [ -s "$SORTIE/ruff.sarif" ]; then
 else
   echo "lint (jalon) : ⚠ rapport non produit (image de ruff injoignable ?) ; rien n'est bloqué"
 fi
+bash "$ROOT/harness/lint-front.sh" "$SORTIE"
 exit 0

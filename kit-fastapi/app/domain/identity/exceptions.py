@@ -23,4 +23,34 @@ class InvalidCredentialsError(Exception):
 
 
 class TooManyAttemptsError(Exception):
-    """Trop d'essais de connexion échoués pour ce courriel → HTTP 429."""
+    """Trop d'essais échoués pour ce courriel (mot de passe ou second facteur) → HTTP 429, avec
+    l'attente restante en secondes (`Retry-After`)."""
+
+    def __init__(self, message: str = "Trop d'essais. Réessayez plus tard.", retry_after: int = 60) -> None:
+        self.retry_after = retry_after
+        super().__init__(message)
+
+
+class ReauthenticationRequiredError(Exception):
+    """L'opération exige une authentification récente (jeton porteur) : la session présentée est
+    trop ancienne, ou n'est pas une session → HTTP 401."""
+
+
+class SecondFactorRejectedError(Exception):
+    """Code du second facteur faux, déjà utilisé, ou session partielle déjà consommée → HTTP 401."""
+
+
+class EnrolmentCodeRejectedError(Exception):
+    """Code faux à la confirmation de l'enrôlement : le facteur reste inactif → HTTP 422."""
+
+
+class EnrolmentNotOpenError(Exception):
+    """Aucun enrôlement en attente (jamais ouvert, échu, ou déjà confirmé) → HTTP 409."""
+
+
+class SecondFactorAlreadyActiveError(Exception):
+    """Le compte a déjà un second facteur actif : le remplacer passe par l'opérateur → HTTP 409."""
+
+
+class SecondFactorUnavailableError(Exception):
+    """Le second facteur est suspendu sur cette instance (aucune clé) → HTTP 409."""

@@ -1,0 +1,58 @@
+# Coffre des clés de personnes, enveloppées par OpenBao : séparé de la base métier, autre zone.
+# Pas d'opérateur MySQL : un StatefulSet, un volume, l'image épinglée de versions.env. Les comptes
+# (migrations, application, coffre) sont créés par l'opérateur après le premier démarrage, mots de
+# passe par l'entrée standard du client (harness/e2e-k8s.sh), jamais dans un manifeste. Le compte
+# root ne sert qu'à cela ; son mot de passe est dans le secret kit-mysql-cles-root, posé hors du dépôt.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kit-mysql-cles
+  namespace: kit-confiance
+spec:
+  selector: {app.kubernetes.io/name: kit-mysql-cles}
+  ports: [{name: mysql, port: 3306, targetPort: mysql}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kit-mysql-cles
+  namespace: kit-confiance
+spec:
+  serviceName: kit-mysql-cles
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: kit-mysql-cles}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: kit-mysql-cles, kit.foyer/base: "oui"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mysql
+          image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b  # = versions.env
+          args: ["--default-authentication-plugin=mysql_native_password", "--skip-name-resolve"]
+          ports: [{name: mysql, containerPort: 3306}]
+          envFrom:
+            - secretRef: {name: kit-mysql-cles-root}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: mysql}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: donnees, mountPath: /var/lib/mysql}
+  volumeClaimTemplates:
+    - metadata: {name: donnees}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}

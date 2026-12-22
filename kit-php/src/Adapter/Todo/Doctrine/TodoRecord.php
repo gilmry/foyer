@@ -22,7 +22,7 @@ class TodoRecord
     #[ORM\Column(name: 'owner_id', type: 'string', length: 64)]
     public string $ownerId = '';
 
-    #[ORM\Column(type: 'string', length: 255)]
+    #[ORM\Column(type: 'text')]
     public string $title = '';
 
     #[ORM\Column(type: 'boolean')]

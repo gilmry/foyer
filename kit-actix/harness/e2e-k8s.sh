@@ -126,6 +126,12 @@ poser_secrets() {
   kubectl -n kit-production create secret generic kit-cles-acces --from-env-file="$T/cles.env" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   rm -f "$T/cles.env"
+  # Clé du second facteur (ADR-009) : tirée une fois, jamais remplacée (les facteurs enrôlés en dépendent).
+  if ! kubectl -n kit-production get secret kit-mfa >/dev/null 2>&1; then
+    printf 'cle=%s\n' "$(alea 32)" > "$T/mfa.env"
+    kubectl -n kit-production create secret generic kit-mfa --from-env-file="$T/mfa.env" >/dev/null
+    rm -f "$T/mfa.env"
+  fi
 }
 monter_donnees || fatal "zones, bases et OpenBao"
 ok "zones production et confiance, deux bases CNPG, OpenBao en raft (scellé)"
@@ -149,6 +155,7 @@ openssl x509 -req -in "$T/tls.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreates
   -extfile "$T/san.ext" -out "$T/tls.crt" 2>/dev/null
 kubectl -n kit-production create secret tls kit-tls --cert="$T/tls.crt" --key="$T/tls.key" >/dev/null
 printf 'cacert = "%s"\n' "$T/ca.pem" > "$T/.curlrc"
+export CONNEXION_CA="$T/ca.pem"   # la même autorité pour harness/connexion.py (second facteur, ADR-009)
 
 # Un pod de l'application qui a redémarré fait échouer le gate ; la cause (lastState, événements)
 # est conservée dans le diagnostic.
@@ -200,7 +207,7 @@ accounts() { kubectl -n kit-production exec -i deploy/kit-actix -c server -- /ap
 printf '%s\n' "$MDP_A" | accounts create "$EMAIL_A" >/dev/null && printf '%s\n' "$MDP_B" | accounts create "$EMAIL_B" >/dev/null \
   || fatal "création des comptes du smoke"
 if E2E_BASE_URL="$BASE" E2E_EMAIL_A="$EMAIL_A" E2E_PASSWORD_A="$MDP_A" E2E_EMAIL_B="$EMAIL_B" E2E_PASSWORD_B="$MDP_B" \
-  bash "$ROOT/harness/e2e-smoke.sh" > "$T/smoke.log" 2>&1; then ok "e2e-smoke contre le cluster"; else tail -25 "$T/smoke.log"; ko "e2e-smoke contre le cluster"; fi
+  E2E_2FA_DIR="$T" bash "$ROOT/harness/e2e-smoke.sh" > "$T/smoke.log" 2>&1; then ok "e2e-smoke contre le cluster"; else tail -25 "$T/smoke.log"; ko "e2e-smoke contre le cluster"; fi
 
 sql() {  # sql <namespace> <cluster> <base> <requête> : en superutilisateur, dans le pod de la base
   kubectl -n "$1" exec -i "$2-1" -c postgres -- psql -U postgres -d "$3" -tAc "$4"
@@ -208,21 +215,25 @@ sql() {  # sql <namespace> <cluster> <base> <requête> : en superutilisateur, da
 JSON=(-H 'Content-Type: application/json')
 identifiants() { printf '{"email":"%s","password":"%s"}' "$2" "$3" > "$T/$1.json"; }
 session() {
-  curl -s -D "$T/$1.entetes" -o /dev/null -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/$1.json"
-  grep -i '^set-cookie:' "$T/$1.entetes" | tr -d '\r' > "$T/$1.poses" || true
-  printf 'Cookie: %s\n' "$(sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' "$T/$1.poses" | paste -sd ';' - | sed 's/;/; /g')" > "$T/$1.cookie"
-  printf 'X-CSRF-Token: %s\n' "$(sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p' "$T/$1.poses")" > "$T/$1.csrf"
-  sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/$1.entetes"
+  # Connexion complète, second facteur compris (harness/connexion.py, ADR-009) : l'état du facteur
+  # reste à côté des identifiants ($T/$1.json.2fa). Affiche 200, ou le code HTTP du refus.
+  if CONNEXION_POSES="$T/$1.poses" python3 -I -B "$ROOT/harness/connexion.py" session "$BASE" "$T/$1.json" > "$T/$1.sortie" 2> "$T/$1.refus"; then
+    sed -n 1p "$T/$1.sortie" > "$T/$1.cookie"; sed -n 2p "$T/$1.sortie" > "$T/$1.csrf"; echo 200
+  else
+    sed -n 's/.*→ \([0-9]*\).*/\1/p' "$T/$1.refus" | grep . || echo refus   # le code HTTP du refus
+  fi
 }
 auth() { curl -s -H "@$T/$1.cookie" -H "@$T/$1.csrf" "${@:2}"; }
 titres() { auth "$1" "$BASE/api/todos" | jq -r '[.items[].title] | sort | join(",")'; }
 creer() { auth "$1" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/todos" "${JSON[@]}" -d "{\"title\":\"$2\"}"; }
 identifiants a "$EMAIL_A" "$MDP_A"; identifiants b "$EMAIL_B" "$MDP_B"
-verifier "sessions A et B, cookies __Host- en HTTPS" "200 200 2" "$(session a) $(session b) $(grep -c '__Host-' "$T/a.poses" || true)"
+verifier "sessions A et B, cookies __Host- en HTTPS" "200 200 2" "$(session a) $(session b) $(grep -cE '__Host-todo_(session|csrf)=[^;]' "$T/a.poses" || true)"
 verifier "A et B écrivent" "201 201" "$(creer a secret-a1) $(creer b secret-b1)"
 verifier "chacun relit les siens" "secret-a1 secret-b1" "$(titres a) $(titres b)"
 verifier "base métier : ni titre ni courriel en clair" "0 0" \
   "$(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM todos WHERE title LIKE '%secret%'") $(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM accounts WHERE email LIKE '%@%' OR email_index LIKE '%@%'")"
+verifier "CNPG : todos sous politique de ligne forcée, deux todos lus par le superutilisateur (ADR-008)" "t 2" \
+  "$(sql kit-production kit-pg kit_actix_app "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass") $(sql kit-production kit-pg kit_actix_app "SELECT count(*) FROM todos")"
 
 echo "[4. réseau fermé, Pod Security « restricted »]"
 # sonde <nom> <oui|non : étiquette d'accès aux données> <commande sh> : rend la sortie du pod.

@@ -48,4 +48,12 @@ final class TodoCommands
     {
         $this->db->prepare('DELETE FROM todos WHERE id = ? AND owner_id = ?')->execute([$id, $ownerId]);
     }
+
+    public function deleteAllOf(string $ownerId): int
+    {
+        $s = $this->db->prepare('DELETE FROM todos WHERE owner_id = ?');
+        $s->execute([$ownerId]);
+
+        return $s->rowCount();
+    }
 }

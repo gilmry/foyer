@@ -571,7 +571,7 @@ mod tests {
         assert!(!env.0.windows(32).any(|w| w == cle.octets()));
     }
 
-    #[tokio::test] // @security — un champ déplacé ou altéré ne se déchiffre pas
+    #[tokio::test] // @security SEC-K16 — un champ déplacé ou altéré ne se déchiffre pas
     async fn local_contexte_et_alteration() {
         let c = Local::new();
         let (cle, _) = c.nouvelle_cle().await.unwrap();
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(B64.decode(i.strip_prefix("vault:v1:").unwrap()).unwrap().len(), 32);
     }
 
-    #[tokio::test] // @negative — OpenBao injoignable : Indisponible, jamais de clair
+    #[tokio::test] // SEC-K15 @negative — OpenBao injoignable : Indisponible, jamais de clair
     async fn openbao_injoignable() {
         let c = OpenBao::new("http://127.0.0.1:9".into(), Acces::Jeton("x".into()), "k".into(), Duration::ZERO, Arc::default());
         assert!(matches!(

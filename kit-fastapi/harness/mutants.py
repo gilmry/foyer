@@ -34,7 +34,7 @@ import time
 import tomllib
 from pathlib import Path
 
-PROTEGE = re.compile(r"^(SEC-\d{3}|R-[\w.-]+|FR-\d+[\w.-]*|ADR-\d+)$")
+PROTEGE = re.compile(r"^(SEC-\d{3}|SEC-K\d{2,}|R-[\w.-]+|FR-\d+[\w.-]*|ADR-\d+)$")
 IDENT = re.compile(r"^M-[\w.-]+$")
 MAX_PAR_EXIGENCE = 5
 EXCLUS = {".git", "node_modules", "__pycache__", ".pytest_cache", "rapports", ".venv"}
@@ -64,7 +64,7 @@ def lire_catalogue(chemin: Path, racine: Path) -> tuple[list[dict], list[str]]:
             erreurs.append(f"{ou} : identifiant en double")
         vus.add(m["id"])
         if not PROTEGE.match(m["protege"]):
-            erreurs.append(f"{ou} : `protege` doit nommer SEC-xxx, R-…, FR-… ou ADR-…")
+            erreurs.append(f"{ou} : `protege` doit nommer SEC-xxx, SEC-Kxx, R-…, FR-… ou ADR-…")
         par_exigence[m["protege"]] = par_exigence.get(m["protege"], 0) + 1
         if m["avant"] == m["apres"]:
             erreurs.append(f"{ou} : `avant` et `apres` identiques")

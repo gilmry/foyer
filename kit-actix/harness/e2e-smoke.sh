@@ -3,6 +3,7 @@
 #
 # Sans variable : serveur actix réel + PostgreSQL du harnais (base vide, migrations jouées par le
 #   serveur à son démarrage), login sans privilège, mode production (cookies Secure, `__Host-`).
+#   TODO_HTTP=actix|axum choisit l'adaptateur HTTP (défaut actix).
 #   TODO_PERSISTENCE=cqrs|orm choisit l'adaptateur. Les deux comptes sont créés par la route
 #   d'inscription (ouverte pour l'occasion), avec des mots de passe tirés à chaque exécution.
 # Avec E2E_BASE_URL=https://… : le même parcours contre une adresse déjà en service (un déploiement
@@ -10,6 +11,12 @@
 #   et révoque ses sessions et jetons. Les deux comptes existent déjà (`accounts create …`) :
 #     E2E_EMAIL_A, E2E_PASSWORD_A, E2E_EMAIL_B, E2E_PASSWORD_B
 #   L'inscription y est attendue FERMÉE (E2E_REGISTRATION=open si le déploiement la laisse ouverte).
+#   Second facteur (ADR-009, exigé par défaut) : un compte déjà enrôlé donne sa clé TOTP en base 32
+#   par E2E_TOTP_A et E2E_TOTP_B ; sans elle, le smoke enrôle le compte à sa première connexion
+#   (et garde la clé dans son dossier temporaire, perdu à la fin : à réinitialiser ensuite par
+#   `accounts reset-second-factor`). E2E_2FA_DIR=<dossier> : l'état du second facteur de A et B
+#   (clé, dernier pas, codes) y est lu et tenu (a.json.2fa, b.json.2fa), pour l'appelant qui
+#   rejoue le smoke contre la même instance (gates `deploiement` et `k8s`).
 # E2E_PROFIL=public : parcours ALLÉGÉ et ESPACÉ, à utiliser contre un hébergeur réel. Le frontal d'un
 #   hébergement mutualisé prend une rafale de refus (401, 404, chemins sensibles, gros corps) pour une
 #   attaque et peut bloquer l'adresse du poste, pour tous les sites du compte. Ce profil garde
@@ -17,6 +24,8 @@
 #   il laisse à la répétition locale (gate `deploiement`) les entrées hostiles, la limite d'essais et
 #   les chemins détournés. E2E_PAUSE=<secondes> entre deux requêtes (1 par défaut dans ce profil).
 #   Un seul passage par déploiement : ne jamais l'enchaîner.
+# Connexion en deux temps (mot de passe, puis code TOTP calculé par harness/connexion.py, python3
+# de la bibliothèque standard) ; le serveur local reçoit une clé TODO_MFA_KEY tirée à chaque passage.
 # Aucun secret ne passe en argument de commande : identifiants, cookies et jetons vont à curl par
 # fichier (`-H @fichier`, `--data-binary @fichier`).
 set -euo pipefail
@@ -40,13 +49,14 @@ else
   source "$ROOT/harness/ensure-images.sh"; ensure_rust_image; ensure_postgres
   BASE="http://127.0.0.1:8080"
   LOCAL=1
-  cible="local, persistance=$PERSISTENCE"
+  cible="local, persistance=$PERSISTENCE, http=${TODO_HTTP:-actix}"
   docker run --rm -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" todo-kit-rust:local cargo build --quiet --bin server
   reset_schema
+  TODO_MFA_KEY="$(alea 32)"; export TODO_MFA_KEY   # passée par l'environnement, jamais en argument
   demarrer() {  # $1… : réglages supplémentaires du conteneur
     docker run -d --rm --network host -v "$ROOT":/app -w /app "${CARGO_VOLS[@]}" "${DB_ENV[@]}" \
-      -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="$PERSISTENCE" \
-      -e TODO_REGISTRATION=open "$@" \
+      -e HTTP_HOST=127.0.0.1 -e HTTP_PORT=8080 -e TODO_MIGRER=1 -e TODO_PERSISTENCE="$PERSISTENCE" -e TODO_HTTP="${TODO_HTTP:-actix}" \
+      -e TODO_REGISTRATION=open -e TODO_MFA_KEY "$@" \
       todo-kit-rust:local ./target/debug/server
   }
   cid=$(demarrer)
@@ -79,16 +89,44 @@ champ() { printf '%s' "$2" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 # Identifiants : écrits dans un fichier à droits restreints, lus par curl (jamais en argument).
 identifiants() { printf '{"email":"%s","password":"%s"}' "$2" "$3" > "$T/$1.json"; }
 identifiants a "$EMAIL_A" "$MDP_A"; identifiants b "$EMAIL_B" "$MDP_B"
+# Clé TOTP d'un compte déjà enrôlé (adresse en service) : à côté des identifiants, droits 600.
+for compte in a b; do
+  if [ -n "${E2E_2FA_DIR:-}" ]; then ln -s "$E2E_2FA_DIR/$compte.json.2fa" "$T/$compte.json.2fa"; continue; fi
+  var="E2E_TOTP_${compte^^}"
+  if [ -n "${!var:-}" ]; then ( umask 077; printf '{"totp":"%s"}' "${!var}" > "$T/$compte.json.2fa" ); fi
+done
 
-# Session par cookie : $1 = nom (a|b). Écrit $T/$1.cookie (en-tête Cookie : session + anti-
-# falsification), $T/$1.csrf (en-tête X-CSRF-Token) et $T/$1.poses (Set-Cookie bruts) ; affiche le code.
+# Session par cookie : $1 = nom (a|b). Connexion complète, second facteur compris
+# (harness/connexion.py). Écrit $T/$1.cookie (en-tête Cookie : session + anti-falsification),
+# $T/$1.csrf (en-tête X-CSRF-Token) et $T/$1.poses (Set-Cookie de la réponse qui ouvre la session) ;
+# affiche 200, ou le code HTTP du refus.
 session() {
-  "${C[@]}" -D "$T/$1.entetes" -o "$T/$1.corps" -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/$1.json"
-  grep -i '^set-cookie:' "$T/$1.entetes" | tr -d '\r' > "$T/$1.poses" || true
-  local paires; paires=$(sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' "$T/$1.poses" | paste -sd ';' - | sed 's/;/; /g')
-  printf 'Cookie: %s\n' "$paires" > "$T/$1.cookie"
-  printf 'X-CSRF-Token: %s\n' "$(sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p' "$T/$1.poses")" > "$T/$1.csrf"
-  sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/$1.entetes"
+  [ "$PAUSE" = 0 ] || sleep "$PAUSE"
+  if CONNEXION_POSES="$T/$1.poses" python3 -I -B "$ROOT/harness/connexion.py" session "$BASE" "$T/$1.json" > "$T/$1.sortie" 2> "$T/$1.refus"; then
+    sed -n 1p "$T/$1.sortie" > "$T/$1.cookie"; sed -n 2p "$T/$1.sortie" > "$T/$1.csrf"
+    echo 200
+  else
+    sed -n 's/.*→ \([0-9]*\).*/\1/p' "$T/$1.refus" | grep . || echo refus   # le code HTTP du refus
+  fi
+}
+# Session partielle : mot de passe seul ; écrit $T/$1.p.cookie, $T/$1.p.csrf, $T/$1.p.poses ; affiche l'étape.
+partielle() {
+  "${C[@]}" -D "$T/$1.p.entetes" -o "$T/$1.p.corps" -X POST "$BASE/api/auth/login" "${JSON[@]}" --data-binary "@$T/$1.json"
+  grep -i '^set-cookie:' "$T/$1.p.entetes" | tr -d '\r' > "$T/$1.p.poses" || true
+  local paires; paires=$(sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' "$T/$1.p.poses" | grep -v '=$' | paste -sd ';' - | sed 's/;/; /g')
+  printf 'Cookie: %s\n' "$paires" > "$T/$1.p.cookie"
+  printf 'X-CSRF-Token: %s\n' "$(sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p' "$T/$1.p.poses")" > "$T/$1.p.csrf"
+  champ step "$(cat "$T/$1.p.corps")"
+}
+# Code TOTP calculé depuis la clé gardée par connexion.py : $1 = nom, $2 = décalage de pas par
+# rapport au dernier accepté (0 : le pas déjà accepté, donc un rejeu).
+code_totp() {
+  python3 -I -B -c 'import json, runpy, sys
+m = runpy.run_path(sys.argv[1]); d = json.load(open(sys.argv[2]))
+print(m["code_totp"](d["totp"], d["dernier_pas"] + int(sys.argv[3])))' "$ROOT/harness/connexion.py" "$T/$1.json.2fa" "$2"
+}
+recuperation() {  # $1 = nom, $2 = rang du code de récupération
+  python3 -I -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["recuperation"][int(sys.argv[2])])' "$T/$1.json.2fa" "$2"
 }
 # Jeton porteur délivré depuis la session $1 : écrit $T/$1.h (en-tête Authorization), affiche le code.
 jeton() {
@@ -132,6 +170,34 @@ assert "POST /api/auth/login (B) → 200" 200 "$(session b)"
 assert "POST /api/auth/token depuis la session de A → 200" 200 "$(jeton a)"
 assert "POST /api/auth/token depuis la session de B → 200" 200 "$(jeton b)"
 A=(-H "@$T/a.h"); B=(-H "@$T/b.h")
+
+echo "— second facteur (ADR-009) : connexion en deux temps"
+verifier "sonde de santé : réglage du second facteur annoncé" "\"\${C[@]}\" \"$BASE/api/health\" | grep -q '\"secondFactor\":\"${E2E_SECOND_FACTEUR:-exige}\"'"
+if [ "${E2E_SECOND_FACTEUR:-exige}" = exige ]; then
+  verifier "A a son facteur actif (clé gardée par le harnais)" "[ -s '$T/a.json.2fa' ]"
+  assert "mot de passe juste, facteur actif → étape « mfa »" mfa "$(partielle a)"
+  P=(-H "@$T/a.p.cookie")
+  verifier "session partielle sur son propre cookie, sans cookie de session" \
+    "grep -qiE 'todo_preauth=[^;]+;.*httponly' '$T/a.p.poses' && ! grep -qiE 'todo_session=[^;]+' '$T/a.p.poses'"
+  assert "session partielle : GET /api/todos → 401" 401 "$(code "${P[@]}" "$BASE/api/todos")"
+  assert "session partielle : POST /api/auth/token → 401 (aucun jeton sur le mot de passe)" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/token")"
+  assert "vérification sans en-tête anti-falsification → 403" 403 "$(code "${P[@]}" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" -d '{"code":"000000"}')"
+  assert "vérification par jeton porteur → 401 (jamais un jeton porteur)" 401 "$(code "${A[@]}" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" -d '{"code":"000000"}')"
+  assert "code faux → 401" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" -d '{"code":"000000"}')"
+  printf '{"code":"%s"}' "$(code_totp a 0)" > "$T/rejeu.json"
+  assert "code du pas déjà accepté (rejeu) → 401" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" --data-binary "@$T/rejeu.json")"
+  assert "enrôler de nouveau, facteur actif → 401 (la session « mfa » n'ouvre pas l'enrôlement)" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/enrolment")"
+  if [ "$LOCAL" = 1 ]; then
+    printf '{"code":"%s"}' "$(recuperation a 0 | tr 'a-z-' 'A-Z ')" > "$T/recup.json"
+    assert "code de récupération (majuscules, espaces) → 200" 200 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" --data-binary "@$T/recup.json")"
+    assert "la session partielle consommée ne sert plus → 401" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" --data-binary "@$T/recup.json")"
+    partielle a >/dev/null
+    assert "le même code de récupération, une seconde fois → 401" 401 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" --data-binary "@$T/recup.json")"
+    printf '{"code":"%s"}' "$(recuperation a 1)" > "$T/recup2.json"
+    assert "un autre code de récupération → 200 (et le verrou revient à zéro)" 200 "$(code "${P[@]}" -H "@$T/a.p.csrf" -X POST "$BASE/api/auth/second-factor/verify" "${JSON[@]}" --data-binary "@$T/recup2.json")"
+  fi  # Une connexion complète remet le verrou de A à zéro (les refus ci-dessus y sont comptés, ADR-009).
+  assert "connexion complète de A (mot de passe, code) → 200" 200 "$(session a)"
+fi
 assert "jeton porteur depuis un jeton porteur → 403 (seulement depuis une session)" 403 "$(code "${A[@]}" -X POST "$BASE/api/auth/token")"
 identifiants faux "$EMAIL_A" "$(alea)"
 identifiants inconnu "inconnu-$(alea 4)@exemple.test" "$(alea)"
@@ -232,7 +298,7 @@ assert "DELETE avec le cookie et l'en-tête (nettoyage) → 200" 200 "$(code "${
 assert "POST /api/auth/logout (cookie, sans en-tête) → 403" 403 "$(code "${S[@]}" -X POST "$BASE/api/auth/logout")"
 "${C[@]}" -D "$T/logout.entetes" -o /dev/null "${S[@]}" "${X[@]}" -X POST "$BASE/api/auth/logout"
 assert "POST /api/auth/logout (cookie) → 200" 200 "$(sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/logout.entetes")"
-verifier "la déconnexion efface les deux cookies" "[ \"\$(grep -ciE '^set-cookie: *[^=]*todo_(session|csrf)=;.*max-age=0' '$T/logout.entetes')\" = 2 ]"
+verifier "la déconnexion efface les trois cookies (session, anti-falsification, session partielle)" "[ \"\$(grep -ciE '^set-cookie: *[^=]*todo_(session|csrf|preauth)=;.*max-age=0' '$T/logout.entetes')\" = 3 ]"
 assert "après déconnexion, le cookie est refusé → 401" 401 "$(code "${S[@]}" "$BASE/api/todos")"
 assert "le jeton porteur de A survit à la fin de sa session → 200" 200 "$(code "${A[@]}" "$BASE/api/auth/me")"
 assert "POST /api/auth/logout (session de B) → 200" 200 "$(code -H "@$T/b.cookie" -H "@$T/b.csrf" -X POST "$BASE/api/auth/logout")"
@@ -272,6 +338,7 @@ assert "la page du front est servie → 200" 200 "$(code "$BASE/")"
 echo "— en-têtes de sécurité émis par l'application"
 cas_entetes=("page:/" "API:/api/health" "refus 401:/api/todos" "fichier absent:/introuvable")
 [ "$PROFIL" = complet ] || cas_entetes=("page:/" "API:/api/health")
+# @security SEC-K19 : en-têtes de sécurité sur les réponses (docs/modele-de-menaces.md).
 for cas in "${cas_entetes[@]}"; do
   nom="${cas%%:*}"; chemin="${cas#*:}"
   "${C[@]}" -D "$T/entetes" -o /dev/null "$BASE$chemin"
@@ -295,15 +362,21 @@ if [ "$LOCAL" = 1 ]; then
   verifier "table des comptes : hachage Argon2id pour chaque compte" \
     "[ \"\$(kit_sql \"SELECT COUNT(*) FROM accounts WHERE password_hash NOT LIKE '\\\$argon2id\\\$%'\")\" = 0 ] && [ \"\$(kit_sql 'SELECT COUNT(*) FROM accounts')\" -ge 2 ]"
   docker logs "$cid" > "$T/journal" 2>&1
-  { kit_sql "SELECT accounts::text FROM accounts"; kit_sql "SELECT auth_tokens::text FROM auth_tokens"; kit_sql "SELECT login_attempts::text FROM login_attempts"; } > "$T/base"
+  { kit_sql "SELECT accounts::text FROM accounts"; kit_sql "SELECT auth_tokens::text FROM auth_tokens"; kit_sql "SELECT login_attempts::text FROM login_attempts"
+    kit_sql "SELECT second_factors::text FROM second_factors"; kit_sql "SELECT recovery_codes::text FROM recovery_codes"; } > "$T/base"
   {
     printf '%s\n%s\n' "$MDP_A" "$MDP_B"
     sed 's/^Authorization: Bearer //' "$T/a.h"
     sed -nE 's/.*todo_session=([^;]*).*/\1/p' "$T/a.cookie"
+    # Second facteur : la clé TOTP et les codes de récupération ne sont jamais en clair.
+    python3 -I -B -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["totp"]); print("\n".join(c.replace("-", "") for c in d["recuperation"]))' "$T/a.json.2fa"
   } > "$T/secrets"
   verifier "ni mot de passe ni jeton en clair dans la base" "! grep -qFf '$T/secrets' '$T/base'"
   verifier "ni mot de passe ni jeton dans le journal du serveur" "[ -s '$T/journal' ] && ! grep -qFf '$T/secrets' '$T/journal'"
+  verifier "adaptateur HTTP servi : ${TODO_HTTP:-actix}" "grep -q 'écoute sur .*, http ${TODO_HTTP:-actix},' '$T/journal'"
   verifier "les essais de connexion ne gardent aucun courriel" "! kit_sql 'SELECT subject FROM login_attempts' | grep -q '@'"
+  verifier "second facteur : A a un facteur actif et dix codes, dont deux utilisés" \
+    "[ \"\$(kit_sql \"SELECT COUNT(*) FROM second_factors f JOIN accounts a ON a.id = f.account_id WHERE f.active\")\" -ge 2 ] && [ \"\$(kit_sql 'SELECT COUNT(*) FROM recovery_codes WHERE used_at IS NOT NULL')\" = 2 ]"
 
   echo "— erreur de base de données : réponse générique (local)"
   docker stop "$cid" >/dev/null

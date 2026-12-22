@@ -786,6 +786,14 @@
     }
    ]
   },
+  "CWE-214": {
+   "nom": "Invocation of Process Using Visible Sensitive Information",
+   "statut": "Incomplete",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
+  },
   "CWE-248": {
    "nom": "Uncaught Exception",
    "statut": "Draft",
@@ -1022,6 +1030,14 @@
      "nom": "Retrieve Embedded Sensitive Data"
     }
    ]
+  },
+  "CWE-324": {
+   "nom": "Use of a Key Past its Expiration Date",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": []
   },
   "CWE-328": {
    "nom": "Use of Weak Hash",
@@ -1473,6 +1489,59 @@
     {
      "id": "CAPEC-668",
      "nom": "Key Negotiation of Bluetooth Attack (KNOB)"
+    }
+   ]
+  },
+  "CWE-732": {
+   "nom": "Incorrect Permission Assignment for Critical Resource",
+   "statut": "Draft",
+   "kits": [
+    "actix"
+   ],
+   "capec": [
+    {
+     "id": "CAPEC-1",
+     "nom": "Accessing Functionality Not Properly Constrained by ACLs"
+    },
+    {
+     "id": "CAPEC-17",
+     "nom": "Using Malicious Files"
+    },
+    {
+     "id": "CAPEC-60",
+     "nom": "Reusing Session IDs (aka Session Replay)"
+    },
+    {
+     "id": "CAPEC-61",
+     "nom": "Session Fixation"
+    },
+    {
+     "id": "CAPEC-62",
+     "nom": "Cross Site Request Forgery"
+    },
+    {
+     "id": "CAPEC-122",
+     "nom": "Privilege Abuse"
+    },
+    {
+     "id": "CAPEC-127",
+     "nom": "Directory Indexing"
+    },
+    {
+     "id": "CAPEC-180",
+     "nom": "Exploiting Incorrectly Configured Access Control Security Levels"
+    },
+    {
+     "id": "CAPEC-206",
+     "nom": "Signing Malicious Code"
+    },
+    {
+     "id": "CAPEC-234",
+     "nom": "Hijacking a privileged process"
+    },
+    {
+     "id": "CAPEC-642",
+     "nom": "Replace Binaries"
     }
    ]
   },

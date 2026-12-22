@@ -2,7 +2,8 @@
 # Fuzz du contrat (lettre de mission sécurité, story 4) : PLANCHER (skills/gates.md, second motif
 # d'entrée : revue humaine faible ; décision du PO du 2026-12-02). Rouge sur toute opération en
 # échec, sur un adaptateur sans passage, et quand le rapport n'est pas produit. Cible : « aucune erreur 500 déclenchable par l'appelant », sur les DEUX adaptateurs
-# HTTP (FastAPI, Starlette), à partir du contrat versionné openapi/todos.openapi.json.
+# HTTP (FastAPI, Starlette), à partir du contrat versionné openapi/todos.openapi.json RÉDUIT aux
+# opérations servies (harness/contrat_servi.py, écrit par la cible : les autres rendraient 404).
 # Schemathesis (image épinglée par empreinte), déterministe (graine fixe). Cible JETABLE et
 # ISOLÉE (harness/cible-jetable.sh : réseau Docker interne, base à elle, aucun port publié).
 # `POST /api/auth/logout` est exclu : il révoquerait le jeton du fuzz.
@@ -24,8 +25,8 @@ un_passage() {  # $1 : adaptateur HTTP
   cible_demarrer "kit-fuzz-$$" "$1" "$d" || return 1
   # Le jeton passe par un fichier d'en-têtes monté, pas par la ligne de commande.
   printf 'Authorization: Bearer %s\n' "$CIBLE_JETON" > "$d/.entete"; chmod 600 "$d/.entete"
-  nice -n 19 docker run --rm --network "$CIBLE_ID" -u "$(id -u):$(id -g)" -v "$ROOT/openapi":/contrat:ro -v "$d":/rapport \
-    --entrypoint sh "$ST" -c 'exec schemathesis run /contrat/todos.openapi.json --url http://cible:8080 \
+  nice -n 19 docker run --rm --network "$CIBLE_ID" -u "$(id -u):$(id -g)" -v "$d":/rapport \
+    --entrypoint sh "$ST" -c 'exec schemathesis run /rapport/contrat-servi.json --url http://cible:8080 \
       -H "$(cat /rapport/.entete)" --checks not_a_server_error --exclude-operation-id logout \
       --max-examples "$0" --seed 1 --generation-deterministic --continue-on-failure \
       --report junit --report-dir /rapport' "${FUZZ_EXEMPLES:-60}" > "$d/sortie.txt" 2>&1

@@ -16,6 +16,9 @@ set -Eeuo pipefail
 piege() { trap 'echo "✗ arrêt inattendu ligne $LINENO : $BASH_COMMAND" >&2' ERR; }
 piege
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Les migrations attendues se lisent dans le dépôt : une migration nouvelle ne casse pas la répétition.
+NB_MIGRATIONS=$(ls "$ROOT"/database/migrations/pending/*.up.sql | wc -l | tr -d ' ')
+DERNIERE_MIGRATION=$(basename "$(ls "$ROOT"/database/migrations/pending/*.up.sql | sort | tail -n1)" .up.sql)
 source "$ROOT/harness/ensure-images.sh"; ensure_postgres
 # Aucun réglage de déploiement réel ne doit fuir dans la répétition.
 unset ALWAYSDATA_SITE ALWAYSDATA_TOKEN KIT_DOSSIER KIT_PYTHON E2E_BASE_URL E2E_PROFIL E2E_PAUSE
@@ -152,9 +155,11 @@ deployer() { script deployer "$TMP/env-avec-jeton"; }
 revenir() { script revenir "$TMP/env-avec-jeton"; }
 creations() { grep -cE '^POST /v1/(site|database|database/user)/ ' "$TMP/api.log" || true; }
 EMAIL_A="a-$(alea 4)@exemple.test"; MDP_A="$(alea)"; EMAIL_B="b-$(alea 4)@exemple.test"; MDP_B="$(alea)"
+# E2E_ETAT_2FA : la clé TOTP et le dernier pas accepté de A et B, enrôlés au premier smoke, gardés
+# d'un passage à l'autre (un pas ne sert qu'une fois).
 smoke() {
   E2E_BASE_URL="$ADRESSE" E2E_EMAIL_A="$EMAIL_A" E2E_PASSWORD_A="$MDP_A" \
-  E2E_EMAIL_B="$EMAIL_B" E2E_PASSWORD_B="$MDP_B" bash "$ROOT/harness/e2e-smoke.sh"
+  E2E_EMAIL_B="$EMAIL_B" E2E_PASSWORD_B="$MDP_B" E2E_ETAT_2FA="$TMP" bash "$ROOT/harness/e2e-smoke.sh"
 }
 # Le témoin de migration porte l'identifiant de la version à laquelle il s'adresse.
 poser_temoin() { sur_cible "basename \"\$(readlink $DOSSIER/courant)\" > $DOSSIER/${1:-.migrer}"; }
@@ -192,10 +197,16 @@ verifier ".pgpass.gen supprimé une fois .env écrit" "sur_cible '[ ! -e $DOSSIE
 cle_instance="$(sur_cible "grep '^TODO_SECRET_KEY=' $DOSSIER/.env | cut -d\"'\" -f2")"  # gardée en mémoire, jamais affichée
 verifier ".env : clé d'instance de 64 caractères, tirée sur la cible" "[[ \"\$cle_instance\" =~ ^[0-9a-f]{64}\$ ]]"
 verifier ".env : inscription fermée" "sur_cible \"grep -q '^TODO_REGISTRATION=.closed.\\$' $DOSSIER/.env\""
+cle_mfa="$(sur_cible "grep '^TODO_MFA_KEY=' $DOSSIER/.env | cut -d\"'\" -f2")"  # gardée en mémoire, jamais affichée
+verifier ".env : clé du second facteur de 64 caractères, tirée sur la cible, distincte de la clé d'instance" \
+  "[[ \"\$cle_mfa\" =~ ^[0-9a-f]{64}\$ ]] && [ \"\$cle_mfa\" != \"\$cle_instance\" ]"
+verifier ".env : second facteur exigé" "sur_cible \"grep -q '^TODO_SECOND_FACTEUR=.exige.\\$' $DOSSIER/.env\""
 verifier "le login de la base est sans privilège" \
   "[ \"\$(sql \"SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user\")\" = f ]"
 verifier "les migrations ont été jouées par le lanceur, le témoin .migrer est consommé" \
-  "[ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = 2 ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
+  "[ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = $NB_MIGRATIONS ] && sur_cible '[ ! -e $DOSSIER/.migrer ]'"
+verifier "la table des todos est sous politique de ligne forcée, sans propriétaire elle ne rend rien (ADR-004)" \
+  "[ \"\$(sql \"SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass\")\" = t ]"
 
 echo "▶ comptes du smoke : créés sur la cible par la commande du kit (mot de passe sur l'entrée standard)"
 printf '%s\n' "$MDP_A" | "${SSH_CIBLE[@]}" "$DOSSIER/lancer.sh outil app.accounts create $EMAIL_A" | sed 's/^/    /'
@@ -243,8 +254,7 @@ fi
 
 # Une donnée témoin (un todo du compte A), l'état des migrations et celui de .env, pour le second passage.
 printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$MDP_A" > "$TMP/a.json"
-jeton=$(curl -s --max-time 20 -X POST "$ADRESSE/api/auth/token" -H 'Content-Type: application/json' --data-binary "@$TMP/a.json" \
-  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+jeton=$(python3 -I "$ROOT/harness/connexion.py" jeton "$ADRESSE" "$TMP/a.json" || true)  # session (code TOTP de $TMP/a.json.2fa), puis jeton
 printf 'Authorization: Bearer %s\n' "$jeton" > "$TMP/a.h"
 temoin=$(curl -s --max-time 20 -X POST "$ADRESSE/api/todos" -H "@$TMP/a.h" -H 'Content-Type: application/json' -d '{"title":"donnée témoin"}' \
   | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
@@ -291,11 +301,20 @@ set -e; piege
 verifier "un hôte ssh qui commence par un tiret est refusé avant toute commande (code $code_hote)" \
   "[ $code_hote -eq 2 ] && grep -q 'hôte ssh' '$TMP/hote.log'"
 # Troisième passage, avec une AUTRE adresse publique et sans redémarrage : .env n'est pas réécrit,
-# le script prévient. Un témoin adressé à la nouvelle version est posé ; l'ancienne ne tourne plus.
+# le script prévient. Une instance d'avant le second facteur (sans TODO_MFA_KEY) reçoit sa clé,
+# ajoutée en fin de fichier : c'est la seule écriture permise dans un .env existant. Un témoin adressé à la nouvelle version est posé ; l'ancienne ne tourne plus.
 arreter_site
 # Sans jeton d'API, sur une instance déjà préparée : le script livre, ne crée rien, ne redémarre rien.
+sur_cible "cp -p $DOSSIER/.env $DOSSIER/.env.complet && sed -i '/^TODO_MFA_KEY=/d' $DOSSIER/.env"
+env_sans_mfa="$(sur_cible "sha256sum < $DOSSIER/.env")"
 script deployer "$TMP/env-sans-jeton" "http://[::1]:18099" > "$TMP/deploiement-3.log" 2>&1 \
   || { cat "$TMP/deploiement-3.log"; ko "le troisième déploiement échoue"; }
+verifier ".env d'avant le second facteur : la clé est ajoutée en fin de fichier, rien d'autre ne change" \
+  "grep -q 'clé du second facteur ajoutée' '$TMP/deploiement-3.log' \
+   && [[ \"\$(sur_cible \"grep '^TODO_MFA_KEY=' $DOSSIER/.env | cut -d\\\"'\\\" -f2\")\" =~ ^[0-9a-f]{64}\$ ]] \
+   && [ \"\$(sur_cible \"head -n -2 $DOSSIER/.env | sha256sum\")\" = \"\$env_sans_mfa\" ]"
+# La clé réelle revient (une clé neuve fermerait les seconds facteurs déjà enrôlés de A et B).
+sur_cible "mv -f $DOSSIER/.env.complet $DOSSIER/.env"
 verifier "sans jeton, instance déjà préparée : le script livre sans rien créer ni redémarrer" \
   "grep -q 'supposés créés à la main' '$TMP/deploiement-3.log' && [ \"\$(creations)\" = 3 ]"
 verifier "adresse différente de celle de .env : le script prévient, .env reste inchangé" \
@@ -340,13 +359,18 @@ done
 curl -s -o /dev/null --max-time 20 -X DELETE -H "@$TMP/a.h" "$ADRESSE/api/todos/$temoin"
 verifier "outil : revoke révoque les sessions et jetons du compte (le jeton de A est refusé ensuite)" \
   "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.accounts revoke $EMAIL_A' | grep -q 'révoqué' && [ \"\$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H '@$TMP/a.h' '$ADRESSE/api/todos')\" = 401 ]"
+verifier "outil : reset-second-factor efface le facteur et les codes de A (facteur perdu), A réenrôlera" \
+  "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.accounts reset-second-factor $EMAIL_A' | grep -q 'remis à zéro' \
+   && [ \"\$(sql \"SELECT COUNT(*) FROM second_factors f JOIN accounts a ON a.id = f.account_id WHERE a.email = '$EMAIL_A'\")\" = 0 ] \
+   && [ \"\$(sql \"SELECT COUNT(*) FROM recovery_codes r JOIN accounts a ON a.id = r.account_id WHERE a.email = '$EMAIL_A'\")\" = 0 ] \
+   && [ \"\$(sql \"SELECT COUNT(*) FROM second_factors f JOIN accounts a ON a.id = f.account_id WHERE a.email = '$EMAIL_B'\")\" = 1 ]"
 
 echo ""; echo "▶ retour arrière et migrations par l'outil, sur la cible"
 arreter_site
 verifier "outil : status dit toutes les migrations passées" \
-  "[ \"\$(\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate status' | grep -c 'passée\$')\" = 2 ]"
+  "[ \"\$(\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate status' | grep -c 'passée\$')\" = $NB_MIGRATIONS ]"
 verifier "outil : down annule la dernière migration" \
-  "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate down' | grep -q '0002_accounts_and_owner annulée'"
+  "\"\${SSH_CIBLE[@]}\" '$DOSSIER/lancer.sh outil app.migrate down' | grep -q '$DERNIERE_MIGRATION annulée'"
 verifier "retour arrière du code : le lien courant revient à la version précédente d'un seul geste" \
   "sur_cible 'cd $DOSSIER && ln -sfn \"\$(readlink precedent)\" courant.nouveau && mv -Tf courant.nouveau courant && [ \"\$(readlink courant)\" = \"\$(readlink precedent)\" ]'"
 # Montage B sur une base à migrer : wsgi.py joue la migration manquante, une fois, avec deux processus.
@@ -367,11 +391,11 @@ lignes_avant="$(sur_cible "wc -l < $JOURNAL")"
 journal_depuis() { sur_cible "tail -n +$((lignes_avant + 1)) $JOURNAL"; }
 UWSGI_PLUS=--lazy-apps demarrer_site
 verifier "montage B, lazy-apps : deux processus importent wsgi.py, la migration manquante est jouée une seule fois" \
-  "attendre_sante && [ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = 2 ] && sans_temoin"
+  "attendre_sante && [ \"\$(sql 'SELECT COUNT(*) FROM schema_migrations')\" = $NB_MIGRATIONS ] && sans_temoin"
 verifier "montage B, lazy-apps : chaque processus a bien chargé l'application lui-même" \
   "[ \"\$(journal_depuis | grep -c 'WSGI app 0 .* ready')\" -ge 2 ]"
 verifier "montage B, lazy-apps : la migration manquante est jouée une seule fois, aucun échec au journal" \
-  "[ \"\$(journal_depuis | grep -c 'migrate up : 0002_accounts_and_owner')\" = 1 ] && ! journal_depuis | grep -qi 'REFUS\|Traceback'"
+  "[ \"\$(journal_depuis | grep -c 'migrate up : $DERNIERE_MIGRATION')\" = 1 ] && ! journal_depuis | grep -qi 'REFUS\|Traceback'"
 arreter_site
 
 echo ""; echo "▶ le lanceur refuse de démarrer sans configuration sûre"
@@ -385,14 +409,19 @@ sur_cible "chmod 600 $DOSSIER/.env"
 sur_cible "sed -i 's/^TODO_PUBLIC_URL=/X_TODO_PUBLIC_URL=/' $DOSSIER/.env"
 sortie_url="$(docker exec -u "$COMPTE" -e IP=::1 -e PORT="$PORT_SITE" "$CIBLE" timeout 20 "$DOSSIER/lancer.sh" 2>&1)"; code_url=$?
 sur_cible "sed -i 's/^X_TODO_PUBLIC_URL=/TODO_PUBLIC_URL=/' $DOSSIER/.env"
+sur_cible "chmod 600 $DOSSIER/.env; cp -p $DOSSIER/.env $DOSSIER/.env.sauve"  # la clé d'instance revient ensuite, sans passer par une commande
 sur_cible "chmod 600 $DOSSIER/.env; sed -i \"s/^TODO_SECRET_KEY=.*/TODO_SECRET_KEY='$(alea 4)'/\" $DOSSIER/.env"  # 8 caractères : trop courte
 sortie_cle="$(docker exec -u "$COMPTE" -e IP=::1 -e PORT="$PORT_SITE" "$CIBLE" timeout 20 "$DOSSIER/lancer.sh" 2>&1)"; code_cle=$?
+sur_cible "mv -f $DOSSIER/.env.sauve $DOSSIER/.env; sed -i 's/^TODO_MFA_KEY=/X_TODO_MFA_KEY=/' $DOSSIER/.env"
+sortie_mfa="$(docker exec -u "$COMPTE" -e IP=::1 -e PORT="$PORT_SITE" "$CIBLE" timeout 20 "$DOSSIER/lancer.sh" 2>&1)"; code_mfa=$?
+sur_cible "sed -i 's/^X_TODO_MFA_KEY=/TODO_MFA_KEY=/' $DOSSIER/.env"
 set -e; piege
 verifier "sans .env : refus (code $code_sans), message explicite" "[ $code_sans -ne 0 ] && printf '%s' \"\$sortie_sans\" | grep -q '.env absent'"
 verifier ".env lisible par d'autres (644) : lancer.sh refuse (code $code_644)" "[ $code_644 -ne 0 ] && printf '%s' \"\$sortie_644\" | grep -q 'droits 600'"
 verifier ".env lisible par d'autres (644) : wsgi.py refuse aussi (code $code_wsgi)" "[ $code_wsgi -ne 0 ] && printf '%s' \"\$sortie_wsgi\" | grep -q 'droits 600'"
 verifier "adresse publique absente : l'application refuse de démarrer et nomme la variable (code $code_url)" "[ $code_url -ne 0 ] && printf '%s' \"\$sortie_url\" | grep -q 'TODO_PUBLIC_URL est absente'"
 verifier "clé d'instance trop courte : l'application refuse de démarrer (code $code_cle)" "[ $code_cle -ne 0 ] && printf '%s' \"\$sortie_cle\" | grep -q 'TODO_SECRET_KEY'"
+verifier "clé du second facteur absente : l'application refuse de démarrer et nomme la variable (code $code_mfa)" "[ $code_mfa -ne 0 ] && printf '%s' \"\$sortie_mfa\" | grep -q 'TODO_MFA_KEY est absente'"
 
 echo ""; echo "▶ limites du pont ASGI→WSGI sous uWSGI : essayées, pas supposées"
 docker cp -q "$ROOT/harness/pont" "$CIBLE:/tmp/pont"

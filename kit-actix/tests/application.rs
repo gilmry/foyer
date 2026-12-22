@@ -17,6 +17,11 @@ impl FakeRepo {
 }
 impl TodoRepository for FakeRepo {
     async fn find(&self, owner_id: &str, id: &str) -> Result<Option<Todo>, RepoError> {
+        // Comme PostgreSQL (erreur 22021 sur un octet NUL, colonne de 64) : un identifiant impossible
+        // qui atteindrait le port serait une panne, jamais un « introuvable » (SEC-K11).
+        if id.is_empty() || id.len() > 64 || id.chars().any(char::is_control) {
+            return Err(RepoError::Panne("identifiant impossible reçu par le port".into()));
+        }
         Ok(self.store.lock().unwrap().get(id).filter(|t| t.owner_id() == owner_id).cloned())
     }
     async fn find_all(&self, owner_id: &str) -> Result<Vec<Todo>, RepoError> {
@@ -130,7 +135,7 @@ async fn delete_unknown_errors() {
     assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), "inconnu").await, Err(Error::NotFound(_))));
 }
 
-#[tokio::test] // @happy (foyer#32) — chacun ne voit que ses todos
+#[tokio::test] // SEC-K10 @happy (foyer#32) — chacun ne voit que ses todos
 async fn each_user_lists_only_own_todos() {
     let repo = FakeRepo::new();
     let ids = ids();
@@ -142,7 +147,7 @@ async fn each_user_lists_only_own_todos() {
     assert_eq!(de_a[0].title(), "de A");
 }
 
-#[tokio::test] // @edge (foyer#32) — le todo d'autrui est introuvable, comme un identifiant inexistant
+#[tokio::test] // SEC-K10 @edge (foyer#32) — le todo d'autrui est introuvable, comme un identifiant inexistant
 async fn someone_elses_todo_is_not_found() {
     let repo = FakeRepo::new();
     let ids = ids();
@@ -154,12 +159,17 @@ async fn someone_elses_todo_is_not_found() {
     assert!(!intact.done());
 }
 
-#[tokio::test] // @security — un identifiant impossible (octet NUL, démesuré) est introuvable, sans atteindre le port
+#[tokio::test] // @security SEC-K11 — un identifiant impossible (octet NUL, démesuré) est introuvable, sans atteindre le port
 async fn impossible_ids_are_not_found() {
     let repo = FakeRepo::new();
     for id in ["a\u{0}b", "", &"x".repeat(65)] {
         assert!(matches!(GetTodo { repo: &repo }.execute(&alice(), id).await, Err(Error::NotFound(_))));
         assert!(matches!(ToggleTodo { repo: &repo, clock: &FakeClock }.execute(&alice(), id).await, Err(Error::NotFound(_))));
         assert!(matches!(DeleteTodo { repo: &repo }.execute(&alice(), id).await, Err(Error::NotFound(_))));
+    }
+    // L'identifiant renvoyé dans l'erreur est nettoyé : aucun caractère de contrôle ne revient au client.
+    match (GetTodo { repo: &repo }).execute(&alice(), "a\u{0}b").await {
+        Err(Error::NotFound(cite)) => assert_eq!(cite, "ab"),
+        autre => panic!("introuvable attendu, reçu {:?}", autre.map(|t| t.id().to_string())),
     }
 }

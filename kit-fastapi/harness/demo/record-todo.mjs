@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { Scene } from './scene.mjs';
 import { mkdirSync, existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 
 const BASE = process.env.DEMO_BASE_URL ?? 'http://127.0.0.1:8080';
 const HERE = dirname(new URL(import.meta.url).pathname);
@@ -27,6 +27,19 @@ const scene = new Scene(page);
 const EMAIL = 'demo@exemple.test';
 const PASSWORD = randomBytes(18).toString('hex');
 
+/** RFC 6238 : ce que calcule l'application d'authentification du téléphone (HMAC-SHA-1, 6 chiffres). */
+function totp(secretB32) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of secretB32.replace(/=+$/, '')) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000 / 30)));
+  const mac = createHmac('sha1', key).update(counter).digest();
+  const offset = mac[mac.length - 1] & 0x0f;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
 await scene.aller(`${BASE}/`);
 await scene.raconter('Todo — application de test. Preuve de valeur : le parcours de référence, rejoué en cadence.');
 
@@ -35,7 +48,14 @@ await scene.cliquer('#todoSection button.switch');
 await scene.saisir('#todoSection input[type=email]', EMAIL);
 await scene.saisir('#todoSection input[type=password]', PASSWORD);
 await scene.cliquer('#todoSection form.auth button[type=submit]');
-await scene.raconter('Compte créé, session ouverte : chacun ne voit que ses propres tâches.');
+await scene.raconter('Compte créé. Le second facteur est exigé : on l\'active avec une application d\'authentification.');
+await page.waitForSelector('#todoSection .secret code');
+const secret = (await page.locator('#todoSection .secret code').innerText()).replace(/\s+/g, '');
+await scene.saisir('#todoSection input[autocomplete=one-time-code]', totp(secret));
+await scene.cliquer('#todoSection form.auth button[type=submit]');
+await scene.raconter('Dix codes de récupération, montrés une seule fois : ils remplacent le téléphone s\'il est perdu.');
+await scene.cliquer('#todoSection button:has-text("J\'ai noté mes codes")');
+await scene.raconter('Session ouverte : chacun ne voit que ses propres tâches.');
 
 await scene.raconter('1) Ajouter une tâche : « acheter du pain ».');
 await scene.saisir('#todoSection input[type=text]', 'acheter du pain');

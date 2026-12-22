@@ -9,6 +9,7 @@ declare(strict_types=1);
  *          G2 (migrations réversibles + SQL portable),
  *          H1 (pureté hexagonale Domain/Application), C1 (contrat OpenAPI présent),
  *          D1 (déployable : composer.lock versionné, un seul PHP dans public/, outils bin/ sans Composer),
+ *          R1 (seconde barrière : table à propriétaire privée derrière une vue filtrante, ADR-004),
  *          K1 (socle du kit intact : chaque fichier de socle.txt a l'empreinte de socle.sha256, foyer#70).
  */
 $root = dirname(__DIR__);
@@ -90,6 +91,12 @@ foreach (['bin/migrate.php', 'bin/account.php'] as $tool) {
     if ($code === '' || str_contains($code, 'vendor/')) {
         $failures[] = 'D1: ' . $tool . ' doit exister et tourner sans Composer (commande courte sur le serveur).';
     }
+}
+
+/** R1 — seconde barrière : toute table à propriétaire est privée derrière une vue filtrante (ADR-004). */
+require_once __DIR__ . '/barriere_de_ligne.php';
+foreach (barriere_de_ligne_constats($root . '/database/migrations/pending') as $constat) {
+    $failures[] = $constat;
 }
 
 /** K1 — socle du kit intact (foyer#70). */

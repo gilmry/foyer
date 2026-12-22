@@ -12,4 +12,5 @@ description = "dépendances installées et sorties, jamais versionnées"
 paths = [
   '''^(/src/)?(vendor|target|\.venv|var|harness/rapports)/''',
   '''(^|/)node_modules/''',
+  '''(^|/)__pycache__/''',  # bytecode : sortie de l'interpréteur, comme node_modules
 ]

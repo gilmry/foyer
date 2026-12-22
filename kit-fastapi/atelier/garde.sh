@@ -9,8 +9,11 @@
 set -u
 cd /workspace
 SORTIE="${GARDE_SORTIE:-/etat}"
+MODE="${ATELIER_MODE:-complet}"   # complet (base et back réels) ou maquette (API simulée)
 INTERVALLE="${GARDE_INTERVALLE:-2}"
 export PYTHONDONTWRITEBYTECODE=1
+# Le code est monté en lecture seule : le rapport de C1 (opérations à servir) va avec le verdict.
+export C1_RAPPORTS="$SORTIE/contrat"
 
 # Le bytecode n'est pas du code : il ne déclenche pas de passage.
 empreinte() {
@@ -20,10 +23,10 @@ empreinte() {
 
 ecrire() {  # statut, rapport : écriture atomique, la page ne lit jamais un fichier à moitié écrit
   python3 -c 'import json, sys, datetime
-print(json.dumps({"statut": sys.argv[1], "mode": "complet", "gate": "verify + architecture + perimetre",
+print(json.dumps({"statut": sys.argv[1], "mode": sys.argv[3], "gate": "verify + architecture + perimetre",
   "commande": "bash harness/structure.sh && bash harness/perimetre.sh",
   "quand": datetime.datetime.now(datetime.timezone.utc).isoformat(), "rapport": sys.argv[2]}, ensure_ascii=False))' \
-    "$1" "$2" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
+    "$1" "$2" "$MODE" > "$SORTIE/architecture.json.tmp" && mv -f "$SORTIE/architecture.json.tmp" "$SORTIE/architecture.json"
 }
 
 precedente=""

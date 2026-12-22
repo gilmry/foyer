@@ -36,6 +36,9 @@ spec:
               valueFrom: {secretKeyRef: {name: kit-pg-app, key: uri}}
             - name: CLES_DATABASE_URL
               valueFrom: {secretKeyRef: {name: kit-cles-acces, key: uri}}
+            # Clé d'instance du second facteur (ADR-009) : sans elle, le serveur refuse de démarrer.
+            - name: TODO_MFA_KEY
+              valueFrom: {secretKeyRef: {name: kit-mfa, key: cle}}
           readinessProbe:
             httpGet: {path: /api/health, port: http}
             periodSeconds: 5

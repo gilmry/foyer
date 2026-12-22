@@ -4,6 +4,7 @@
 # src/ avec les dépendances du kit (vendor/, installé par ensure_vendor) : rien à ajouter au
 # composer.json. PHPStan ne produit pas de SARIF (format imposé par tools/gates/ADR-outillage.md) :
 # son rapport est en JSON, écart nommé. Rapport : harness/rapports/lint/phpstan.json.
+# Îlots Svelte : ESLint, par harness/lint-front.sh (foyer#85), SARIF dans le même dossier.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHPSTAN="${LINT_PHPSTAN:-ghcr.io/phpstan/phpstan:2-php8.3@sha256:9c80ce646b3aa21fb0bae0039600673c3fa2dcb5851fc1e5b9a7902a23288198}"
@@ -19,4 +20,5 @@ if [ -n "$n" ]; then
 else
   echo "lint (jalon) : ⚠ rapport non produit (image de PHPStan injoignable, ou vendor/ absent ?) ; rien n'est bloqué"
 fi
+bash "$ROOT/harness/lint-front.sh" "$SORTIE"
 exit 0

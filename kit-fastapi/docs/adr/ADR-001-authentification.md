@@ -30,7 +30,7 @@ Contraintes qui pèsent sur la décision :
 | | Session par **cookie** | **Jeton porteur** |
 |---|---|---|
 | Pour qui | le front îlots, dans un navigateur | les clients d'API |
-| Obtention | `POST /api/auth/login` | `POST /api/auth/token` |
+| Obtention | `POST /api/auth/login` | `POST /api/auth/token`, **depuis une session ouverte il y a moins de 5 minutes** (amendement du 2026-12-20 : aucun jeton sur le seul mot de passe, foyer#46) |
 | Transport | cookie `__Host-todo_session` : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, sans `Domain` | en-tête `Authorization: Bearer <jeton>` |
 | Durée (réglable) | 12 heures (`TODO_SESSION_TTL`) | 30 jours (`TODO_BEARER_TTL`) |
 | Fin | `POST /api/auth/logout`, ou échéance | idem |

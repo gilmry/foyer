@@ -7,24 +7,37 @@ namespace TodoApp\Adapter\Account;
 use TodoApp\Domain\Account\PasswordHasher;
 
 /**
- * Hacheur sans Composer, AU MÊME FORMAT que le hacheur `auto` de Symfony
- * (Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher) : bcrypt, coût 13, et le même
- * pré-hachage SHA-512 quand le mot de passe dépasse 72 octets ou contient un octet nul.
- * Un compte créé par `bin/account.php` se connecte donc par l'adaptateur API Platform, et
- * inversement. Le gate `integration` vérifie cet aller-retour.
+ * Hacheur sans Composer, AU MÊME FORMAT que le hacheur Symfony du kit (Kernel, `argon2id`) :
+ * Argon2id, 19 456 Kio, 2 passes, 1 fil (mêmes réglages que kit-fastapi, foyer#48). Il vérifie
+ * encore les anciens hachages bcrypt (coût 13, même pré-hachage SHA-512 que Symfony au-delà de
+ * 72 octets ou sur un octet nul) : ils sont rehachés en Argon2id à la connexion suivante
+ * (`needsRehash`, AccountUserProvider::upgradePassword). Un compte créé par `bin/account.php`
+ * se connecte par l'adaptateur API Platform, et inversement (gate `integration`).
  */
 final class NativePasswordHasher implements PasswordHasher
 {
-    private const COST = 13;
+    /** Réglages Argon2id, identiques à ceux du hacheur Symfony du kit (Kernel). */
+    public const ARGON2ID = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];
     private const MAX_LENGTH = 4096;
 
-    public function hash(string $plainPassword): string
+    public function hash(#[\SensitiveParameter] string $plainPassword): string
     {
         if (strlen($plainPassword) > self::MAX_LENGTH) {
             throw new \InvalidArgumentException('Mot de passe trop long.');
         }
 
-        return password_hash(self::prepare($plainPassword), PASSWORD_BCRYPT, ['cost' => self::COST]);
+        if (!defined('PASSWORD_ARGON2ID')) {
+            // Échec fermé : jamais de repli silencieux vers un algorithme plus faible.
+            throw new \RuntimeException('PHP sans Argon2id (libargon2 ou ext-sodium requis) : hachage refusé.');
+        }
+
+        return password_hash($plainPassword, PASSWORD_ARGON2ID, self::ARGON2ID);
+    }
+
+    /** Vrai pour un ancien hachage (bcrypt) ou des réglages Argon2id plus faibles : à rehacher. */
+    public function needsRehash(string $hash): bool
+    {
+        return defined('PASSWORD_ARGON2ID') && password_needs_rehash($hash, PASSWORD_ARGON2ID, self::ARGON2ID);
     }
 
     public function verify(string $hash, string $plainPassword): bool

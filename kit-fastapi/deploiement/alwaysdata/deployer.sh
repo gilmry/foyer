@@ -108,6 +108,11 @@ if [ ! -f .env ]; then
     *[!0-9a-f]*|"") echo "tirage de la clé d'instance impossible (openssl) : rien n'est changé"; rm -rf "versions/$id"; exit 1 ;;
   esac
   [ "${#cle}" -eq 64 ] || { echo "clé d'instance de longueur inattendue : rien n'est changé"; rm -rf "versions/$id"; exit 1; }
+  cle_mfa="$(openssl rand -hex 32)" || cle_mfa=""
+  case "$cle_mfa" in
+    *[!0-9a-f]*|"") echo "tirage de la clé du second facteur impossible (openssl) : rien n'est changé"; rm -rf "versions/$id"; exit 1 ;;
+  esac
+  [ "${#cle_mfa}" -eq 64 ] || { echo "clé du second facteur de longueur inattendue : rien n'est changé"; rm -rf "versions/$id"; exit 1; }
   # Écrit à part, puis renommé : .env existe complet ou n'existe pas. .pgpass.gen n'est supprimé qu'après.
   rm -f .env.nouveau
   {
@@ -121,6 +126,11 @@ if [ ! -f .env ]; then
     echo "DB_PASSWORD='$mdp'"
     echo "# Clé de l'instance (empreintes des jetons), tirée ici. La changer révoque tous les jetons."
     echo "TODO_SECRET_KEY='$cle'"
+    echo "# Clé du second facteur (chiffre les secrets TOTP, ADR-003), tirée ici. La PERDRE ferme tous"
+    echo "# les seconds facteurs : chaque compte devra être remis à zéro (app.accounts reset-second-factor)."
+    echo "TODO_MFA_KEY='$cle_mfa'"
+    echo "# Second facteur : exige (défaut), facultatif ou suspendu (incident : le mot de passe suffit)."
+    echo "TODO_SECOND_FACTEUR='exige'"
     echo "# Adresse publique : origine attendue des requêtes à cookie. Exigée par l'application."
     echo "TODO_PUBLIC_URL='$ADRESSE'"
     echo "# Inscription fermée : les comptes se créent par ./lancer.sh outil app.accounts create <courriel>"
@@ -130,7 +140,7 @@ if [ ! -f .env ]; then
     echo "TODO_PERSISTENCE='cqrs'"
     [ "$PY" = /usr/alwaysdata/python/3.12/bin/python ] || echo "KIT_PYTHON='$PY'"
   } > .env.nouveau
-  unset mdp cle
+  unset mdp cle cle_mfa
   chmod 600 .env.nouveau
   mv -f .env.nouveau .env
   rm -f .pgpass.gen
@@ -140,6 +150,18 @@ else
   # L'adresse n'est pas un secret : on la compare, et on prévient si elle a changé.
   connue="$(sed -n "s/^TODO_PUBLIC_URL='\\(.*\\)'\$/\\1/p" .env | head -n 1)"
   [ "$connue" = "$ADRESSE" ] || echo "  ATTENTION : l'adresse passée ($ADRESSE) diffère de TODO_PUBLIC_URL dans .env (${connue:-absente}). .env n'est pas réécrit : corrigez cette ligne à la main, sinon les requêtes du front seront refusées (origine)."
+  # Seule exception à « jamais réécrit » : une instance d'avant le second facteur (ADR-003) reçoit
+  # sa clé, AJOUTÉE en fin de fichier ; aucune ligne existante n'est touchée.
+  if ! grep -q '^TODO_MFA_KEY=' .env; then
+    cle_mfa="$(openssl rand -hex 32)" || cle_mfa=""
+    case "$cle_mfa" in
+      *[!0-9a-f]*|"") echo "tirage de la clé du second facteur impossible (openssl) : rien n'est changé"; rm -rf "versions/$id"; exit 1 ;;
+    esac
+    [ "${#cle_mfa}" -eq 64 ] || { echo "clé du second facteur de longueur inattendue : rien n'est changé"; rm -rf "versions/$id"; exit 1; }
+    printf "%s\n" "# Clé du second facteur (ADR-003), ajoutée par deployer.sh." "TODO_MFA_KEY='$cle_mfa'" >> .env
+    unset cle_mfa
+    echo "  .env : clé du second facteur ajoutée (TODO_MFA_KEY) ; second facteur exigé dès ce déploiement"
+  fi
 fi
 
 # Témoin posé AVANT la bascule, et adressé à la nouvelle version : dès que le lien bascule, le

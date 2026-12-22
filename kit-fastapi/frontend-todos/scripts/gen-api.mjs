@@ -19,7 +19,7 @@ function tsType(schema) {
   if (!schema) return 'unknown';
   if (schema.$ref) return refName(schema.$ref);
   if (schema.anyOf) {
-    const parts = schema.anyOf.map(tsType).filter((t) => t !== 'null');
+    const parts = schema.anyOf.filter((s) => s.type !== 'null').map(tsType);
     const nullable = schema.anyOf.some((s) => s.type === 'null');
     return parts.join(' | ') + (nullable ? ' | null' : '');
   }
@@ -67,6 +67,12 @@ const bearerSchemes = new Set(
 );
 const securityOf = (op) => [...new Set((op.security ?? []).flatMap((req) => Object.keys(req)))].sort();
 
+// Opérations de NAVIGATION (succès en redirection 3xx, pas de JSON) : le navigateur s'y rend,
+// on n'y fait pas de fetch. Le client en porte les chemins, pour qu'aucune URL ne soit en dur.
+const isNavigation = (op) =>
+  !successOf(op) && Object.keys(op.responses ?? {}).some((code) => /^3\d\d$/.test(code));
+const navigations = {};
+
 const methods = [];
 const operationSecurity = {};
 const VERBES = ['get', 'post', 'put', 'patch', 'delete'];
@@ -83,6 +89,10 @@ for (const [path, ops] of Object.entries(spec.paths ?? {})) {
     const op = ops[http];
     if (!op) continue;
     if (!op.operationId) { ignorees.push(`${http.toUpperCase()} ${path} (sans operationId)`); continue; }
+    if (isNavigation(op)) {
+      navigations[op.operationId] = path;
+      continue;
+    }
     // Paramètres de chemin : tous, pas seulement {id} ; chacun devient un argument.
     const params = [...path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
     const body = bodySchema(op);
@@ -141,6 +151,9 @@ export const securitySchemes = ${JSON.stringify(securitySchemes, null, 2)} as co
 
 /** Schémas acceptés par opération ; liste vide = opération ouverte. */
 export const operationSecurity = ${JSON.stringify(operationSecurity, null, 2)} as const;
+
+/** Opérations de navigation (redirections) : \`location.assign(navigations.x)\`, jamais une requête du transport. */
+export const navigations = ${JSON.stringify(navigations, null, 2)} as const;
 
 export interface ClientOptions {
   /** Jeton porteur d'un client d'API. Sans lui, l'identité est le cookie de session du navigateur. */

@@ -6,14 +6,18 @@ from datetime import timedelta
 import pytest
 
 from app.application.identity.fingerprint import fingerprint
+from app.application.identity.issue_bearer_token import IssueBearerToken
 from app.application.identity.log_in import LogIn
 from app.application.identity.log_out import LogOut
 from app.application.identity.register_account import RegisterAccount
 from app.application.identity.resolve_identity import ResolveIdentity
+from app.domain.identity import rules
+from app.domain.identity import second_factor as sf
 from app.domain.identity.exceptions import (
     AccountValidationError,
     EmailAlreadyUsedError,
     InvalidCredentialsError,
+    ReauthenticationRequiredError,
     RegistrationClosedError,
     TooManyAttemptsError,
 )
@@ -24,6 +28,7 @@ from tests.fakes.fake_identity import (
     FakeAccountRepository,
     FakeLoginAttempts,
     FakePasswordHasher,
+    FakeSecondFactorRepository,
     FakeTokenGenerator,
     FakeTokenRepository,
 )
@@ -41,13 +46,23 @@ class World:
         self.attempts = FakeLoginAttempts()
         self.clock = FakeClock()
         self.ids = FakeIdGenerator()
+        self.factors = FakeSecondFactorRepository()
+        # Sans facteur enrôlé, `facultatif` ouvre la session sur le mot de passe : les tests de ce
+        # fichier portent sur le premier temps ; le second est dans test_second_factor.py.
+        self.setting = sf.FACULTATIF
+        self.required_for = lambda account: False
+        self.generator = FakeTokenGenerator()  # un seul : deux jetons du monde ne se confondent jamais
 
     def register(self, email: str = "a@exemple.test", password: str = SECRET, open_: bool = True):
         return RegisterAccount(self.accounts, self.hasher, self.clock, self.ids, open_).execute(email, password)
 
-    def log_in(self, email: str = "a@exemple.test", password: str = SECRET, kind: str = SESSION):
-        return LogIn(self.accounts, self.hasher, self.tokens, self.attempts, FakeTokenGenerator(),
-                     self.clock, self.ids, KEY).execute(email, password, kind, TTL)
+    def log_in(self, email: str = "a@exemple.test", password: str = SECRET):
+        return LogIn(self.accounts, self.hasher, self.tokens, self.attempts, self.generator,
+                     self.clock, self.ids, KEY, factors=self.factors, setting=self.setting,
+                     required_for=self.required_for).execute(email, password, TTL)
+
+    def bearer(self, session_value: str):
+        return IssueBearerToken(self.tokens, self.generator, self.clock, KEY).execute(session_value, TTL)
 
     def resolve(self, value: str, kind: str = SESSION):
         return ResolveIdentity(self.tokens, self.clock, KEY).execute(value, kind)
@@ -114,10 +129,42 @@ def test_too_many_attempts_locks_even_the_right_password() -> None:  # @security
     for _ in range(5):
         with pytest.raises(InvalidCredentialsError):
             w.log_in(password="mauvais mot de passe")
-    with pytest.raises(TooManyAttemptsError):
+    with pytest.raises(TooManyAttemptsError) as refus:
         w.log_in()
-    w.clock.advance(15 * 60 + 1)  # la fenêtre glisse
+    assert refus.value.retry_after == 60
+    w.clock.advance(61)  # l'attente est passée
     assert w.log_in().value
+
+
+def test_le_verrouillage_double_a_chaque_echec_et_plafonne_a_une_heure() -> None:  # @security SEC-K06
+    w = World()
+    w.register()
+    for _ in range(5):
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")
+    attentes = []
+    for _ in range(9):
+        with pytest.raises(TooManyAttemptsError) as refus:
+            w.log_in(password="mauvais mot de passe")
+        attentes.append(refus.value.retry_after)
+        w.clock.advance(refus.value.retry_after)
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")  # l'attente passée, l'essai compte à nouveau
+    assert attentes == [60, 120, 240, 480, 960, 1920, 3600, 3600, 3600]
+    assert [rules.lock_duration(n).total_seconds() for n in (0, 4, 5, 6, 11, 50, 10**9)] == \
+        [0, 0, 60, 120, 3600, 3600, 3600]
+
+
+def test_les_echecs_s_oublient_vingt_quatre_heures_apres_le_dernier() -> None:  # @edge SEC-K06
+    w = World()
+    w.register()
+    for _ in range(5):
+        with pytest.raises(InvalidCredentialsError):
+            w.log_in(password="mauvais mot de passe")
+    w.clock.advance(24 * 3600 + 1)
+    with pytest.raises(InvalidCredentialsError):
+        w.log_in(password="mauvais mot de passe")  # compté seul : pas de verrouillage
+    assert len(w.attempts.rows) == 1
 
 
 def test_successful_log_in_clears_attempts() -> None:  # @edge
@@ -133,9 +180,12 @@ def test_successful_log_in_clears_attempts() -> None:  # @edge
 def test_token_kind_is_not_interchangeable() -> None:  # @security SEC-K04
     w = World()
     w.register()
-    session = w.log_in(kind=SESSION)
+    session = w.log_in()
     assert w.resolve(session.value, BEARER) is None
     assert w.resolve(session.value, SESSION) is not None
+    porteur = w.bearer(session.value)
+    assert w.resolve(porteur.value, SESSION) is None
+    assert w.resolve(porteur.value, BEARER) is not None
 
 
 def test_expired_or_revoked_token_resolves_to_nothing() -> None:  # @edge SEC-K03
@@ -190,7 +240,7 @@ def test_l_empreinte_depend_de_la_valeur_et_de_la_cle() -> None:  # @security SE
 def test_le_jeton_remis_porte_son_type_son_echeance_et_sa_date() -> None:  # @edge
     w = World()
     w.register()
-    issued = w.log_in(kind=BEARER)
+    issued = w.bearer(w.log_in().value)
     assert issued.kind == BEARER
     assert issued.expires_at == w.clock.now() + TTL
     stored = w.tokens.by_hash[fingerprint(KEY, issued.value)]
@@ -240,3 +290,43 @@ def test_la_deconnexion_repond_logged_out() -> None:  # @happy
     issued = w.log_in()
     assert LogOut(w.tokens, KEY).execute(issued.value) == {"loggedOut": True}
     assert w.resolve(issued.value) is None
+
+
+# --- Jeton porteur : depuis une session récente seulement (foyer#46) ----------------------------
+
+def test_la_connexion_n_ouvre_qu_une_session_jamais_un_jeton_porteur() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    assert w.log_in().kind == SESSION
+    assert {t.kind for t in w.tokens.by_hash.values()} == {SESSION}
+
+
+def test_le_jeton_porteur_nait_d_une_session_de_moins_de_cinq_minutes() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    session = w.log_in()
+    w.clock.advance(5 * 60)
+    assert w.bearer(session.value).account_id == session.account_id  # la borne est incluse
+    w.clock.advance(1)
+    with pytest.raises(ReauthenticationRequiredError):
+        w.bearer(session.value)
+
+
+def test_un_jeton_porteur_ne_fabrique_pas_de_jeton_porteur() -> None:  # @security SEC-K35
+    w = World()
+    w.register()
+    porteur = w.bearer(w.log_in().value)
+    for valeur in (porteur.value, "", "jamais-délivré"):
+        with pytest.raises(ReauthenticationRequiredError):
+            w.bearer(valeur)
+
+
+def test_une_session_revoquee_ou_echue_ne_delivre_rien() -> None:  # @negative
+    w = World()
+    w.register()
+    session = w.log_in()
+    LogOut(w.tokens, KEY).execute(session.value)
+    with pytest.raises(ReauthenticationRequiredError):
+        w.bearer(session.value)
+    nombre = len(w.tokens.by_hash)
+    assert nombre == 0

@@ -1,0 +1,32 @@
+# Le pendant de public/.htaccess pour FrankenPHP (image d'exécution du gate k8s, ADR-006) :
+# aucun fichier caché servi sauf /.well-known/, la page et tout ce qui n'est pas un fichier de
+# public/ passent par le contrôleur frontal, les fichiers statiques portent les mêmes en-têtes
+# (posés seulement s'ils manquent : l'application pose les siens sur le document et sur l'API).
+{
+	admin off
+	auto_https off
+	persist_config off
+	frankenphp
+}
+
+:8080 {
+	root * /app/public
+
+	@cache {
+		path_regexp (^|/)\.
+		not path /.well-known/*
+	}
+	respond @cache 403 {
+		close
+	}
+
+	header {
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	rewrite /index.html /index.php
+	php_server
+}

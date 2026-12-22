@@ -70,6 +70,9 @@ services:
       TODO_PROTECTION: par-personne
       CHIFFREMENT: local
       TODO_ENV: development
+      # Second facteur exigé (ADR-009) : clé d'instance tirée par lancer.sh (ou le gate) à chaque
+      # montage ; sans elle, le back refuse de démarrer.
+      TODO_MFA_KEY: ${TODO_MFA_KEY:-}
       TODO_REGISTRATION: open
       CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
     depends_on:
@@ -153,6 +156,7 @@ services:
     command: ["bash", "/workspace/atelier/garde.sh"]
     environment:
       ATELIER_MODE: ${ATELIER_MODE:-complet}
+      FOYER_ATELIER: "1"     # verify saute R1 (python3 absent de l'image), en le disant
     volumes:
       - ..:/workspace:ro     # il lit le code, il n'y écrit jamais
       - ./etat:/etat         # seul endroit où il écrit : le verdict
