@@ -53,6 +53,8 @@ nettoyer() {
     kubectl -n kit-production logs deploy/$APP --all-containers --prefix --tail=200 > "$d/application.log" 2>&1
     kubectl -n kit-production logs deploy/$APP --previous --tail=50 > "$d/application-precedent.log" 2>&1
     kubectl -n kit-production logs job/$APP-migration --tail=50 > "$d/migration.log" 2>&1
+    # Dates de naissance (ni valeur ni donnée) : un secret plus vieux que sa base trahit une course.
+    kubectl get secrets,clusters.postgresql.cnpg.io -A -o custom-columns=NS:.metadata.namespace,NOM:.metadata.name,NE:.metadata.creationTimestamp > "$d/naissances.txt" 2>&1
     echo "  (diagnostic conservé dans $d)"
   fi
   [ "$code" -eq 0 ] && rm -rf "$DIAG"
@@ -331,7 +333,14 @@ kubectl -n kit-confiance delete cluster kit-pg-cles --wait=true >/dev/null
 for _ in $(seq 1 60); do
   [ -z "$(kubectl get pvc -n kit-production -l cnpg.io/cluster=kit-pg -o name; kubectl get pvc -n kit-confiance -o name)" ] && break; sleep 2
 done
-verifier "plus rien : ni OpenBao, ni bases, ni volumes" "" "$(kubectl get pvc -n kit-production -o name; kubectl get pvc -n kit-confiance -o name)"
+# Les secrets d'accès des bases (kit-pg-app, kit-pg-cles-app) partent par le ramasse-miettes,
+# après le cluster : une base remontée avant leur départ les reprendrait, puis les perdrait au
+# passage du ramasse-miettes, et CNPG les recréerait avec un autre mot de passe que celui du rôle.
+for _ in $(seq 1 60); do
+  [ -z "$(kubectl -n kit-production get secret kit-pg-app -o name 2>/dev/null; kubectl -n kit-confiance get secret kit-pg-cles-app -o name 2>/dev/null)" ] && break; sleep 2
+done
+verifier "plus rien : ni OpenBao, ni bases, ni volumes, ni secrets d'accès des bases" "" \
+  "$(kubectl get pvc -n kit-production -o name; kubectl get pvc -n kit-confiance -o name; kubectl -n kit-production get secret kit-pg-app -o name 2>/dev/null; kubectl -n kit-confiance get secret kit-pg-cles-app -o name 2>/dev/null)"
 monter_donnees || fatal "remontée des zones"
 SOPS_AGE_KEY_FILE="$ID_SECOURS" "$ROOT/harness/secrets/coffre-serveur.sh" reconstruire > "$T/reprise.log" 2>&1 \
   || { cat "$T/reprise.log"; fatal "reconstruction d'OpenBao"; }
