@@ -66,7 +66,11 @@ def test_a_delegated_account_is_never_opened_by_a_password() -> None:  # @securi
     # Le double ne trouve pas un compte délégué par le courriel ; même avec un dépôt qui le
     # trouverait, un compte sans mot de passe est refusé comme un compte inconnu.
     accounts.find_by_email = lambda email: next(iter(accounts.by_id.values()))
-    login = LogIn(accounts, FakePasswordHasher(), tokens, FakeLoginAttempts(), FakeTokenGenerator(), FakeClock(),
+    # Et un vérificateur qui accepterait tout : le refus tient au cas d'usage, pas à l'adaptateur.
+    class VerificateurComplaisant(FakePasswordHasher):
+        def verify(self, password_hash, password) -> bool:
+            return True
+    login = LogIn(accounts, VerificateurComplaisant(), tokens, FakeLoginAttempts(), FakeTokenGenerator(), FakeClock(),
                   FakeIdGenerator(), KEY, factors=FakeSecondFactorRepository(), setting=sf.EXIGE)
     with pytest.raises(InvalidCredentialsError):
         login.execute("alice@exemple.test", SECRET, TTL)
