@@ -14,7 +14,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/harness/ensure-images.sh"; ensure_py_image; ensure_postgres; ensure_openbao
 PORT="${KIT_CHIFFREMENT_PORT:-18083}"
 BASE="http://127.0.0.1:$PORT"
-TTL=4
+# Assez long pour que les contrôles et l'arrêt d'OpenBao, entre la mise en cache et la relecture, y
+# tiennent sur un poste chargé : à 4 s, la clé expirait avant la relecture « pendant le TTL ».
+TTL=30
 T="$(mktemp -d)"; chmod 700 "$T"
 cid=""
 arreter() { [ -n "$cid" ] && docker stop "$cid" >/dev/null 2>&1 || true; cid=""; }

@@ -13,6 +13,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-22
 
+- ➕ **Gate `chiffrement` : plus de faux rouge sur un poste chargé** (`harness/e2e-chiffrement.sh`) : le
+  cache de la variante `openbao-cache` dure 30 s au lieu de 4. Entre la mise en cache et la relecture,
+  les contrôles et l'arrêt d'OpenBao dépassaient 4 s sous charge : 503 au lieu de 200. Témoin : 6 s
+  de lenteur ajoutées exprès rougissent à 4 s, pas à 30 s. Le gate dure environ 26 s de plus.
+  - **Zone** : code du projet. **Conduite** : reprendre le fichier.
+
 - ➕ **La migration attend une base tout juste joignable** : `app.migrate` réessaie la connexion
   pendant 30 s (une par seconde, `connect_timeout=5`), comme le pool de `kit-actix`. Un pod neuf
   dont les règles réseau ne sont pas encore posées, ou une base remontée, refusait les premières
