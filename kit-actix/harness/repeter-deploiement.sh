@@ -123,17 +123,14 @@ creer_compte() {  # creer_compte <courriel> <mot de passe> : le mot de passe pas
 }
 smoke() {
   E2E_BASE_URL="$ADRESSE" E2E_EMAIL_A="$EMAIL_A" E2E_PASSWORD_A="$MDP_A" E2E_EMAIL_B="$EMAIL_B" E2E_PASSWORD_B="$MDP_B" \
-    bash "$ROOT/harness/e2e-smoke.sh"
+    E2E_2FA_DIR="$TMP" bash "$ROOT/harness/e2e-smoke.sh"
 }
 # Jeton porteur du compte A pour les gestes du gate (session, puis jeton délivré depuis elle) :
 # en-tête écrit dans $TMP/a.h, jamais passé en argument.
 jeton_a() {
   printf '{"email":"%s","password":"%s"}' "$EMAIL_A" "$MDP_A" > "$TMP/a.json"
-  curl -s -D "$TMP/a.entetes" -o /dev/null -X POST "$ADRESSE/api/auth/login" -H 'Content-Type: application/json' --data-binary "@$TMP/a.json"
-  local poses; poses=$(grep -i '^set-cookie:' "$TMP/a.entetes" | tr -d '\r')
-  printf 'Cookie: %s\n' "$(printf '%s\n' "$poses" | sed -E 's/^[Ss]et-[Cc]ookie: *([^;]*).*/\1/' | paste -sd ';' - | sed 's/;/; /g')" > "$TMP/a.cookie"
-  printf 'X-CSRF-Token: %s\n' "$(printf '%s\n' "$poses" | sed -nE 's/^[Ss]et-[Cc]ookie: *[^=]*todo_csrf=([^;]*).*/\1/p')" > "$TMP/a.csrf"
-  printf 'Authorization: Bearer %s\n' "$(curl -s -H "@$TMP/a.cookie" -H "@$TMP/a.csrf" -X POST "$ADRESSE/api/auth/token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')" > "$TMP/a.h"
+  # Second facteur (ADR-009) : état tenu dans $TMP/a.json.2fa, partagé avec le smoke (E2E_2FA_DIR).
+  printf 'Authorization: Bearer %s\n' "$(python3 -I -B "$ROOT/harness/connexion.py" jeton "$ADRESSE" "$TMP/a.json")" > "$TMP/a.h"
 }
 A=(-H "@$TMP/a.h")
 
@@ -150,8 +147,10 @@ verifier ".env créé sur la cible, droits 600" "[ \"\$(sur_cible 'stat -c %a $D
 verifier ".pgpass.gen supprimé une fois .env écrit" "sur_cible '[ ! -e $DOSSIER/.pgpass.gen ]'"
 verifier "aucun compilateur sur la cible (le serveur ne compile rien)" "! sur_cible 'command -v cargo rustc cc gcc' >/dev/null"
 verifier "le login de la base est sans privilège" "[ \"\$(sql \"SELECT rolsuper OR rolbypassrls OR rolcreaterole FROM pg_roles WHERE rolname = current_user\")\" = f ]"
+verifier "la table des todos est sous politique de ligne forcée (ADR-008)" "[ \"\$(sql \"SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'todos'::regclass\")\" = t ]"
 verifier "aucun compte posé par le déploiement (ni migration, ni script)" "[ \"\$(sql 'SELECT COUNT(*) FROM accounts')\" = 0 ]"
 verifier "inscription fermée sur l'instance (.env)" "sur_cible 'grep -qx TODO_REGISTRATION=closed $DOSSIER/.env'"
+verifier "clé du second facteur tirée sur la cible (.env, 64 hex, ADR-009)" "sur_cible 'grep -qxE \"TODO_MFA_KEY=[0-9a-f]{64}\" $DOSSIER/.env'"
 verifier "comptes du smoke créés par la commande d'opérateur" "creer_compte '$EMAIL_A' \"\$MDP_A\" >/dev/null && creer_compte '$EMAIL_B' \"\$MDP_B\" >/dev/null"
 jeton_a
 echo "  smoke e2e, persistance cqrs :"

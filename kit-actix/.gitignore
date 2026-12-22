@@ -30,3 +30,6 @@
 
 # Rapports du gate plancher (SBOM, SCA, secrets masqués) : archivés par la CI, jamais commités.
 /harness/rapports/
+
+# Outils téléchargés par le harnais (binaires d'Opengrep et de cargo-mutants, empreinte vérifiée à chaque passage).
+/harness/.outils/

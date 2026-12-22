@@ -4,6 +4,9 @@
 //! Un seul adaptateur de persistance pour l'identité, partagé par les deux modes du kit
 //! (`TODO_PERSISTENCE=cqrs|orm`) : l'axe enfichable prouvé est celui des todos (voir l'ADR-001).
 
+/// Second facteur : HMAC-SHA-1, boîte AES-256-GCM sous `TODO_MFA_KEY`, dépôt sqlx (ADR-009).
+pub mod second_facteur;
+
 use rand_core::{OsRng, RngCore};
 use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier as _, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -47,12 +50,19 @@ impl SqlxAccountRepository {
 
     /// Commande d'opérateur `accounts adopt` : rattache au compte les todos sans propriétaire
     /// (antérieurs à la migration 0002). Rend leur nombre.
+    /// Un todo sans propriétaire est invisible à tous sous la politique de ligne (ADR-008 §4) :
+    /// FORCE est levé DANS cette transaction et rendu avant le COMMIT ; une erreur annule tout, et
+    /// aucune autre transaction ne voit la table sans FORCE (verrou exclusif le temps de la commande).
     pub async fn adopt_orphans(&self, account_id: &str) -> Result<u64, RepoError> {
+        let mut tx = self.pool.begin().await.map_err(repo)?;
+        sqlx::query("ALTER TABLE todos NO FORCE ROW LEVEL SECURITY").execute(&mut *tx).await.map_err(repo)?;
         let r = sqlx::query("UPDATE todos SET owner_id = $1 WHERE owner_id IS NULL")
             .bind(account_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(repo)?;
+        sqlx::query("ALTER TABLE todos FORCE ROW LEVEL SECURITY").execute(&mut *tx).await.map_err(repo)?;
+        tx.commit().await.map_err(repo)?;
         Ok(r.rows_affected())
     }
 }
@@ -281,6 +291,30 @@ impl TokenRepository for SqlxTokenRepository {
         Ok(())
     }
 
+    async fn consume(&self, digest: &str, kind: TokenKind, now: i64) -> Result<bool, RepoError> {
+        // Une instruction : sous des requêtes simultanées, une seule supprime la ligne.
+        let r = sqlx::query("DELETE FROM auth_tokens WHERE digest = $1 AND kind = $2 AND expires_at > $3")
+            .bind(digest)
+            .bind(kind.as_str())
+            .bind(instant(now))
+            .execute(&self.pool)
+            .await
+            .map_err(repo)?;
+        Ok(r.rows_affected() == 1)
+    }
+
+    async fn issued_at(&self, digest: &str, kind: TokenKind, now: i64) -> Result<Option<i64>, RepoError> {
+        let t: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT created_at FROM auth_tokens WHERE digest = $1 AND kind = $2 AND expires_at > $3")
+                .bind(digest)
+                .bind(kind.as_str())
+                .bind(instant(now))
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(repo)?;
+        Ok(t.map(|t| t.timestamp()))
+    }
+
     async fn revoke_all(&self, account_id: &str) -> Result<u64, RepoError> {
         let r = sqlx::query("DELETE FROM auth_tokens WHERE account_id = $1")
             .bind(account_id)
@@ -371,7 +405,7 @@ impl TokenGenerator for RandomTokenGenerator {
 mod tests {
     use super::*;
 
-    #[test] // @security — empreinte Argon2id, vérifiable, jamais le clair
+    #[test] // @security SEC-K01 — empreinte Argon2id, vérifiable, jamais le clair
     fn argon2id_roundtrip() {
         let salt = SaltString::generate(&mut OsRng);
         let h = argon2().hash_password(b"un mot de passe", &salt).unwrap().to_string();
@@ -382,7 +416,7 @@ mod tests {
         assert!(!verify_blocking("un mot de passe", "pas une empreinte"));
     }
 
-    #[test] // @security — 256 bits, empreinte stable, valeur absente de l'empreinte
+    #[test] // @security SEC-K02 — 256 bits, empreinte stable, valeur absente de l'empreinte
     fn token_secret_and_digest() {
         let g = RandomTokenGenerator;
         let (a, b) = (g.new_secret(), g.new_secret());

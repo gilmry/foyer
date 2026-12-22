@@ -20,7 +20,9 @@ bash harness/e2e-k8s.sh
 ```
 
 Les secrets ne sont jamais dans ces fichiers : le gate (ou l'opérateur) pose `kit-openbao-acces`,
-`kit-cles-acces` et `kit-tls` avec `kubectl create secret`. Ordre à la main, s'il le faut :
+`kit-cles-acces`, `kit-mfa` (clé d'instance du second facteur, 32 octets en hexadécimal, tirée
+une fois et gardée : la changer rend illisibles les facteurs enrôlés, ADR-009) et `kit-tls` avec
+`kubectl create secret`. Ordre à la main, s'il le faut :
 opérateur CNPG (Helm), `kubectl apply -k zones/confiance`, `kubectl apply -k zones/production`,
 OpenBao (Helm), `coffre-serveur.sh amorcer` par `kubectl port-forward`, secrets,
 `kubectl apply -k application/dev`.

@@ -92,6 +92,10 @@ else
   echo "atelier : pas de $SECRETS ; l'agent demandera « /login » dans le terminal." >&2
 fi
 
+# Clé d'instance du second facteur (ADR-009), tirée à chaque montage : données fictives, comptes
+# du poste ; un compte enrôlé sous une clé précédente se réinitialise par `accounts reset-second-factor`.
+TODO_MFA_KEY="${TODO_MFA_KEY:-$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}"; export TODO_MFA_KEY
+
 "${COMPOSE[@]}" up --build -d
 echo ""
 if [ "$ATELIER_MODE" = maquette ]; then

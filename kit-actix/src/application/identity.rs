@@ -6,8 +6,10 @@
 //!   (un compte inconnu paie une vérification factice) ;
 //! - l'essai est **réservé avant** la vérification (verrouillage croissant, voir `Lock::reserve`),
 //!   par courriel saisi, qu'un compte existe ou non ;
-//! - le jeton porteur ne s'obtient que depuis une session : aucun cas d'usage ne le délivre sur le
-//!   seul mot de passe ;
+//! - le jeton porteur ne s'obtient que depuis une session **récente** (moins de cinq minutes,
+//!   ADR-009) : aucun cas d'usage ne le délivre sur le seul mot de passe ;
+//! - un mot de passe juste n'ouvre une session complète que si le second facteur n'est pas attendu
+//!   (ADR-009) ; sinon une session partielle, qui n'ouvre que les routes du second facteur ;
 //! - seule l'empreinte d'un jeton est confiée au port ; la valeur claire est rendue une fois.
 
 use super::Error;
@@ -15,6 +17,7 @@ use crate::domain::identity::{
     password_within_bounds, validate_password, Account, AccountRepository, CurrentUser, Email,
     ExternalIdentity, IdentityError, IssuedToken, PasswordHasher, TokenGenerator, TokenKind, TokenRepository, SECRET_MAX,
 };
+use crate::domain::second_facteur::{etape_apres_mot_de_passe, Etape, Reglage, SecondFactorRepository, SESSION_RECENTE_S};
 use crate::domain::{Clock, IdGenerator};
 
 /// Création d'un compte (route d'inscription, si l'instance l'ouvre, et commande d'opérateur :
@@ -22,8 +25,8 @@ use crate::domain::{Clock, IdGenerator};
 pub struct RegisterAccount<'a, A: AccountRepository, H: PasswordHasher> {
     pub accounts: &'a A,
     pub hasher: &'a H,
-    pub ids: &'a dyn IdGenerator,
-    pub clock: &'a dyn Clock,
+    pub ids: &'a (dyn IdGenerator + Sync),
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, A: AccountRepository, H: PasswordHasher> RegisterAccount<'a, A, H> {
@@ -43,29 +46,39 @@ impl<'a, A: AccountRepository, H: PasswordHasher> RegisterAccount<'a, A, H> {
     }
 }
 
-/// Connexion par courriel et mot de passe : ouvre une **session** (jamais un jeton porteur).
-pub struct LogIn<'a, A, H, T, G>
+/// Connexion par courriel et mot de passe : ouvre une **session** (jamais un jeton porteur), complète
+/// ou partielle selon le second facteur (ADR-009).
+pub struct LogIn<'a, A, H, T, G, F>
 where
     A: AccountRepository,
     H: PasswordHasher,
     T: TokenRepository,
     G: TokenGenerator,
+    F: SecondFactorRepository,
 {
     pub accounts: &'a A,
     pub hasher: &'a H,
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
+    pub factors: &'a F,
+    /// Réglage de l'instance (`TODO_SECOND_FACTEUR`).
+    pub reglage: Reglage,
+    /// Crochet du projet : le facteur est-il exigé de ce compte même sous `facultatif` (un rôle) ?
+    pub exige_pour: fn(&Account) -> bool,
 }
 
-impl<'a, A, H, T, G> LogIn<'a, A, H, T, G>
+impl<'a, A, H, T, G, F> LogIn<'a, A, H, T, G, F>
 where
     A: AccountRepository,
     H: PasswordHasher,
     T: TokenRepository,
     G: TokenGenerator,
+    F: SecondFactorRepository,
 {
-    pub async fn execute(&self, email: &str, password: &str) -> Result<(Account, IssuedToken), Error> {
+    /// Rend le compte, la session ouverte (complète, ou partielle de type `mfa` ou `enrolement`)
+    /// et l'étape qui suit.
+    pub async fn execute(&self, email: &str, password: &str) -> Result<(Account, IssuedToken, Etape), Error> {
         // Bornes avant tout travail : ni hachage ni accès à la base pour une entrée hors bornes.
         if !password_within_bounds(password) {
             return Err(Error::Unauthenticated);
@@ -92,9 +105,21 @@ where
         if !self.hasher.verify(password, hash).await {
             return Err(Error::Unauthenticated);
         }
-        self.accounts.reset_lock(&subject).await?;
-        let token = issue(self.tokens, self.generator, &record.account.as_current_user(), TokenKind::Session, now).await?;
-        Ok((record.account, token))
+        let actif = self.reglage != Reglage::Suspendu && self.factors.active(record.account.id()).await?.is_some();
+        let etape = etape_apres_mot_de_passe(self.reglage, actif, (self.exige_pour)(&record.account));
+        let kind = match etape {
+            Etape::Complete => TokenKind::Session,
+            Etape::Code => TokenKind::Mfa,
+            Etape::Enrolement => TokenKind::Enrolement,
+        };
+        // Le verrou n'est remis à zéro que par une authentification COMPLÈTE : un mot de passe
+        // juste ne rend pas des essais de code (verrouillage commun, ADR-009). L'essai reste
+        // compté jusqu'au second temps, qui le remet à zéro.
+        if etape == Etape::Complete {
+            self.accounts.reset_lock(&subject).await?;
+        }
+        let token = issue(self.tokens, self.generator, &record.account.as_current_user(), kind, now).await?;
+        Ok((record.account, token, etape))
     }
 }
 
@@ -105,8 +130,8 @@ pub struct LogInExternal<'a, A: AccountRepository, T: TokenRepository, G: TokenG
     pub accounts: &'a A,
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub ids: &'a dyn IdGenerator,
-    pub clock: &'a dyn Clock,
+    pub ids: &'a (dyn IdGenerator + Sync),
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, A: AccountRepository, T: TokenRepository, G: TokenGenerator> LogInExternal<'a, A, T, G> {
@@ -118,7 +143,7 @@ impl<'a, A: AccountRepository, T: TokenRepository, G: TokenGenerator> LogInExter
     }
 }
 
-async fn issue<T: TokenRepository, G: TokenGenerator>(
+pub(crate) async fn issue<T: TokenRepository, G: TokenGenerator>(
     tokens: &T,
     generator: &G,
     user: &CurrentUser,
@@ -135,7 +160,7 @@ async fn issue<T: TokenRepository, G: TokenGenerator>(
 pub struct ResolveIdentity<'a, T: TokenRepository, G: TokenGenerator> {
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, T: TokenRepository, G: TokenGenerator> ResolveIdentity<'a, T, G> {
@@ -147,17 +172,23 @@ impl<'a, T: TokenRepository, G: TokenGenerator> ResolveIdentity<'a, T, G> {
     }
 }
 
-/// Émission d'un jeton porteur pour un client d'API, **depuis une session** : l'adaptateur HTTP
-/// n'appelle ce cas d'usage que pour une identité établie par cookie.
+/// Émission d'un jeton porteur pour un client d'API, **depuis une session récente** : l'adaptateur
+/// HTTP n'appelle ce cas d'usage que pour une identité établie par cookie, et le secret de cette
+/// session est présenté. Une session de plus de cinq minutes doit se rouvrir (second facteur
+/// compris) : un cookie volé tard ne se change pas en jeton de trente jours (ADR-009).
 pub struct IssueBearerToken<'a, T: TokenRepository, G: TokenGenerator> {
     pub tokens: &'a T,
     pub generator: &'a G,
-    pub clock: &'a dyn Clock,
+    pub clock: &'a (dyn Clock + Sync),
 }
 
 impl<'a, T: TokenRepository, G: TokenGenerator> IssueBearerToken<'a, T, G> {
-    pub async fn execute(&self, user: &CurrentUser) -> Result<IssuedToken, Error> {
-        issue(self.tokens, self.generator, user, TokenKind::Bearer, self.clock.unix()).await
+    pub async fn execute(&self, user: &CurrentUser, session: &str) -> Result<IssuedToken, Error> {
+        let now = self.clock.unix();
+        match self.tokens.issued_at(&self.generator.digest(session), TokenKind::Session, now).await? {
+            Some(debut) if now - debut < SESSION_RECENTE_S => issue(self.tokens, self.generator, user, TokenKind::Bearer, now).await,
+            _ => Err(Error::Refuse("Reconnexion requise.")),
+        }
     }
 }
 

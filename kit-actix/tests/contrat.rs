@@ -147,14 +147,59 @@ fn un_ecart_de_forme_est_vu_et_un_exemple_ne_compte_pas() {
     assert_eq!(out.len(), 1, "{out:?}");
 }
 
-/// Routes enregistrées dans `src/http/*.rs` : `.route("chemin", web::verbe()` et
-/// `web::resource("chemin")` suivie de ses `.route(web::verbe()`.
+/// Source d'un fichier, commentaires de fin de ligne retirés.
+fn source(p: &std::path::Path) -> String {
+    std::fs::read_to_string(p)
+        .expect("source")
+        .lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Routes de l'adaptateur Axum (`src/http/axum.rs`) : `.route("chemin", verbe(h).verbe(h)…)`.
+fn routes_servies_axum() -> Vec<(String, String)> {
+    let src = source(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/http/axum.rs")));
+    let mut out = Vec::new();
+    for (i, _) in src.match_indices(".route(\"") {
+        let reste = &src[i + 8..];
+        let chemin = reste.split('"').next().unwrap_or("").to_string();
+        // L'appel s'arrête à la parenthèse qui ferme `.route(`.
+        let (mut prof, mut fin) = (1i32, reste.len());
+        for (k, c) in reste.char_indices() {
+            match c {
+                '(' => prof += 1,
+                ')' => {
+                    prof -= 1;
+                    if prof == 0 {
+                        fin = k;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let appel = &reste[chemin.len() + 1..fin];
+        for v in VERBES {
+            let motif = format!("{v}(");
+            if appel.match_indices(&motif).any(|(k, _)| k == 0 || !appel[..k].ends_with(|c: char| c.is_alphanumeric() || c == '_')) {
+                out.push((v.to_string(), chemin.clone()));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Routes de l'adaptateur actix, enregistrées dans `src/http/*.rs` (sauf `axum.rs`) :
+/// `.route("chemin", web::verbe()` et `web::resource("chemin")` suivie de ses `.route(web::verbe()`.
 fn routes_servies() -> Vec<(String, String)> {
     let dossier = concat!(env!("CARGO_MANIFEST_DIR"), "/src/http");
     let mut out = Vec::new();
     for e in std::fs::read_dir(dossier).expect("src/http") {
         let p = e.expect("entrée").path();
-        if p.extension().and_then(|x| x.to_str()) != Some("rs") {
+        if p.extension().and_then(|x| x.to_str()) != Some("rs") || p.file_name().and_then(|x| x.to_str()) == Some("axum.rs") {
             continue;
         }
         let src: String = std::fs::read_to_string(&p)
@@ -195,6 +240,16 @@ fn routes_servies() -> Vec<(String, String)> {
 
 #[test]
 fn toute_route_servie_est_au_contrat_et_inversement() {
+    routes_conformes(routes_servies(), "actix");
+}
+
+/// Le second adaptateur HTTP sert exactement les mêmes routes (C1, pour Axum).
+#[test]
+fn axum_sert_les_routes_du_contrat_et_elles_seules() {
+    routes_conformes(routes_servies_axum(), "axum");
+}
+
+fn routes_conformes(servies: Vec<(String, String)>, adaptateur: &str) {
     let fichier = concat!(env!("CARGO_MANIFEST_DIR"), "/openapi/todos.openapi.json");
     let contrat: Value = serde_json::from_str(&std::fs::read_to_string(fichier).expect("contrat")).expect("JSON");
     let mut au_contrat: Vec<(String, String)> = Vec::new();
@@ -212,8 +267,7 @@ fn toute_route_servie_est_au_contrat_et_inversement() {
             (m.next().unwrap_or("").to_lowercase(), m.next().unwrap_or("").to_string())
         })
         .collect();
-    let servies = routes_servies();
-    assert!(servies.len() >= 10, "énumération des routes douteuse : {servies:?}");
+    assert!(servies.len() >= 10, "{adaptateur} : énumération des routes douteuse : {servies:?}");
     let mut ecarts = Vec::new();
     for r in &servies {
         if !au_contrat.contains(r) && !hors.contains(r) {
@@ -230,5 +284,5 @@ fn toute_route_servie_est_au_contrat_et_inversement() {
             ecarts.push(format!("{} {} : listée hors contrat, mais plus servie", r.0.to_uppercase(), r.1));
         }
     }
-    assert!(ecarts.is_empty(), "routes et contrat divergent :\n  {}", ecarts.join("\n  "));
+    assert!(ecarts.is_empty(), "{adaptateur} : routes et contrat divergent :\n  {}", ecarts.join("\n  "));
 }

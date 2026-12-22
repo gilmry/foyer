@@ -100,7 +100,7 @@ pub fn entree_index(contexte: &str, valeur: &str) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    #[test] // @security — la clé ne fuit pas dans les journaux
+    #[test] // @security SEC-K18 — la clé ne fuit pas dans les journaux
     fn cle_donnees_masquee_au_debug() {
         let cle = CleDonnees::new(vec![0x41; 32]);
         assert_eq!(format!("{cle:?}"), "CleDonnees(***)");

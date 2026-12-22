@@ -34,7 +34,7 @@ for d in a b c; do
 done
 pub() { grep -o 'age1[0-9a-z]*' "$IDS/$1.txt" | head -1; }
 
-perdre_openbao() { docker stop todo-openbao >/dev/null 2>&1 || true; for _ in $(seq 1 20); do docker ps -q --filter name=todo-openbao | grep -q . || break; sleep 0.5; done; ensure_openbao; }
+perdre_openbao() { docker stop todo-openbao >/dev/null 2>&1 || true; for _ in $(seq 1 20); do docker ps -a --filter name=todo-openbao --format '{{.Names}}' | grep -qx todo-openbao || break; sleep 0.5; done; ensure_openbao; }
 bao() { curl -s -H "X-Vault-Token: $OPENBAO_JETON" "$@"; }
 envelopper() { bao -X POST "$BASE/v1/transit/datakey/plaintext/$OPENBAO_CLE" -d '{}'; }
 ouvrir() { bao -X POST "$BASE/v1/transit/decrypt/$OPENBAO_CLE" -d "{\"ciphertext\":\"$1\"}" | jq -r '.data.plaintext // "refus"'; }

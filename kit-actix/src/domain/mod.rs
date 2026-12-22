@@ -7,6 +7,8 @@ pub mod chiffrement;
 pub mod personne;
 /// Identité et accès : comptes, verrouillage, jetons opaques, port `CurrentUser` (foyer#32).
 pub mod identity;
+/// Second facteur TOTP : règles pures et ports (ADR-009, foyer#47).
+pub mod second_facteur;
 /// Protection par personne, effacement cryptographique, révocation (anciens et nouveaux standards).
 pub mod protection;
 /// Comptes protégés : courriel chiffré par personne, retrouvé par son index aveugle.
@@ -145,7 +147,8 @@ pub trait TodoStore {
     async fn find_all(&self, owner_id: &str) -> Result<Vec<TodoStocke>, RepoError>;
     async fn save(&self, todo: &TodoStocke) -> Result<(), RepoError>;
     async fn delete(&self, owner_id: &str, id: &str) -> Result<(), RepoError>;
-    /// Les propriétaires qui ont au moins un todo (protection en masse de l'existant).
+    /// Les propriétaires qui ont au moins un todo (protection en masse de l'existant). Sous la
+    /// politique de ligne (ADR-008), l'adaptateur les cherche compte par compte.
     async fn owners(&self) -> Result<Vec<String>, RepoError>;
 }
 
@@ -284,7 +287,7 @@ mod tests {
         assert!(!validate_title("a\0b").is_empty());
     }
 
-    #[test] // @security — pas de todo sans propriétaire
+    #[test] // @security SEC-K10 — pas de todo sans propriétaire
     fn owner_is_mandatory() {
         assert!(Todo::new("id-1".into(), " ".into(), "tâche".into(), false, ts(), ts()).is_err());
     }

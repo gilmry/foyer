@@ -3,6 +3,9 @@
 //! - `accounts create <courriel>` : mot de passe lu sur l'entrée standard (une ligne), ou, si
 //!   l'entrée est un terminal ou vide, tiré au hasard et affiché **une seule fois** ;
 //! - `accounts revoke <courriel>` : révoque toutes les sessions et tous les jetons du compte ;
+//! - `accounts reset-second-factor <courriel>` : retire le second facteur et les codes de
+//!   récupération (appareil perdu), révoque les sessions ; au prochain mot de passe juste, le
+//!   compte enrôle un facteur neuf si l'instance l'exige (ADR-009) ;
 //! - `accounts adopt <courriel>` : rattache au compte les todos sans propriétaire (antérieurs à la
 //!   migration 0002).
 //!
@@ -18,6 +21,7 @@
 //! ouverte par configuration (`TODO_REGISTRATION=open`).
 use std::io::{BufRead, IsTerminal};
 
+use todo::adapter::identity::second_facteur::SqlxSecondFactorRepository;
 use todo::adapter::identity::{Argon2Hasher, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
 use std::sync::Arc;
 
@@ -29,11 +33,12 @@ use todo::domain::protection::Protecteur;
 use todo::domain::comptes::AccountProtege;
 use todo::domain::TodoProtege;
 use todo::application::identity::{RegisterAccount, RevokeAll};
+use todo::application::second_facteur::ResetSecondFactor;
 use todo::application::Error;
 use todo::domain::identity::{AccountRepository, Email, TokenGenerator};
 use todo::domain::TodoStore;
 
-const USAGE: &str = "usage : accounts create|revoke|adopt|erase <courriel> | renew-keys <courriel>|--all | protect-existing | rewrap | replay-journal | purge-journal";
+const USAGE: &str = "usage : accounts create|revoke|reset-second-factor|adopt|erase <courriel> | renew-keys <courriel>|--all | protect-existing | rewrap | replay-journal | purge-journal";
 
 fn sortir(message: impl std::fmt::Display, code: i32) -> ! {
     eprintln!("{message}");
@@ -168,6 +173,14 @@ async fn main() {
             Ok(n) => println!("{n} session(s) ou jeton(s) révoqué(s)"),
             Err(e) => sortir(decrire(e), 1),
         },
+        "reset-second-factor" => {
+            let factors = SqlxSecondFactorRepository::new(pool.clone());
+            match (ResetSecondFactor { accounts: &accounts, factors: &factors, tokens: &tokens }).execute(&courriel).await {
+                Ok(true) => println!("second facteur retiré, sessions révoquées : le compte enrôlera un facteur neuf"),
+                Ok(false) => println!("aucun second facteur pour ce compte ; sessions révoquées"),
+                Err(e) => sortir(decrire(e), 1),
+            }
+        }
         "adopt" => {
             let email = Email::new(courriel).unwrap_or_else(|_| sortir("Adresse de messagerie invalide.", 1));
             let Some(r) = accounts.find_by_email(&email).await.unwrap_or_else(|e| sortir(e.message().to_string(), 1)) else {

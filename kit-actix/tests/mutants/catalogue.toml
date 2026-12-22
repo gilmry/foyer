@@ -1,0 +1,155 @@
+# Catalogue des mutants déclarés (gate `mutants`, harness/mutants.py ; skills/ADR-mutants-declares.md).
+# Écrit par les gardiens (AppSec pour SEC-xxx et SEC-Kxx, testing engineer pour les règles suivies),
+# relu en revue. Chaque mutant casse UNE règle, nommée dans `protege`, de la façon dont l'exigence le
+# dit ; 5 au plus par exigence. `avant` doit figurer exactement une fois dans `fichier`.
+# `tests` désigne des FICHIERS : `tests/<nom>.rs` (cible d'intégration sans base) ou un fichier de
+# `src/` (ses tests unitaires, `--lib`). Sélectionner le plus petit ensemble qui doit tuer le mutant :
+# chaque mutant recompile la caisse du kit.
+# Un trou de preuve connu se déclare `attendu = "survivant"` avec sa story ; le gate est rouge dès
+# que la réalité diffère de la déclaration. Une story ne fait que ré-ancrer (`fichier`, `avant`) ;
+# supprimer un mutant ou changer son `apres` passe par la revue du gardien.
+# Facultatif : `cwe = ["CWE-n"]` et `capec = ["CAPEC-n"]` relient le mutant aux catalogues MITRE ;
+# le gate les ignore, `python3 -I tools/cwe/veille.py statut <projet> --kit actix` (dépôt Foyer) en
+# tire la couverture par exigence et les faiblesses applicables orphelines (skills/ADR-veille-cwe.md).
+# Exigences du kit : docs/modele-de-menaces.md. Un projet ajoute les siennes (SEC-xxx) à la suite.
+
+[[mutant]]
+id = "M-SEC-K10-proprietaire-1"
+protege = "SEC-K10"
+cwe = ["CWE-639"]
+fichier = "src/domain/mod.rs"
+avant = "if owner_id.trim().is_empty() {"
+apres = "if false {"
+tests = ["src/domain/mod.rs"]
+note = "Un todo sans propriétaire serait accepté : le cloisonnement ne tiendrait plus."
+
+[[mutant]]
+id = "M-SEC-K06-verrou-1"
+protege = "SEC-K06"
+cwe = ["CWE-307"]
+fichier = "src/domain/identity.rs"
+avant = "if let Some(until) = self.until.filter(|u| *u > now) {"
+apres = "if let Some(until) = self.until.filter(|u| *u < now) {"
+tests = ["src/domain/identity.rs", "tests/identity.rs"]
+note = "Le verrou posé ne refuse plus les essais pendant sa durée."
+
+[[mutant]]
+id = "M-SEC-K05-leurre-1"
+protege = "SEC-K05"
+cwe = ["CWE-204", "CWE-208"]
+fichier = "src/application/identity.rs"
+avant = """
+        let Some(record) = self.accounts.find_by_email(&email).await? else {
+            self.hasher.verify_dummy(password).await;
+"""
+apres = """
+        let Some(record) = self.accounts.find_by_email(&email).await? else {
+"""
+tests = ["tests/identity.rs"]
+note = "Un compte inconnu ne paierait plus la vérification factice : le temps dirait qui a un compte."
+
+[[mutant]]
+id = "M-SEC-K07-borne-1"
+protege = "SEC-K07"
+cwe = ["CWE-770"]
+fichier = "src/domain/identity.rs"
+avant = "password.chars().count() <= PASSWORD_MAX && "
+apres = ""
+tests = ["tests/identity.rs"]
+note = "Un secret démesuré atteindrait le hachage (déni de service par Argon2id)."
+
+[[mutant]]
+id = "M-SEC-K11-identifiant-1"
+protege = "SEC-K11"
+cwe = ["CWE-158"]
+fichier = "src/application/mod.rs"
+avant = " && !id.chars().any(char::is_control)"
+apres = ""
+tests = ["tests/application.rs"]
+note = "Un identifiant avec octet NUL atteindrait la base, qui le refuse en erreur 500."
+
+# Seconde barrière du cloisonnement (ADR-008) : exigence SEC-K23, lue sans base par la règle R1
+# (harness/politique_de_ligne.py, test unittest joué par python3 sur la copie).
+
+[[mutant]]
+id = "M-SEC-K23-force-1"
+protege = "SEC-K23"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0005_row_level_security.up.sql"
+avant = "ALTER TABLE todos FORCE ROW LEVEL SECURITY;"
+apres = "-- FORCE retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Sans FORCE, le login propriétaire de la table passe outre la politique : la barrière n'existe plus."
+
+[[mutant]]
+id = "M-SEC-K23-politique-1"
+protege = "SEC-K23"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0005_row_level_security.up.sql"
+avant = "USING (owner_id = todo_proprietaire()) WITH CHECK (owner_id = todo_proprietaire());"
+apres = "USING (owner_id = todo_proprietaire() OR owner_id IS NULL) WITH CHECK (owner_id = todo_proprietaire());"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "Une politique élargie : des lignes hors du propriétaire déclaré deviennent visibles."
+
+[[mutant]]
+id = "M-SEC-K23-truncate-1"
+protege = "SEC-K23"
+cwe = ["CWE-284"]
+fichier = "database/migrations/pending/0005_row_level_security.up.sql"
+avant = """CREATE TRIGGER todos_sans_truncate BEFORE TRUNCATE ON todos
+  FOR EACH STATEMENT EXECUTE FUNCTION todo_refuser_truncate();"""
+apres = "-- déclencheur retiré par le mutant"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "TRUNCATE ne passe pas par la politique : sans le déclencheur, il vide la table de tous."
+
+[[mutant]]
+id = "M-SEC-K23-variable-1"
+protege = "SEC-K23"
+cwe = ["CWE-639"]
+fichier = "database/migrations/pending/0005_row_level_security.up.sql"
+avant = "SELECT NULLIF(current_setting('todo.owner_id', true), '')"
+apres = "SELECT COALESCE(NULLIF(current_setting('todo.owner_id', true), ''), owner_id_par_defaut())"
+tests = ["tests/harness/test_politique_de_ligne.py"]
+note = "La fonction ne lit plus la variable de transaction telle quelle : un propriétaire implicite apparaît."
+
+# Second facteur (ADR-009).
+
+[[mutant]]
+id = "M-SEC-K24-recente-1"
+protege = "SEC-K24"
+cwe = ["CWE-613"]
+fichier = "src/application/identity.rs"
+avant = "Some(debut) if now - debut < SESSION_RECENTE_S =>"
+apres = "Some(debut) if now - debut < SESSION_RECENTE_S * 1000 =>"
+tests = ["tests/identity.rs"]
+note = "Une session ancienne délivre encore un jeton porteur : un cookie volé devient un accès d'API durable."
+
+[[mutant]]
+id = "M-SEC-K25-rejeu-1"
+protege = "SEC-K25"
+cwe = ["CWE-294"]
+fichier = "src/domain/second_facteur.rs"
+avant = "dernier_pas.is_none_or(|d| pas > d)"
+apres = "dernier_pas.is_none_or(|d| pas >= d)"
+tests = ["src/domain/second_facteur.rs", "tests/second_facteur.rs"]
+note = "Le pas déjà accepté l'est encore : un code observé se rejoue dans sa fenêtre."
+
+[[mutant]]
+id = "M-SEC-K26-defaut-1"
+protege = "SEC-K26"
+cwe = ["CWE-308"]
+fichier = "src/domain/second_facteur.rs"
+avant = "if reglage != Reglage::Facultatif || exige_pour_le_compte {"
+apres = "if exige_pour_le_compte {"
+tests = ["src/domain/second_facteur.rs", "tests/second_facteur.rs"]
+note = "Le second facteur n'est plus exigé par défaut : le mot de passe seul ouvre une session complète."
+
+[[mutant]]
+id = "M-SEC-K26-verrou-1"
+protege = "SEC-K26"
+cwe = ["CWE-307"]
+fichier = "src/application/identity.rs"
+avant = "if etape == Etape::Complete {"
+apres = "if true {"
+tests = ["tests/second_facteur.rs"]
+note = "Un mot de passe juste remet le verrou à zéro avant le code : la recherche du code n'est plus bornée."

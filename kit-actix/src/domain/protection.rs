@@ -218,8 +218,8 @@ pub struct Protecteur<'a, C: Chiffreur, K: CoffreDeCles> {
     pub niveau: Protection,
     pub chiffreur: &'a C,
     pub coffre: &'a K,
-    pub ids: &'a dyn super::IdGenerator,
-    pub clock: &'a dyn super::Clock,
+    pub ids: &'a (dyn super::IdGenerator + Sync),
+    pub clock: &'a (dyn super::Clock + Sync),
 }
 
 impl<'a, C: Chiffreur, K: CoffreDeCles> Protecteur<'a, C, K> {

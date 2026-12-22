@@ -288,7 +288,7 @@ fn bob() -> CurrentUser { CurrentUser::new("compte-b".into()).unwrap() }
 
 // --- Scénarios ------------------------------------------------------------------------------
 
-#[tokio::test] // @nominal — nouveaux standards : la base ne contient que du chiffré
+#[tokio::test] // SEC-K12 @nominal — nouveaux standards : la base ne contient que du chiffré
 async fn par_personne_la_base_ne_contient_que_du_chiffre() {
     let m = Monde::new();
     m.creer(&alice(), "rendez-vous chez le médecin").await;
@@ -301,7 +301,7 @@ async fn par_personne_la_base_ne_contient_que_du_chiffre() {
     assert_eq!(m.coffre.nombre("compte-a"), 1, "la clé active est réutilisée");
 }
 
-#[tokio::test] // @security — droit à l'effacement : une sauvegarde prise avant devient illisible
+#[tokio::test] // @security SEC-K13 — droit à l'effacement : une sauvegarde prise avant devient illisible
 async fn effacer_rend_illisible_une_sauvegarde_prise_avant() {
     let m = Monde::new();
     m.creer(&alice(), "secret d'alice").await;
@@ -320,7 +320,7 @@ async fn effacer_rend_illisible_une_sauvegarde_prise_avant() {
     assert_eq!(m.chiffre.oubliees.lock().unwrap().len(), 1, "le cache oublie la clé avant sa destruction");
 }
 
-#[tokio::test] // @edge — effacer deux fois ne casse rien
+#[tokio::test] // SEC-K13 @edge — effacer deux fois ne casse rien
 async fn effacer_est_rejouable() {
     let m = Monde::new();
     m.creer(&alice(), "x").await;
@@ -330,7 +330,7 @@ async fn effacer_est_rejouable() {
     assert_eq!((encore.cles_detruites, encore.compte_supprime), (0, false));
 }
 
-#[tokio::test] // @security — compromission : nouvelle clé, données réécrites, ancien dump inutilisable
+#[tokio::test] // @security SEC-K14 — compromission : nouvelle clé, données réécrites, ancien dump inutilisable
 async fn renouveler_apres_compromission() {
     let m = Monde::new();
     m.creer(&alice(), "a1").await;
@@ -393,7 +393,7 @@ async fn anciens_standards_en_clair() {
     assert_eq!(m.coffre.nombre("compte-a"), 0);
 }
 
-#[tokio::test] // @security — protection désactivée sur des données protégées : refus, jamais « effacé »
+#[tokio::test] // @security SEC-K17 — protection désactivée sur des données protégées : refus, jamais « effacé »
 async fn donnee_protegee_lue_sans_protection_est_indisponible() {
     let m = Monde::new();
     m.creer(&alice(), "protégé").await;
@@ -401,7 +401,7 @@ async fn donnee_protegee_lue_sans_protection_est_indisponible() {
     assert!(matches!(ListTodos { repo: &repo }.execute(&alice()).await, Err(Error::Indisponible(_))));
 }
 
-#[tokio::test] // @security — coffre injoignable : 503, jamais de clair ni de perte silencieuse
+#[tokio::test] // @security SEC-K15 — coffre injoignable : 503, jamais de clair ni de perte silencieuse
 async fn coffre_injoignable_rend_indisponible() {
     let m = Monde::new();
     m.creer(&alice(), "x").await;
@@ -412,7 +412,7 @@ async fn coffre_injoignable_rend_indisponible() {
     assert!(matches!(r, Err(Error::Indisponible(_))));
 }
 
-#[tokio::test] // @security — un chiffré déplacé vers une autre ligne ne se déchiffre pas
+#[tokio::test] // @security SEC-K16 — un chiffré déplacé vers une autre ligne ne se déchiffre pas
 async fn chiffre_deplace_ne_s_ouvre_pas() {
     let m = Monde::new();
     m.creer(&alice(), "un").await;
@@ -435,7 +435,7 @@ impl Monde {
     }
 }
 
-#[tokio::test] // @nominal — rotation de la clé maîtresse : toutes les clés passent sous la nouvelle version
+#[tokio::test] // SEC-K14 @nominal — rotation de la clé maîtresse : toutes les clés passent sous la nouvelle version
 async fn rotation_puis_reenveloppement() {
     let m = Monde::new();
     m.creer(&alice(), "a").await;
@@ -490,7 +490,7 @@ async fn reenveloppement_coffre_injoignable() {
     assert!(m.enveloppes().iter().all(|e| e.version_maitresse() == Some(1)));
 }
 
-#[tokio::test] // @security — une clé détruite pendant le passage n'est pas ressuscitée
+#[tokio::test] // @security SEC-K18 — une clé détruite pendant le passage n'est pas ressuscitée
 async fn cle_detruite_pendant_le_passage() {
     let m = Monde::new();
     m.creer(&alice(), "a").await;
@@ -581,7 +581,7 @@ impl Monde {
 fn courriel(s: &str) -> Email { Email::new(s).unwrap() }
 fn compte(id: &str, email: &str) -> Account { Account::new(id.into(), courriel(email), "t".into()) }
 
-#[tokio::test] // @security — nouveaux standards : ni le courriel ni son index ne se lisent en base
+#[tokio::test] // @security SEC-K12 — nouveaux standards : ni le courriel ni son index ne se lisent en base
 async fn courriel_chiffre_et_index_aveugle() {
     let (m, r) = (Monde::new(), Registre::default());
     let comptes = m.comptes_sur(&r, Protection::ParPersonne);
@@ -596,7 +596,7 @@ async fn courriel_chiffre_et_index_aveugle() {
     assert!(comptes.find_by_email(&courriel("bob@exemple.test")).await.unwrap().is_none());
 }
 
-#[tokio::test] // @security — effacement : le courriel d'une sauvegarde prise avant ne s'ouvre plus
+#[tokio::test] // @security SEC-K13 — effacement : le courriel d'une sauvegarde prise avant ne s'ouvre plus
 async fn effacer_rend_le_courriel_illisible() {
     let (m, r) = (Monde::new(), Registre::default());
     let comptes = m.comptes_sur(&r, Protection::ParPersonne);

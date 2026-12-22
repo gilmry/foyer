@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use actix_web::{web, HttpResponse, Responder};
+use actix_web::{web, Responder};
 use serde::{Deserialize, Serialize};
 
-use super::{err_response, AppState};
+use super::reponse::{depuis_erreur, Reponse};
+use super::{vers_actix, AppState};
 use crate::adapter::chiffrement::{ressources_processus, ChiffreurChoisi, Compteurs};
 use crate::adapter::personne::CqrsPersonneRepository;
 use crate::adapter::UuidGenerator;
@@ -21,7 +22,7 @@ pub struct Mesure {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PersonneInput {
+pub struct PersonneInput {
     nom: String,
     courriel: String,
     #[serde(default)]
@@ -46,33 +47,49 @@ fn mesure(state: &AppState) -> &Mesure {
     state.mesure.as_deref().expect("routes de mesure montées sans module de mesure")
 }
 
-async fn ecrire(state: web::Data<AppState>, body: web::Json<PersonneInput>) -> impl Responder {
-    let m = mesure(&state);
+// --- Cœur neutre, partagé par les deux adaptateurs ---
+
+pub async fn ecrire_n(state: &AppState, body: &PersonneInput) -> Reponse {
+    let m = mesure(state);
     let repo = CqrsPersonneRepository::new(state.pool.clone());
     let uc = EcrirePersonne { repo: &repo, chiffreur: &m.chiffreur, ids: &UuidGenerator };
     let saisie = SaisiePersonne { nom: &body.nom, courriel: &body.courriel, telephone: &body.telephone };
     match uc.execute(saisie).await {
-        Ok(p) => HttpResponse::Created().json(PersonneView::from(&p)),
-        Err(e) => err_response(e),
+        Ok(p) => Reponse::json(201, &PersonneView::from(&p)),
+        Err(e) => depuis_erreur(e),
     }
 }
 
-async fn relire(state: web::Data<AppState>, id: web::Path<String>) -> impl Responder {
-    let m = mesure(&state);
+pub async fn relire_n(state: &AppState, id: &str) -> Reponse {
+    let m = mesure(state);
     let repo = CqrsPersonneRepository::new(state.pool.clone());
-    match (LirePersonne { repo: &repo, chiffreur: &m.chiffreur }).execute(&id).await {
-        Ok(p) => HttpResponse::Ok().json(PersonneView::from(&p)),
-        Err(e) => err_response(e),
+    match (LirePersonne { repo: &repo, chiffreur: &m.chiffreur }).execute(id).await {
+        Ok(p) => Reponse::json(200, &PersonneView::from(&p)),
+        Err(e) => depuis_erreur(e),
     }
 }
 
-async fn compteurs(state: web::Data<AppState>) -> impl Responder {
-    let m = mesure(&state);
-    HttpResponse::Ok().json(serde_json::json!({
+pub async fn compteurs_n(state: &AppState) -> Reponse {
+    let m = mesure(state);
+    Reponse::json(200, &serde_json::json!({
         "variante": m.chiffreur.variante(),
         "compteurs": m.compteurs.releve(),
         "processus": ressources_processus(),
     }))
+}
+
+// --- Adaptateur actix ---
+
+async fn ecrire(state: web::Data<AppState>, body: web::Json<PersonneInput>) -> impl Responder {
+    vers_actix(ecrire_n(&state, &body).await)
+}
+
+async fn relire(state: web::Data<AppState>, id: web::Path<String>) -> impl Responder {
+    vers_actix(relire_n(&state, &id).await)
+}
+
+async fn compteurs(state: web::Data<AppState>) -> impl Responder {
+    vers_actix(compteurs_n(&state).await)
 }
 
 /// Enregistre les routes du module de mesure.

@@ -56,6 +56,7 @@ export interface Health {
   status: string;
   identite: string;
   protection: string;
+  secondFactor: string;
 }
 
 export interface Error {
@@ -72,6 +73,25 @@ export interface EffacementInput {
 
 export interface Erased {
   erased: boolean;
+}
+
+export interface LoginView {
+  id: string;
+  email: string;
+  step: string;
+}
+
+export interface CodeInput {
+  code: string;
+}
+
+export interface EnrolmentView {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodesView {
+  recoveryCodes: string[];
 }
 
 /** Schémas de sécurité du contrat (components.securitySchemes). */
@@ -92,6 +112,12 @@ export const securitySchemes = {
     "type": "http",
     "scheme": "bearer",
     "description": "Jeton opaque (30 jours) délivré par POST /api/auth/token depuis une session. Non soumis à l'en-tête anti-falsification."
+  },
+  "preauthCookie": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "__Host-todo_preauth",
+    "description": "Session partielle du second facteur, posée par POST /api/auth/login quand un code ou un enrôlement est attendu (dix minutes) ; n'ouvre que les routes du second facteur. Avec le cookie anti-falsification. En développement http : todo_preauth."
   }
 } as const;
 
@@ -103,6 +129,20 @@ export const operationSecurity = {
   "login": [],
   "issueToken": [
     "csrfHeader",
+    "sessionCookie"
+  ],
+  "verifySecondFactor": [
+    "csrfHeader",
+    "preauthCookie"
+  ],
+  "startSecondFactorEnrolment": [
+    "csrfHeader",
+    "preauthCookie",
+    "sessionCookie"
+  ],
+  "confirmSecondFactorEnrolment": [
+    "csrfHeader",
+    "preauthCookie",
     "sessionCookie"
   ],
   "logout": [
@@ -146,7 +186,7 @@ export const operationSecurity = {
   ]
 } as const;
 
-/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un fetch. */
+/** Opérations de navigation (redirections) : `location.assign(navigations.x)`, jamais un appel du transport. */
 export const navigations = {
   "oidcStart": "/api/auth/oidc/start",
   "oidcCallback": "/api/auth/oidc/callback"
@@ -167,10 +207,16 @@ export function createTodosClient(transport: Transport, options: ClientOptions =
       transport(`api/auth/config`, { method: 'GET' }) as Promise<AuthConfig>,
     register: (input: CredentialsInput): Promise<AccountView> =>
       transport(`api/auth/register`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
-    login: (input: CredentialsInput): Promise<AccountView> =>
-      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    login: (input: CredentialsInput): Promise<LoginView> =>
+      transport(`api/auth/login`, { method: 'POST', body: JSON.stringify(input) }) as Promise<LoginView>,
     issueToken: (): Promise<TokenView> =>
       transport(`api/auth/token`, { method: 'POST' }) as Promise<TokenView>,
+    verifySecondFactor: (input: CodeInput): Promise<AccountView> =>
+      transport(`api/auth/second-factor/verify`, { method: 'POST', body: JSON.stringify(input) }) as Promise<AccountView>,
+    startSecondFactorEnrolment: (): Promise<EnrolmentView> =>
+      transport(`api/auth/second-factor/enrolment`, { method: 'POST' }) as Promise<EnrolmentView>,
+    confirmSecondFactorEnrolment: (input: CodeInput): Promise<RecoveryCodesView> =>
+      transport(`api/auth/second-factor/enrolment/confirm`, { method: 'POST', body: JSON.stringify(input) }) as Promise<RecoveryCodesView>,
     logout: (): Promise<LogoutResult> =>
       transport(`api/auth/logout`, { method: 'POST', headers: bearer() }) as Promise<LogoutResult>,
     me: (): Promise<AccountView> =>

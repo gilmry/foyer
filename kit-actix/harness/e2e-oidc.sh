@@ -103,6 +103,8 @@ printf '%s' "$MDP_ALICE" > "$T/alice.mdp"; printf '%s' "$MDP_BOB" > "$T/bob.mdp"
 
 echo "— configuration : identité déléguée, routes par mot de passe fermées"
 cfg=$(curl -s "$BASE/api/auth/config")
+verifier "second facteur délégué au fournisseur (sonde de santé, ADR-009)" "curl -s '$BASE/api/health' | grep -q '\"secondFactor\":\"delegue\"'"
+assert "POST /api/auth/second-factor/verify → 403 (délégué au fournisseur)" 403 "$(code -X POST "$BASE/api/auth/second-factor/verify" -H 'Content-Type: application/json' -d '{"code":"000000"}')"
 verifier "GET /api/auth/config annonce oidc, sans inscription" "printf '%s' '$cfg' | grep -q '\"mode\":\"oidc\"' && printf '%s' '$cfg' | grep -q '\"registration\":false'"
 printf '{"email":"%s","password":"%s"}' "$ALICE" "$(alea)" > "$T/creds.json"
 assert "POST /api/auth/login → 403" 403 "$(code -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' --data-binary "@$T/creds.json")"
