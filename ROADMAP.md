@@ -123,7 +123,7 @@ OpenAPI → client généré → gate `contrat` ; Astro et îlots Svelte (`skill
 
 - **Kits** :
   - les trois kits ont Argon2id, la session par cookie, le jeton porteur, une limite d'essais et le cloisonnement par propriétaire, doublé d'une seconde barrière en base (RLS PostgreSQL ; vue `CHECK OPTION` à deux comptes sous MariaDB) ;
-  - les trois ont l'identité déléguée OIDC au choix (gate `e2e-oidc` avec Keycloak ; vanilla de kit-php excepté) ;
+  - les trois ont l'identité déléguée OIDC au choix (gate `e2e-oidc` avec Keycloak, joué sur les deux adaptateurs HTTP de chaque kit) ;
   - **les trois ont le second facteur** (nivellement du 2026-12-22, branches `kits/nivellement-*`, à fusionner) : TOTP avec refus du rejeu, codes de récupération, verrouillage croissant, jeton porteur seulement depuis une session récente, secret sous une clé d'instance (ADR-009 de kit-actix). Codes de récupération sous HMAC à clé d'instance dans les trois (Argon2id écarté : dix vérifications lentes par essai feraient un déni de service).
 - **Sluis** : un Keycloak unique, un realm par SaaS et des passkeys arrivent au palier 1.
 - **H0** :

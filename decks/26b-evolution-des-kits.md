@@ -134,7 +134,7 @@ Choisir sa pile revenait à **choisir son niveau de sécurité**. C'est ce que l
 | Second facteur | ✓ | ✓ | ✓ |
 | Seconde barrière en base | ✓ | ✓ | ✓ |
 | Protection par personne, courriel chiffré | ✓ | ✓ | ✓ |
-| OpenID Connect | ✓ | ✓ API Platform | ✓ |
+| OpenID Connect | ✓ | ✓ | ✓ |
 | Kubernetes comme Sluis | ✓ | ✓ | ✓ |
 | Deux adaptateurs HTTP, deux persistances | ✓ | ✓ | ✓ |
 | Agents dans le produit | ✓ | en pause | en pause |
@@ -192,7 +192,7 @@ Un projet reçoit une **copie** du kit, puis vit séparément. Le journal `EVOLU
 |---|---|---|
 | correctif de sécurité | il le reporte | 24 |
 | changement cassant | il suit la conduite écrite | 40 |
-| amélioration | il choisit | 82 |
+| amélioration | il choisit | 85 |
 
 ---
 ## Mesurer l'écart en une commande

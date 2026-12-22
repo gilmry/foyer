@@ -54,13 +54,13 @@ au vert quel que soit l'adaptateur sélectionné (ex. `integration` rejoué sur 
 | Kit | Front | Adaptateur HTTP (choix) | Persistance (choix) | DB | Authentification | Statut |
 |---|---|---|---|---|---|---|
 | **`kit-fastapi`** | Astro + Svelte | **FastAPI ↔ Starlette** ✅ | **CQRS SQL** ↔ **ORM SQLAlchemy** ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ | ✅ **HTTP et persistance au choix** |
-| **`kit-php`** | Astro + Svelte | **API Platform / Symfony** (référence) ↔ vanilla PHP ✅ | **CQRS SQL** ↔ **Doctrine** ✅ | MySQL / MariaDB | Symfony Security : session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ (vanilla : jeton porteur seul, sans OIDC) | ✅ **HTTP et persistance au choix** |
+| **`kit-php`** | Astro + Svelte | **API Platform / Symfony** (référence) ↔ vanilla PHP ✅ | **CQRS SQL** ↔ **Doctrine** ✅ | MySQL / MariaDB | Symfony Security : session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ (vanilla : jeton porteur en identité interne, OIDC au choix) | ✅ **HTTP et persistance au choix** |
 | **`kit-actix`** | Astro + Svelte | **Actix ↔ Axum** (Rust) ✅ | **CQRS SQL** (`sqlx`) ↔ **ORM** (`sea-orm`) ✅ | PostgreSQL | session par cookie **et** jeton porteur, cloisonnement par propriétaire, OIDC (Keycloak) au choix ✅ | ✅ **HTTP et persistance au choix** |
 
 ### Parité de sécurité (nivellement du 2026-12-22)
 
 Les trois kits ont été nivelés entre eux ; chacun a rejoué `bash harness/ci.sh` en entier, vert en
-un seul passage, sur sa branche de nivellement. Ce qui est **identique octet pour octet** :
+un seul passage ; kit-fastapi et kit-actix l'ont rejoué sur la branche intégrée. Ce qui est **identique octet pour octet** :
 `sast_verdict.py`, `dast_verdict.py`, `residus_kit.py`, `run-contract.sh`, `front-autotest.sh`,
 les témoins et règles du front (`sast/front.yml`), la configuration ESLint des îlots et
 `harness/secrets/*` (au nom de clé par défaut près). Écarts motivés : `mutants.py` (l'exécuteur suit
@@ -73,7 +73,7 @@ le langage), `politique_de_ligne.py` (identifiants du kit), témoins SAST propre
 | Seconde barrière du cloisonnement en base | ✅ RLS (ADR-004) | ✅ vue `CHECK OPTION` + table de contexte, deux comptes (ADR-004) ; chez l'hébergeur : un seul compte, voir backlog | ✅ RLS (ADR-008) |
 | Protection par personne (Chiffreur, effacement crypto, rotation, OpenBao serveur, restauration de clé) | ✅ | ✅ | ✅ |
 | Courriel chiffré + index aveugle | ✅ | ✅ | ✅ |
-| Identité déléguée OIDC (Keycloak dev, écran de connexion dans l'îlot) | ✅ (ADR-006) | ✅ API Platform ; vanilla : non | ✅ |
+| Identité déléguée OIDC (Keycloak dev, écran de connexion dans l'îlot) | ✅ (ADR-006) | ✅ (ADR-005), les deux adaptateurs HTTP | ✅ actix et Axum |
 | Gate k8s (k3d monté comme Sluis, CNPG/MariaDB, OpenBao raft, zones, Trivy sans exception) | ✅ (ADR-007) | ✅ (ADR-006, une réplique) | ✅ (exception glibc validée jusqu'au 2027-01-19) |
 | Maquette cliquable, ESLint des îlots, doc vivante bloquante | ✅ | ✅ | ✅ |
 | Agents dans le produit (MCP) | ✅ | ⏸ épopée en pause (#63) | ⏸ épopée en pause (#63) |
