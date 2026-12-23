@@ -27,7 +27,7 @@ Le barreau Scrum → Nexus → SAFe monte avec le parallélisme réel, décidé 
 | **C** — Systèmes d'information | données, contrat, menaces | Architecte BMAD, [architecte sécurité](personas/architecte-securite.md), DPO |
 | **D** — Technologie | plateforme, hébergement | Architecte BMAD, architecte sécurité, [platform engineer](personas/platform-engineer.md) (objectif de service) |
 | **E, F** — Solution et plan | neuf ou rétrofit, jalons, coût, contrats | [chef de projet](personas/chef-de-projet.md), [estimateur](personas/estimateur-capacite-cout.md), [juriste contrats](personas/juriste-contrats.md) |
-| **G** — Implémentation | fabrication et validation | [lead developer](personas/lead-developer.md), [scrum master](personas/scrum-master.md), gardiens de tags ([AppSec](personas/appsec.md), testing engineer, [testeur exploratoire](personas/testeur-exploratoire.md)), [pentester](personas/pentester.md) |
+| **G** — Implémentation | fabrication et validation | [lead developer](personas/lead-developer.md), [scrum master](personas/scrum-master.md), gardiens de tags ([AppSec](personas/appsec.md), testing engineer, [testeur exploratoire](personas/testeur-exploratoire.md)), [pentester](personas/pentester.md) à chaque story, [chasseur de failles](personas/chasseur-de-failles.md) à l'intégration |
 | **H** — Changement | exploitation et évolution | platform engineer, [mainteneur sécurité](personas/mainteneur-securite.md), [support engineer](personas/support-engineer.md), [growth engineer](personas/growth-engineer.md), [CSI engineer](personas/csi-engineer.md), DPO |
 | Gestion des exigences | traçabilité continue | règles du domaine, exigences `SEC-xxx`, obligations réglementaires |
 

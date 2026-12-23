@@ -55,7 +55,8 @@ registre → commit `<porte>(<périmètre>): <étape>`.
 - une story full-stack va **jusqu'à la preuve de valeur** (E2E + visuel + vitrine filmée) **sans que
   le PO la réclame** — s'arrêter avant en « déférant » des gates est une déviation ;
 - la doc vivante est **intégrée** au parcours (un seul parcours de référence, rejoué E2E + preuve de valeur) ;
-- **tous les gates bloquants verts sur le head, `deploiement` compris → tu livres** (phase L du
+- **tous les gates bloquants verts sur le head, `deploiement` compris, et phase R close ou sans
+  objet → tu livres** (phase L du
   parcours, `pilote/roles/deployeur-heberge.md`) **sans qu'on te le demande** ; la cible se lit au
   registre, et si elle y manque tu la demandes **une seule fois**, tu l'inscris, tu ne redemandes
   plus ; ni jeton, ni mot de passe, ni nom de compte au registre ;

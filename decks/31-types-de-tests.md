@@ -173,7 +173,7 @@ Prouvé : un en-tête retiré exprès fait apparaître l'alerte. Une injection S
 - **Théorie** : une tentative de réfutation. Ne rien trouver est provisoire, borné par le périmètre et le temps.
 - **À quoi ça sert** : la page non déclarée, le paramètre hors schéma, la logique métier qu'aucun outil ne juge.
 - **Ce qu'on obtient** : une cartographie croisée, des alertes confirmées une à une, un rapport qui dit ses limites.
-- **Dans la pipeline** : gate review avant release ; le pentester recommande, l'humain décide.
+- **Dans la pipeline** : gate review au sixième temps de chaque story ; le pentester recommande, l'humain décide.
 - **Sur le long terme** : chaque faille confirmée devient une story et un test qui empêche son retour.
 
 Sans périmètre et autorisation écrits, un test d'intrusion est une intrusion.

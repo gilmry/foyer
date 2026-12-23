@@ -72,7 +72,8 @@ Pour qu'un PO **n'installe rien** et ne voie jamais un « command not found » :
    qu'aucun blocage réel (0bis), ni point irréversible (4), ni la **question unique sur la cible**
    (ci-dessous) ne l'arrête. Rendre la main « à mi-story » en marquant des gates « déférés » est
    une **déviation** (friction F3 du dogfood n°1).
-7. **Tous les gates bloquants verts sur le head, `deploiement` compris → livrer.** Le parcours
+7. **Tous les gates bloquants verts sur le head, `deploiement` compris, et phase R close ou sans
+   objet (produit exposé) → livrer.** Le parcours
    passe à sa **phase L** sans attendre qu'on le demande : rôle
    [`roles/deployeur-heberge.md`](roles/deployeur-heberge.md). Ce n'est pas une promotion de
    branche : on livre le head d'une branche dont la promotion est déjà jugée.

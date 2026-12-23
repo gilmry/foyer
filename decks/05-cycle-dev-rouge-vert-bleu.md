@@ -7,6 +7,8 @@ sources: skills/cycle-dev.md, skills/documentation-vivante.md
 
 Une story = un tour de cercle. L'outil qui objective : des tests **écrits avant**.
 
+Six temps : **rouge, gardiens, vert, bleu, gardiens, pentester** *(produit exposé)*. Puis, à l'intégration de toutes les briques, le **chasseur de failles**.
+
 ---
 ## 🔴 Rouge : poser le critère
 
@@ -68,7 +70,7 @@ Deux revues : **avant le vert** (une classe faible renvoie au rouge) et **au ble
 ---
 ## Le backlog commun
 
-Toute trouvaille devient une story portant sa classe, d'où qu'elle vienne : gardien, pentester avant une release, testeur exploratoire, support, mainteneur sécurité en production.
+Toute trouvaille devient une story portant sa classe, d'où qu'elle vienne : gardien, pentester au sixième temps, chasseur de failles à l'intégration, testeur exploratoire, support, mainteneur sécurité en production.
 
 Elle rouvre un rouge.
 

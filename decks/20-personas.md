@@ -1,7 +1,7 @@
 ---
 titre: Les personas, qui tient le cercle et à quel grain
 resume: Des invariants qui montent avec l'échelle, des gardiens de tags, le cadrage et la conformité, l'exploitation, et des personas conditionnels activés par le barreau.
-sources: personas/README.md, Gouvernance-emboitee.md, Manifeste-Foyer.md, skills/cycle-dev.md
+sources: personas/README.md, personas/chasseur-de-failles.md, Gouvernance-emboitee.md, Manifeste-Foyer.md, skills/cycle-dev.md
 ---
 # Les personas
 
@@ -37,7 +37,8 @@ Ils relisent chacun **leur classe de tests** : l'agent qui écrit les tests et l
 | **Architecte sécurité** | `@security`, conception (modèle de menaces, exigences `SEC-xxx`) |
 | **AppSec** | `@security`, au bleu (revue de code) |
 | **Testing engineer** | `@negative`, `@edge` |
-| **Pentester** | réfutation avant release *(produit exposé)* |
+| **Pentester** | réfutation de chaque story, sixième temps du cycle *(produit exposé)* |
+| **Chasseur de failles** | toutes les briques assemblées, à l'intégration *(produit exposé)* |
 | **Testeur exploratoire** | l'imprévu et l'UX *(full-stack)* |
 
 ---
