@@ -11,6 +11,37 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-29
+
+- 🔒 **Agents : `mcp` 1.30.0, et `pydantic` 2.11.10 qu'il exige** (huit avis, dont quatre hauts). Non atteignable : le kit n'utilise que la session en mémoire du SDK, sans transport
+  HTTP ni WebSocket, et ne se connecte qu'à son propre serveur. Un projet qui monte le transport
+  HTTP est concerné, et doit lire GHSA-w4fh-qvv9-3v23 : la vérification du destinataire d'un jeton
+  reste à activer (`validate_token_resource`).
+  - **Zone** : code du projet (`requirements.txt`, `requirements-agents.txt`, les trois verrous).
+    `pydantic` part chez l'hébergeur ; `mcp`, non. Nouvelle dépendance transitive des agents :
+    `pyjwt`, amenée par `mcp`.
+  - **Conduite** : reprendre les deux versions, `bash docker/verrouiller.sh`, reconstruire les
+    images `todo-kit-fastapi:local` et `todo-kit-fastapi-agents:local`, jouer `bash harness/ci.sh`.
+
+- 🔒 **Tests : `pytest` 9.0.3** (GHSA-6w46-j5rx-g56g, moyenne). Non atteignable en pratique : la
+  faille demande un autre utilisateur local sur `/tmp`, et les tests tournent dans un conteneur
+  jetable. Outil de test, jamais livré. Aucune version 8 corrigée.
+  - **Zone** : code du projet (`requirements-dev.txt`, verrous de test et d'agents).
+  - **Conduite** : reprendre la version et les verrous, reconstruire les images.
+
+- 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
+  atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
+  pas. Outil de test, jamais livré.
+  Le Chromium fourni passe de 131 à 140, qui ne réduit plus un `h1` placé dans une `section` : les
+  titres de l'îlot grossissaient. Leur taille est maintenant écrite dans l'îlot ; les images de
+  référence ne changent pas.
+  - **Zone** : code du projet (`harness/visual/package.json`, `package-lock.json`, style de
+    `frontend-todos/src/Todos.svelte`, `public/todos-island/`).
+  - **Conduite** : reprendre les deux fichiers et la règle `h1`, reconstruire l'îlot, supprimer
+    `harness/visual/node_modules` et l'image `todo-kit-visual:local`, puis `bash docker/build.sh` et
+    `bash harness/run-visual.sh`. Un écran qui change encore se corrige dans son style : l'image de
+    référence ne se refait que sur une décision d'apparence.
+
 ## 2026-12-22
 
 - ➕ **Gate `chiffrement` : plus de faux rouge sur un poste chargé** (`harness/e2e-chiffrement.sh`) : le

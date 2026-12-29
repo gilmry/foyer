@@ -44,7 +44,7 @@ La méthode décide que les solutions des kits embarquent des agents exposés pa
 
 | Paquet | Version | Licence |
 |---|---|---|
-| `mcp` | 1.12.4 | MIT |
+| `mcp` (monté le 2026-12-29) | 1.30.0 | MIT |
 | `langgraph`, `langgraph-checkpoint`, `langgraph-prebuilt`, `langgraph-sdk` | 1.2.24, 4.3.2, 1.1.3, 0.4.14 | MIT |
 | `langchain-core`, `langchain-protocol` | 1.8.5, 0.0.22 | MIT |
 | `langsmith` | 0.16.2 | MIT |

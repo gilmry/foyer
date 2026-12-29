@@ -1,7 +1,7 @@
 # Dépendances de TEST et d'outillage : jamais livrées sur l'hébergement. Verrou :
 # requirements-dev.lock (généré par `bash docker/verrouiller.sh`).
 -r requirements.txt
-pytest==8.3.4
+pytest==9.0.3
 httpx==0.28.1
 hypothesis==6.170.27
 mutmut==3.8.0

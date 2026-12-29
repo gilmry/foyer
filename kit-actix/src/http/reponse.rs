@@ -2,7 +2,7 @@
 //! déjà sérialisé (l'ordre des champs est celui des structures), cookies, en-têtes. Les routes
 //! calculent une [`Reponse`] ; chaque adaptateur ne fait que la traduire. Ainsi les deux servent
 //! les mêmes codes, les mêmes corps et les mêmes cookies, par construction.
-//! Ne connaît aucun cadriciel HTTP : le cookie est celui du crate `cookie`, que les deux emploient.
+//! Ne connaît aucun cadriciel HTTP : les cookies passent par le crate `cookie`.
 
 use cookie::Cookie;
 use serde::Serialize;
@@ -88,6 +88,17 @@ pub fn egaux_temps_constant(a: &str, b: &str) -> bool {
     !a.is_empty() && a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Valeur d'un cookie de la requête, pour les deux adaptateurs : `entetes` sont les en-têtes
+/// `Cookie` reçus, paires `nom=valeur` séparées par `;`. Un en-tête hors ASCII visible est ignoré.
+pub fn valeur_cookie<'a>(entetes: impl Iterator<Item = &'a [u8]>, nom: &str) -> Option<String> {
+    entetes
+        .filter_map(ascii_visible)
+        .flat_map(|v| v.split(';'))
+        .filter_map(|paire| paire.trim().split_once('='))
+        .find(|(n, _)| *n == nom)
+        .map(|(_, v)| v.to_string())
+}
+
 /// Valeur d'en-tête en ASCII visible (comme `HeaderValue::to_str`), sinon `None`.
 pub fn ascii_visible(octets: &[u8]) -> Option<&str> {
     if octets.iter().all(|&b| b == b'\t' || (32..127).contains(&b)) {
@@ -107,4 +118,26 @@ pub fn corps_json<T: serde::de::DeserializeOwned>(type_contenu: Option<&str>, co
         return Err(invalide());
     }
     serde_json::from_slice(corps).map_err(|_| invalide())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valeur_cookie;
+
+    fn lire(entetes: &[&'static [u8]], nom: &str) -> Option<String> {
+        valeur_cookie(entetes.iter().copied(), nom)
+    }
+
+    #[test] // @happy
+    fn cookie_lu_par_son_nom_exact_sur_un_ou_plusieurs_entetes() {
+        assert_eq!(lire(&[b"a=1; todo_session=xyz-_; b=2"], "todo_session").as_deref(), Some("xyz-_"));
+        assert_eq!(lire(&[b"a=1", b"todo_csrf=c"], "todo_csrf").as_deref(), Some("c"));
+    }
+
+    #[test] // @security
+    fn cookie_voisin_absent_ou_illisible_ne_donne_rien() {
+        assert_eq!(lire(&[b"xtodo_session=1; todo_sessionx=2; todo_session"], "todo_session"), None);
+        assert_eq!(lire(&[], "todo_session"), None);
+        assert_eq!(lire(&[b"todo_session=\xff"], "todo_session"), None);
+    }
 }

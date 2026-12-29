@@ -11,6 +11,42 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-29
+
+- 🔒 **Cookies : crate `cookie` 0.18.3, sans la fonctionnalité `cookies` d'actix-web**
+  (GHSA-8wcq-xq25-7fhm, moyenne). Non atteignable : la faille touche les cookies chiffrés d'un
+  serveur qui se duplique par `fork` ; le kit ne chiffre aucun cookie et ne se duplique pas.
+  actix-web 4.15 retient `cookie` 0.16 par cette fonctionnalité, coupée ici. Les deux adaptateurs
+  lisent les cookies par la même fonction (`valeur_cookie`). Aucun crate nouveau.
+  - **Zone** : code du projet (`Cargo.toml`, `Cargo.lock`, `src/http/`).
+  - **Conduite** : reprendre la ligne `actix-web` et ses fonctionnalités ; remplacer
+    `actix_web::cookie` par `cookie`, `req.cookie(nom)` par `cookie(&req, nom)`, et
+    `HttpResponseBuilder::cookie` par un en-tête `Set-Cookie`.
+
+- 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
+  atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
+  pas. Outil de test, jamais livré.
+  Le Chromium fourni passe de 131 à 140, qui ne réduit plus un `h1` placé dans une `section` : les
+  titres de l'îlot grossissaient. Leur taille est maintenant écrite dans l'îlot ; les images de
+  référence ne changent pas.
+  - **Zone** : code du projet (`harness/visual/package.json`, `package-lock.json`, style de
+    `frontend-todos/src/Todos.svelte`, `public/todos-island/`).
+  - **Conduite** : reprendre les deux fichiers et la règle `h1`, reconstruire l'îlot, supprimer
+    `harness/visual/node_modules` et l'image `todo-kit-visual:local`, puis `bash docker/build.sh` et
+    `bash harness/run-visual.sh`. Un écran qui change encore se corrige dans son style : l'image de
+    référence ne se refait que sur une décision d'apparence.
+
+- 🔒 **k8s : image d'exécution sur distroless Debian 13, plus aucune exception Trivy** (foyer#81).
+  La base `cc-debian12` n'a pas repris deux correctifs de Debian : CVE-2026-84782 (libssl3) et
+  CVE-2026-136270 (libc6), toutes deux hautes et non atteignables dans le kit. La base `cc-debian13`
+  les porte. Les deux exceptions de `trivyignore.yaml` sont retirées.
+  - **Zone** : code du projet (`deploiement/k8s/versions.env`, `deploiement/k8s/trivyignore.yaml`,
+    commentaire de `deploiement/k8s/image/Dockerfile`).
+  - **Conduite** : reprendre `RUNTIME_IMAGE`, vider `trivyignore.yaml` de ces deux entrées, jouer
+    `bash harness/e2e-k8s.sh`. Les binaires restent compilés sur Debian 12 : rien ne change pour
+    l'hébergement infogéré. Un projet qui a ajouté une bibliothèque système à son image vérifie
+    qu'elle existe sous Debian 13.
+
 ## 2026-12-20
 
 Nivellement des trois kits sur la sécurité outillée (décision du PO du 2026-12-20) : kit-actix
