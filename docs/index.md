@@ -24,6 +24,7 @@ Les skills sont les outils qui **objectivent** chaque terrain — code, infra, c
 - **[Déploiement sur hébergement infogéré](skills/deploiement-heberge-infogere.md)** — sonde jetable, login sans privilège, reprise prouvée contre la source.
 - **[Conformité réglementaire](skills/conformite.md)** — mapping mondial → européen → national.
 - **[Enforcement](skills/enforcement.md)** — les trois anneaux : ce qui contraint vraiment.
+- **[Preuve d'essai](skills/preuve-d-essai.md)** — ce qu'on peut affirmer d'une infrastructure ou d'une procédure.
 - **[Fiabilité (SRE)](skills/fiabilite-sre.md)** · **[Correctif de sécurité](skills/correctif-securite.md)** · **[Support à trois lignes](skills/support-trois-lignes.md)** — l'exploitation, jusqu'à la fin de vie.
 - **[Test d'intrusion web](skills/test-intrusion-web.md)** — la réfutation avant release : cartographier, lire, attaquer une cible jetable, trier.
 - **[Retouche UX](skills/retouche-ux.md)** — quand l'UI qui émerge du domaine gêne l'utilisateur.
