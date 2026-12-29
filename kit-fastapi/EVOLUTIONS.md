@@ -13,6 +13,12 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-29
 
+- 🔒 **Tests : `pytest` 9.0.3** (GHSA-6w46-j5rx-g56g, moyenne). Non atteignable en pratique : la
+  faille demande un autre utilisateur local sur `/tmp`, et les tests tournent dans un conteneur
+  jetable. Outil de test, jamais livré. Aucune version 8 corrigée.
+  - **Zone** : code du projet (`requirements-dev.txt`, verrous de test et d'agents).
+  - **Conduite** : reprendre la version et les verrous, reconstruire les images.
+
 - 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
   atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
   pas. Outil de test, jamais livré.
