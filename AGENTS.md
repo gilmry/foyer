@@ -61,7 +61,8 @@ gates. See `pilote/README.md`.
    the RACE funnel and A/B experiments (experimentation); Security maintainer patches
    production (correctif-securite); Platform engineer holds the error budget (fiabilite-sre);
    Evidence reviewer refutes claimed trials and Fresh reader replays written procedures
-   (preuve-d-essai: a trial without kept output did not happen)
+   (preuve-d-essai: a trial without kept output did not happen);
+   Production lead runs one agent, one machine, one module in parallel (industrialisation-agents)
 
 Tag guardians review each test class at the end of red and at blue (cycle-dev): testing
 engineer (`@negative`, `@edge`), security architect and AppSec (`@security`), product owner
@@ -110,7 +111,7 @@ This is a methodology repository for the Foyer framework. Key directories:
   `evolution-kit`). Decision: `pilote/ADR-evolution-des-kits.md`.
 - `bmad/` - Conception phase (TOGAF pipeline)
 - `skills/` - Objective evaluation tools (cycle-dev, gates, convergence-iac, adoption,
-  experimentation, deploiement-heberge-infogere, fiabilite-sre, preuve-d-essai, correctif-securite, test-intrusion-web (web penetration testing before release:
+  experimentation, deploiement-heberge-infogere, fiabilite-sre, preuve-d-essai, industrialisation-agents, correctif-securite, test-intrusion-web (web penetration testing before release:
   map, passive then active scan against a throwaway target, triage, back to the backlog),
   support-trois-lignes, retouche-ux (UX retouching at the end, inside the island; a domain change is arbitrated; an upstream exploration enters through the retrofit), agents-workflows: agents inside the product, the agent
   as an adapter, MCP as the exposed contract, one native library per kit, an `agents` gate on a

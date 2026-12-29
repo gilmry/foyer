@@ -139,6 +139,7 @@ skills/                    Les 4 outils d'objectivation (enfants de la primitive
   depot-cible-sluis.md       générer un dépôt cible et le faire juger par sluis_verifier_depot
   adoption.md                usage réel (RACE communauté ou commerce, RICE/WSJF)
   experimentation.md         test A/B : groupe témoin, échantillon calculé avant, règle du petit trafic
+  industrialisation-agents.md  un agent, une machine, un module : fabriquer en parallèle, coûts mesurés
   preuve-d-essai.md          ce qu'on peut dire d'un essai : sortie gardée, rouge d'abord, portée nommée
   fiabilite-sre.md           objectif de service, budget d'erreur, incident et post-mortem sans coupable
   deploiement-progressif.md  mise à jour sans coupure : élargir puis resserrer, retour arrière automatique (gate rolling)
@@ -177,6 +178,7 @@ personas/                  PHASES 2-4 · qui tient le cercle
   stratege-produit-marche · chercheur-ux · dpo · veilleur-reglementaire · juriste-contrats   (cadrage, conformité)
   mainteneur-securite                                    (exploitation, correctif d'urgence)
   relecteur-de-preuves · lecteur-neuf                    (essais relus, procédures rejouées)
+  chef-de-fabrication                                    (conditionnel : plusieurs agents en parallèle)
   nexus-integration-team · rte                          (conditionnels échelle)
 ```
 
