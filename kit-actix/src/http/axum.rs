@@ -23,7 +23,7 @@ use tower_http::services::ServeDir;
 
 use super::auth::{self, EntreesIdentite, Identity, Retour, CORPS_MAX, ENTETE_CSRF};
 use super::mesure::{self, PersonneInput};
-use super::reponse::{Reponse, EN_TETES_SECURITE};
+use super::reponse::{valeur_cookie, Reponse, EN_TETES_SECURITE};
 use super::AppState;
 
 /// Traduction d'une réponse neutre en réponse Axum.
@@ -48,16 +48,9 @@ fn vers_axum(r: Reponse) -> Response {
     rep
 }
 
-/// Valeur d'un cookie de la requête (en-têtes `Cookie`, paires `nom=valeur` séparées par `;`).
+/// Valeur d'un cookie d'une requête Axum (voir [`valeur_cookie`]).
 fn cookie(entetes: &HeaderMap, nom: &str) -> Option<String> {
-    entetes
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|paire| paire.trim().split_once('='))
-        .find(|(n, _)| *n == nom)
-        .map(|(_, v)| v.to_string())
+    valeur_cookie(entetes.get_all(COOKIE).iter().map(|v| v.as_bytes()), nom)
 }
 
 fn type_contenu(entetes: &HeaderMap) -> Option<&str> {

@@ -126,7 +126,7 @@ pub(crate) fn vers_actix(r: Reponse) -> HttpResponse {
     let statut = actix_web::http::StatusCode::from_u16(r.statut).unwrap_or(actix_web::http::StatusCode::INTERNAL_SERVER_ERROR);
     let mut rep = HttpResponse::build(statut);
     for c in r.cookies {
-        rep.cookie(c);
+        rep.append_header((actix_web::http::header::SET_COOKIE, c.to_string()));
     }
     for (nom, valeur) in r.entetes {
         rep.insert_header((nom, valeur));

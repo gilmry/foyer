@@ -13,6 +13,16 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-29
 
+- 🔒 **Cookies : crate `cookie` 0.18.3, sans la fonctionnalité `cookies` d'actix-web**
+  (GHSA-8wcq-xq25-7fhm, moyenne). Non atteignable : la faille touche les cookies chiffrés d'un
+  serveur qui se duplique par `fork` ; le kit ne chiffre aucun cookie et ne se duplique pas.
+  actix-web 4.15 retient `cookie` 0.16 par cette fonctionnalité, coupée ici. Les deux adaptateurs
+  lisent les cookies par la même fonction (`valeur_cookie`). Aucun crate nouveau.
+  - **Zone** : code du projet (`Cargo.toml`, `Cargo.lock`, `src/http/`).
+  - **Conduite** : reprendre la ligne `actix-web` et ses fonctionnalités ; remplacer
+    `actix_web::cookie` par `cookie`, `req.cookie(nom)` par `cookie(&req, nom)`, et
+    `HttpResponseBuilder::cookie` par un en-tête `Set-Cookie`.
+
 - 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
   atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
   pas. Outil de test, jamais livré.

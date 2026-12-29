@@ -19,16 +19,16 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use actix_web::cookie::{time::Duration as CookieDuration, Cookie, SameSite};
 use actix_web::dev::Payload;
-use actix_web::http::header::{self, AUTHORIZATION};
+use actix_web::http::header::{self, AUTHORIZATION, COOKIE};
 use actix_web::{web, FromRequest, HttpRequest, HttpResponse};
+use cookie::{time::Duration as CookieDuration, Cookie, SameSite};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{ErrorBody, ErrorList};
 
-use super::reponse::{ascii_visible, corps_json, depuis_erreur, egaux_temps_constant, Reponse};
+use super::reponse::{ascii_visible, corps_json, depuis_erreur, egaux_temps_constant, valeur_cookie, Reponse};
 use super::{vers_actix, AppState};
 use crate::adapter::identity::second_facteur::{BoiteAes, OutilsReels, SqlxSecondFactorRepository};
 use crate::adapter::identity::{iso_de_unix, RandomTokenGenerator, SqlxAccountRepository, SqlxTokenRepository};
@@ -225,14 +225,19 @@ impl FromRequest for Identity {
             let entrees = EntreesIdentite {
                 methode: req.method().as_str(),
                 authorization: req.headers().get(AUTHORIZATION).map(|v| v.as_bytes()),
-                cookie_session: req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()),
+                cookie_session: cookie(&req, state.identity.cookie_session()),
                 cookie_preauth: None,
-                cookie_csrf: req.cookie(state.identity.cookie_csrf()).map(|c| c.value().to_string()),
+                cookie_csrf: cookie(&req, state.identity.cookie_csrf()),
                 entete_csrf: req.headers().get(ENTETE_CSRF).map(|v| v.as_bytes()),
             };
             resoudre(&state, entrees).await.map_err(refus)
         })
     }
+}
+
+/// Valeur d'un cookie d'une requête actix (voir [`valeur_cookie`]).
+fn cookie(req: &HttpRequest, nom: &str) -> Option<String> {
+    valeur_cookie(req.headers().get_all(COOKIE).map(|v| v.as_bytes()), nom)
 }
 
 /// Type de contenu annoncé par une requête actix.
@@ -305,7 +310,7 @@ pub fn second_facteur_exige_pour(_compte: &Account) -> bool {
 }
 
 fn cookie_efface(nom: &'static str, cfg: &IdentityConfig) -> Cookie<'static> {
-    let mut c = Cookie::build(nom, "").path("/").secure(cfg.cookie_secure).same_site(SameSite::Strict).finish();
+    let mut c = Cookie::build((nom, "")).path("/").secure(cfg.cookie_secure).same_site(SameSite::Strict).build();
     c.make_removal();
     c
 }
@@ -322,22 +327,22 @@ fn poser_session(rep: Reponse, cfg: &IdentityConfig, session: &IssuedToken) -> R
         (cfg.cookie_session(), cfg.cookie_preauth(), CookieDuration::seconds(SESSION_TTL_S))
     };
     rep.cookie(cookie_efface(autre, cfg)).cookie(
-        Cookie::build(nom, session.secret.clone())
+        Cookie::build((nom, session.secret.clone()))
             .path("/")
             .http_only(true)
             .secure(cfg.cookie_secure)
             .same_site(SameSite::Strict)
             .max_age(duree)
-            .finish(),
+            .build(),
     )
     .cookie(
-        Cookie::build(cfg.cookie_csrf(), RandomTokenGenerator.new_secret())
+        Cookie::build((cfg.cookie_csrf(), RandomTokenGenerator.new_secret()))
             .path("/")
             .http_only(false)
             .secure(cfg.cookie_secure)
             .same_site(SameSite::Strict)
             .max_age(duree)
-            .finish(),
+            .build(),
     )
 }
 
@@ -678,9 +683,9 @@ fn entrees_second_facteur<'a>(req: &'a HttpRequest, state: &AppState) -> Entrees
     EntreesIdentite {
         methode: req.method().as_str(),
         authorization: None,
-        cookie_session: req.cookie(state.identity.cookie_session()).map(|c| c.value().to_string()),
-        cookie_preauth: req.cookie(state.identity.cookie_preauth()).map(|c| c.value().to_string()),
-        cookie_csrf: req.cookie(state.identity.cookie_csrf()).map(|c| c.value().to_string()),
+        cookie_session: cookie(req, state.identity.cookie_session()),
+        cookie_preauth: cookie(req, state.identity.cookie_preauth()),
+        cookie_csrf: cookie(req, state.identity.cookie_csrf()),
         entete_csrf: req.headers().get(ENTETE_CSRF).map(|v| v.as_bytes()),
     }
 }
