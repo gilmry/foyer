@@ -42,7 +42,7 @@ Le goulot n'était pas l'intelligence, c'était l'établi.
 
 | Mesure, 29 décembre 2026 | Valeur |
 |---|---|
-| Machines, adresses comprises, tout le mois | **5,41 €** HT |
+| Machines, adresses comprises, du 1er au 29 décembre | **5,41 €** HT |
 | Jetons sur trois jours, au tarif public | **environ 630 $** |
 
 La machine est presque gratuite, l'intelligence ne l'est pas. Faire attendre un agent pour économiser une machine est un mauvais calcul.

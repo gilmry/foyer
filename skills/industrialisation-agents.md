@@ -56,7 +56,7 @@ Relevé du 29 décembre 2026, sur un chantier d'infrastructure. Un exemple daté
 | Durée observée, du 28 décembre 16 h au 29 à 7 h 30 | 15 heures |
 | Agents employés, présents en moyenne | 24, et 4 à 5 à la fois |
 | Travail cumulé des agents, attentes courtes comprises | 68 heures |
-| Machines louées à l'heure, adresses publiques comprises, tout le mois | 5,41 € HT |
+| Machines louées à l'heure, adresses publiques comprises, du 1er au 29 décembre | 5,41 € HT |
 | Jetons des agents et du pilote sur trois jours, **au tarif public** | environ 630 $ |
 | Essais consignés, dont rouges | 109, dont 38 |
 | Essais passés du rouge au vert | 26 |
