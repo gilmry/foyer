@@ -340,6 +340,8 @@
 <style>
   /* Mobile d'abord : pleine largeur et cibles tactiles de 44 px ; colonne bornée au-delà. */
   .todos { max-width: 32rem; margin: 1rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
+  /* Dit explicitement : Chrome 140 a retiré la taille qu'il donnait à un h1 dans une section. */
+  h1 { font-size: 1.17em; margin-block: 1em; }
   button, input:not([type='checkbox']) { box-sizing: border-box; min-height: 2.75rem; font-size: 1rem; }
   li label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; flex: 1; }
   input[type='checkbox'] { width: 1.25rem; height: 1.25rem; margin: 0; }

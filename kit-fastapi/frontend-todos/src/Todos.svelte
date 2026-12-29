@@ -338,6 +338,8 @@
 
 <style>
   .todos { max-width: 32rem; margin: 2rem auto; font-family: system-ui, sans-serif; }
+  /* Dit explicitement : Chrome 140 a retiré la taille qu'il donnait à un h1 dans une section. */
+  h1 { font-size: 1.17em; margin-block: 1em; }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
   .who { display: flex; align-items: baseline; gap: 0.75rem; margin: 0; color: #555; font-size: 0.9rem; }
   form { display: flex; gap: 0.5rem; margin-bottom: 1rem; }

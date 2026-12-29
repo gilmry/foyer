@@ -307,6 +307,8 @@
 
 <style>
   .todos { max-width: 32rem; margin: 2rem auto; font-family: system-ui, sans-serif; }
+  /* Dit explicitement : Chrome 140 a retiré la taille qu'il donnait à un h1 dans une section. */
+  h1 { font-size: 1.17em; margin-block: 1em; }
   form.create { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
   form.auth { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
   input[type='text'] { flex: 1; padding: 0.5rem; }

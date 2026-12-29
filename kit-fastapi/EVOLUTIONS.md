@@ -11,6 +11,21 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-29
+
+- 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
+  atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
+  pas. Outil de test, jamais livré.
+  Le Chromium fourni passe de 131 à 140, qui ne réduit plus un `h1` placé dans une `section` : les
+  titres de l'îlot grossissaient. Leur taille est maintenant écrite dans l'îlot ; les images de
+  référence ne changent pas.
+  - **Zone** : code du projet (`harness/visual/package.json`, `package-lock.json`, style de
+    `frontend-todos/src/Todos.svelte`, `public/todos-island/`).
+  - **Conduite** : reprendre les deux fichiers et la règle `h1`, reconstruire l'îlot, supprimer
+    `harness/visual/node_modules` et l'image `todo-kit-visual:local`, puis `bash docker/build.sh` et
+    `bash harness/run-visual.sh`. Un écran qui change encore se corrige dans son style : l'image de
+    référence ne se refait que sur une décision d'apparence.
+
 ## 2026-12-22
 
 - ➕ **Gate `chiffrement` : plus de faux rouge sur un poste chargé** (`harness/e2e-chiffrement.sh`) : le

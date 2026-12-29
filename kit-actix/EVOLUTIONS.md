@@ -13,6 +13,19 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-29
 
+- 🔒 **Navigateur du harnais visuel : Playwright 1.55.1** (GHSA-7mvr-c777-76hp, haute). Non
+  atteignable : la faille est dans des scripts d'installation pour macOS, que l'image du kit ne lance
+  pas. Outil de test, jamais livré.
+  Le Chromium fourni passe de 131 à 140, qui ne réduit plus un `h1` placé dans une `section` : les
+  titres de l'îlot grossissaient. Leur taille est maintenant écrite dans l'îlot ; les images de
+  référence ne changent pas.
+  - **Zone** : code du projet (`harness/visual/package.json`, `package-lock.json`, style de
+    `frontend-todos/src/Todos.svelte`, `public/todos-island/`).
+  - **Conduite** : reprendre les deux fichiers et la règle `h1`, reconstruire l'îlot, supprimer
+    `harness/visual/node_modules` et l'image `todo-kit-visual:local`, puis `bash docker/build.sh` et
+    `bash harness/run-visual.sh`. Un écran qui change encore se corrige dans son style : l'image de
+    référence ne se refait que sur une décision d'apparence.
+
 - 🔒 **k8s : image d'exécution sur distroless Debian 13, plus aucune exception Trivy** (foyer#81).
   La base `cc-debian12` n'a pas repris deux correctifs de Debian : CVE-2026-84782 (libssl3) et
   CVE-2026-136270 (libc6), toutes deux hautes et non atteignables dans le kit. La base `cc-debian13`
