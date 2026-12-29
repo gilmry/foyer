@@ -1,5 +1,5 @@
-# Image d'exécution : les binaires release du kit (glibc Debian 12, TLS rustls) et le front
-# statique, sur distroless « nonroot » (uid 65532), sans shell. Construite par e2e-k8s.sh depuis
+# Image d'exécution : les binaires release du kit (compilés sur Debian 12, TLS rustls) et le front
+# statique, sur distroless Debian 13 « nonroot » (uid 65532), sans shell. Construite par e2e-k8s.sh depuis
 # deploiement/alwaysdata/dist (construire.sh) : un seul chemin de construction.
 ARG RUNTIME_IMAGE
 FROM ${RUNTIME_IMAGE}

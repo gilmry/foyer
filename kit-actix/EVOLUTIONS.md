@@ -11,6 +11,19 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 - Le journal est tenu à partir du 2026-11-14. Les entrées sont classées de la plus récente à la plus
   ancienne.
 
+## 2026-12-29
+
+- 🔒 **k8s : image d'exécution sur distroless Debian 13, plus aucune exception Trivy** (foyer#81).
+  La base `cc-debian12` n'a pas repris deux correctifs de Debian : CVE-2026-84782 (libssl3) et
+  CVE-2026-136270 (libc6), toutes deux hautes et non atteignables dans le kit. La base `cc-debian13`
+  les porte. Les deux exceptions de `trivyignore.yaml` sont retirées.
+  - **Zone** : code du projet (`deploiement/k8s/versions.env`, `deploiement/k8s/trivyignore.yaml`,
+    commentaire de `deploiement/k8s/image/Dockerfile`).
+  - **Conduite** : reprendre `RUNTIME_IMAGE`, vider `trivyignore.yaml` de ces deux entrées, jouer
+    `bash harness/e2e-k8s.sh`. Les binaires restent compilés sur Debian 12 : rien ne change pour
+    l'hébergement infogéré. Un projet qui a ajouté une bibliothèque système à son image vérifie
+    qu'elle existe sous Debian 13.
+
 ## 2026-12-20
 
 Nivellement des trois kits sur la sécurité outillée (décision du PO du 2026-12-20) : kit-actix
