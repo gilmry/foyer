@@ -13,6 +13,16 @@ dans [`../pilote/ADR-evolution-des-kits.md`](../pilote/ADR-evolution-des-kits.md
 
 ## 2026-12-29
 
+- 🔒 **Agents : `mcp` 1.30.0, et `pydantic` 2.11.10 qu'il exige** (huit avis, dont quatre hauts). Non atteignable : le kit n'utilise que la session en mémoire du SDK, sans transport
+  HTTP ni WebSocket, et ne se connecte qu'à son propre serveur. Un projet qui monte le transport
+  HTTP est concerné, et doit lire GHSA-w4fh-qvv9-3v23 : la vérification du destinataire d'un jeton
+  reste à activer (`validate_token_resource`).
+  - **Zone** : code du projet (`requirements.txt`, `requirements-agents.txt`, les trois verrous).
+    `pydantic` part chez l'hébergeur ; `mcp`, non. Nouvelle dépendance transitive des agents :
+    `pyjwt`, amenée par `mcp`.
+  - **Conduite** : reprendre les deux versions, `bash docker/verrouiller.sh`, reconstruire les
+    images `todo-kit-fastapi:local` et `todo-kit-fastapi-agents:local`, jouer `bash harness/ci.sh`.
+
 - 🔒 **Tests : `pytest` 9.0.3** (GHSA-6w46-j5rx-g56g, moyenne). Non atteignable en pratique : la
   faille demande un autre utilisateur local sur `/tmp`, et les tests tournent dans un conteneur
   jetable. Outil de test, jamais livré. Aucune version 8 corrigée.
