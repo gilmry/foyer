@@ -24,6 +24,9 @@
 - [Juriste contrats](juriste-contrats.md) — conditions, SLA dérivé du SLO, réversibilité *(conditionnel : produit vendu)*
 
 ## Exploitation (après la première mise en production)
+- [Chef de fabrication](chef-de-fabrication.md) — fait tourner plusieurs agents, une machine et un module chacun
+- [Relecteur de preuves](relecteur-de-preuves.md) — ouvre la sortie avant de croire « prouvé »
+- [Lecteur neuf](lecteur-neuf.md) — rejoue une procédure avec le seul texte
 - [Mainteneur sécurité](mainteneur-securite.md) — triage et correctif de sécurité en production
 
 *Où chacun agit, phase TOGAF par phase : `../Gouvernance-emboitee.md`.*

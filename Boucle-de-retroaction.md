@@ -85,6 +85,8 @@ Le cercle se spécialise selon **deux axes orthogonaux** — à ne pas mélanger
 - **Convergence IaC** (`skills/convergence-iac.md`) — outil : l'état observé (apply → re-apply stable) ; idempotence salt-ssh.
 - **Adoption / usage** (`skills/adoption.md`) — outil : doléances des issues + signaux **RACE** (*Convert → Adoption* en mode communauté, conversion réelle en mode commerce) ; priorisation par **RICE / WSJF** (*Confidence* ← force de la preuve, *Effort* ← estimation en tours recalée par le CSI).
 - **Expérimentation** (`skills/experimentation.md`) — outil : un groupe témoin tiré au hasard (test A/B), si le trafic le permet ; sinon il dit quel autre outil employer.
+- **Industrialisation par agents** (`skills/industrialisation-agents.md`) — outil : la preuve de chaque agent et le relevé de son coût ; un module, un agent, une machine.
+- **Preuve d'essai** (`skills/preuve-d-essai.md`) — outil : la sortie gardée d'une commande versionnée, relue par quelqu'un qui ne l'a pas jouée.
 - **Fiabilité** (`skills/fiabilite-sre.md`) — outil : le budget d'erreur mesuré contre un objectif de service écrit à l'avance.
 - **Test d'intrusion web** (`skills/test-intrusion-web.md`) — outil : le mandataire d'interception et son scanner contre une cible jetable, puis la main du pentester ; chaque alerte confirmée devient une story.
 - **Correctif de sécurité** (`skills/correctif-securite.md`) — outil : le plan de gestion des vulnérabilités tranche l'urgence, les gates et le smoke prouvent le correctif.
